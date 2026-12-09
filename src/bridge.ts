@@ -1,0 +1,100 @@
+import type {
+  ChatEvent,
+  HistoryEntry,
+  MemoryNote,
+  ModelsState,
+  Project,
+  SettingsData,
+  Skill,
+  Thread,
+  ThreadSummary,
+  UsageEntry,
+} from "./types";
+
+interface LoomBridge {
+  platform: string;
+  private: boolean;
+  window: {
+    minimize: () => Promise<void>;
+    toggleMaximize: () => Promise<boolean>;
+    close: () => Promise<void>;
+    isMaximized: () => Promise<boolean>;
+    onMaximized: (callback: (maximized: boolean) => void) => () => void;
+    openPrivate: () => Promise<boolean>;
+  };
+  app: { info: () => Promise<{ version: string; platform: string; private: boolean }> };
+  settings: {
+    get: () => Promise<SettingsData>;
+    setPreference: (patch: Partial<SettingsData> & { skills?: Skill[] }) => Promise<SettingsData>;
+    setKey: (provider: string, key: string) => Promise<SettingsData>;
+    clearKey: (provider: string) => Promise<SettingsData>;
+  };
+  ai: {
+    models: () => Promise<ModelsState>;
+    chat: (payload: {
+      requestId: string;
+      provider?: string;
+      model?: string;
+      messages: { role: "user" | "assistant"; content: string }[];
+      context?: { title: string; url: string; description?: string; text?: string; selection?: string }[];
+      skill?: { name: string; instruction: string };
+      project?: { name: string; instruction: string };
+      agent?: boolean;
+      temperature?: number;
+    }) => Promise<{ ok: boolean; text: string; model: string; provider: string }>;
+    abort: (requestId: string) => Promise<boolean>;
+    test: (payload: { provider?: string; key?: string; model?: string; url?: string }) => Promise<{
+      ok: boolean;
+      model?: string;
+      models?: string[];
+    }>;
+    onEvent: (callback: (event: ChatEvent) => void) => () => void;
+  };
+  history: {
+    add: (visit: { url: string; title?: string }) => Promise<void>;
+    list: (limit?: number) => Promise<HistoryEntry[]>;
+    clear: () => Promise<boolean>;
+  };
+  threads: {
+    list: () => Promise<ThreadSummary[]>;
+    save: (thread: Thread) => Promise<boolean>;
+    get: (id: string) => Promise<Thread | null>;
+    delete: (id: string) => Promise<boolean>;
+  };
+  memory: {
+    add: (note: { text: string; url?: string; title?: string }) => Promise<boolean>;
+    list: () => Promise<MemoryNote[]>;
+    update: (id: string, text: string) => Promise<boolean>;
+    remove: (id: string) => Promise<boolean>;
+    clear: () => Promise<boolean>;
+  };
+  projects: {
+    list: () => Promise<Project[]>;
+    save: (project: { id?: string; name: string; instruction?: string }) => Promise<{ project: Project; projects: Project[] }>;
+    delete: (id: string) => Promise<Project[]>;
+  };
+  usage: {
+    add: (entry: { kind: "chat" | "action"; tokens?: number }) => Promise<boolean>;
+    list: (limit?: number) => Promise<UsageEntry[]>;
+  };
+  shell: { openExternal: (url: string) => Promise<void> };
+  onOpenTab: (callback: (url: string) => void) => () => void;
+}
+
+declare global {
+  interface Window {
+    loom?: LoomBridge;
+    __loomSmoke?: {
+      navigate: (url: string) => void;
+      setTheme: (theme: "light" | "dark") => void;
+      openSidebar: () => void;
+      newTask: () => void;
+      ask: (text: string) => void;
+      openProfile?: () => void;
+      state: () => { url: string; loading: boolean; chatDone: boolean };
+    };
+  }
+}
+
+export const bridge = (): LoomBridge | undefined => window.loom;
+export const isElectron = (): boolean => Boolean(window.loom);

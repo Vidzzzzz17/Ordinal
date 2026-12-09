@@ -1,0 +1,591 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  History,
+  KeyRound,
+  MessageSquare,
+  Plug,
+  Plus,
+  Sparkles,
+  StickyNote,
+  Trash2,
+  X,
+  Check,
+  Info,
+} from "lucide-react";
+import type { MemoryNote, ModelsState, SettingsData, Skill } from "../types";
+import { allSkills } from "../lib/skills";
+import { HEAT_WEEKS, buildHeat, topHosts } from "../lib/stats";
+import { hostOf, timeAgo } from "../lib/util";
+import { LoomGlyph, SectionLabel, Toggle } from "./ui";
+
+interface SettingsModalProps {
+  settings: SettingsData;
+  models: ModelsState | null;
+  memory: MemoryNote[];
+  onClose: () => void;
+  onPatch: (patch: Partial<SettingsData>) => void;
+  onSetKey: (provider: string, key: string) => Promise<void>;
+  onClearKey: (provider: string) => Promise<void>;
+  onTest: (payload: { provider: string; key?: string; model?: string; url?: string }) => Promise<{ ok: boolean; model?: string; models?: string[] }>;
+  onClearHistory: () => void;
+  onClearMemory: () => void;
+}
+
+const SECTIONS = [
+  { id: "stats", label: "Your Loom" },
+  { id: "appearance", label: "Appearance" },
+  { id: "ai", label: "Intelligence" },
+  { id: "skills", label: "Skills" },
+  { id: "memory", label: "Memory & data" },
+  { id: "about", label: "About" },
+];
+
+export function SettingsModal({
+  settings,
+  models,
+  memory,
+  onClose,
+  onPatch,
+  onSetKey,
+  onClearKey,
+  onTest,
+  onClearHistory,
+  onClearMemory,
+}: SettingsModalProps) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+
+  const [ollamaDraft, setOllamaDraft] = useState(settings.ollamaUrl);
+  const [modelDraft, setModelDraft] = useState(settings.model);
+  const [openrouterKey, setOpenrouterKey] = useState("");
+  const [gatewayKey, setGatewayKey] = useState("");
+  const [testing, setTesting] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [flash, setFlash] = useState<string | null>(null);
+  const [skillName, setSkillName] = useState("");
+  const [skillInstruction, setSkillInstruction] = useState("");
+  const [stats, setStats] = useState<{
+    pages: number;
+    tasks: number;
+    notes: number;
+    skills: number;
+    history: { url: string; ts: number }[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (!window.loom) return;
+    let alive = true;
+    Promise.all([window.loom.history.list(400), window.loom.threads.list(), window.loom.memory.list()])
+      .then(([history, threads, notes]) => {
+        if (!alive) return;
+        setStats({
+          pages: history.length,
+          tasks: threads.length,
+          notes: notes.length,
+          skills: allSkills(settings.skills).length,
+          history: history.map(({ url, ts }) => ({ url, ts })),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    setModelDraft(settings.model);
+  }, [settings.model]);
+  useEffect(() => {
+    setOllamaDraft(settings.ollamaUrl);
+  }, [settings.ollamaUrl]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const jump = (id: string) => {
+    sectionRefs.current[id]?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const saveKey = async (provider: "openrouter" | "gateway", value: string) => {
+    if (!value.trim()) return;
+    try {
+      await onSetKey(provider, value.trim());
+      if (provider === "openrouter") setOpenrouterKey("");
+      else setGatewayKey("");
+      setFlash(provider);
+      window.setTimeout(() => setFlash(null), 2200);
+    } catch (error) {
+      setTestResult((prev) => ({ ...prev, [provider]: { ok: false, text: String((error as Error)?.message ?? error) } }));
+    }
+  };
+
+  const runTest = async (provider: "ollama" | "openrouter" | "gateway") => {
+    setTesting(provider);
+    try {
+      const result = await onTest({
+        provider,
+        url: provider === "ollama" ? ollamaDraft : undefined,
+        model: provider === "ollama" ? modelDraft || undefined : undefined,
+        key: provider === "openrouter" ? openrouterKey || undefined : provider === "gateway" ? gatewayKey || undefined : undefined,
+      });
+      setTestResult((prev) => ({
+        ...prev,
+        [provider]: {
+          ok: true,
+          text:
+            provider === "ollama"
+              ? `Connected${result.model ? ` · ${result.model}` : ""}${result.models?.length ? ` · ${result.models.length} model${result.models.length > 1 ? "s" : ""} installed` : ""}`
+              : `Connected${result.model ? ` · ${result.model}` : ""}`,
+        },
+      }));
+    } catch (error) {
+      setTestResult((prev) => ({
+        ...prev,
+        [provider]: { ok: false, text: String((error as Error)?.message ?? error) },
+      }));
+    } finally {
+      setTesting(null);
+    }
+  };
+
+  const providerModels = models?.models.filter((model) => model.provider === settings.provider) ?? [];
+  const ollamaState = testResult.ollama;
+  const liveOllama = models?.ollama.available;
+
+  const addSkill = () => {
+    const name = skillName.trim();
+    const instruction = skillInstruction.trim();
+    if (!name || !instruction) return;
+    const next: Skill[] = [
+      ...settings.skills,
+      { id: `custom-${Date.now()}`, name: name.slice(0, 60), instruction: instruction.slice(0, 600) },
+    ];
+    onPatch({ skills: next });
+    setSkillName("");
+    setSkillInstruction("");
+  };
+
+  const removeSkill = (id: string) => {
+    onPatch({ skills: settings.skills.filter((skill) => skill.id !== id) });
+  };
+
+  const heat = buildHeat(stats?.history ?? []);
+  const sites = topHosts(stats?.history ?? []);
+  const statsCards = [
+    { label: "Pages visited", value: stats?.pages ?? 0, icon: <History size={13} /> },
+    { label: "Tasks started", value: stats?.tasks ?? 0, icon: <MessageSquare size={13} /> },
+    { label: "Skills", value: stats?.skills ?? 0, icon: <Sparkles size={13} /> },
+    { label: "Notes kept", value: stats?.notes ?? 0, icon: <StickyNote size={13} /> },
+  ];
+
+  return (
+    <div className="settings-overlay" onMouseDown={onClose}>
+      <div className="settings-panel" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="settings-head">
+          <div>
+            <div className="settings-title">Settings</div>
+            <div className="settings-sub">Loom {settings.version} · early preview</div>
+          </div>
+          <button type="button" className="settings-close" aria-label="Close" onClick={onClose}>
+            <X size={16} />
+          </button>
+        </div>
+        <div className="settings-body">
+          <nav className="settings-rail">
+            {SECTIONS.map((section) => (
+              <button key={section.id} type="button" className="rail-link" onClick={() => jump(section.id)}>
+                {section.label}
+              </button>
+            ))}
+          </nav>
+          <div className="settings-content" ref={scrollRef}>
+            <section id="stats" ref={(el) => { sectionRefs.current.stats = el; }}>
+              <SectionLabel>Your Loom</SectionLabel>
+              <div className="stats-grid">
+                {statsCards.map((card) => (
+                  <div className="stat-card" key={card.label}>
+                    <span className="stat-icon">{card.icon}</span>
+                    <span className="stat-value">{card.value.toLocaleString()}</span>
+                    <span className="stat-label">{card.label}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="settings-card heat-card">
+                <div className="heat-left">
+                  <div className="heat-head">
+                    <span>Activity</span>
+                    <span className="heat-sub">last {HEAT_WEEKS} weeks</span>
+                  </div>
+                  <div className="heat-grid">
+                    {heat.map((week, index) => (
+                      <div className="heat-col" key={index}>
+                        {week.map((cell) =>
+                          cell.level < 0 ? (
+                            <span className="heat-cell is-pad" key={cell.key} />
+                          ) : (
+                            <span
+                              className={`heat-cell l${cell.level}`}
+                              key={cell.key}
+                              title={`${cell.count} page${cell.count === 1 ? "" : "s"} · ${cell.date.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}
+                            />
+                          ),
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="heat-legend">
+                    <span>less</span>
+                    {[0, 1, 2, 3, 4].map((level) => (
+                      <span className={`heat-cell l${level}`} key={level} />
+                    ))}
+                    <span>more</span>
+                  </div>
+                </div>
+                <div className="heat-right">
+                  <div className="heat-head">
+                    <span>Most visited</span>
+                    <span className="heat-sub">where attention went</span>
+                  </div>
+                  {sites.length === 0 ? (
+                    <div className="model-empty">Nothing yet — go wander a little.</div>
+                  ) : (
+                    <div className="site-list">
+                      {sites.map(([host, count]) => (
+                        <div className="site-row" key={host}>
+                          <span className="site-host">{host}</span>
+                          <span className="site-bar">
+                            <span style={{ width: `${Math.round((count / sites[0][1]) * 100)}%` }} />
+                          </span>
+                          <span className="site-count">{count}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            <section id="appearance" ref={(el) => { sectionRefs.current.appearance = el; }}>
+              <SectionLabel>Appearance</SectionLabel>
+              <div className="settings-card">
+                <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Theme</div>
+                    <div className="setting-desc">Light keeps the canvas quiet. Dark dims everything but the work.</div>
+                  </div>
+                  <div className="segmented">
+                    {(["light", "dark", "system"] as const).map((theme) => (
+                      <button
+                        key={theme}
+                        type="button"
+                        className={settings.theme === theme ? "is-active" : ""}
+                        onClick={() => onPatch({ theme })}
+                      >
+                        {theme === "light" ? "Light" : theme === "dark" ? "Dark" : "System"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Search engine</div>
+                    <div className="setting-desc">Used when you type a search instead of a URL or question.</div>
+                  </div>
+                  <select
+                    className="select"
+                    value={settings.searchEngine}
+                    onChange={(event) => onPatch({ searchEngine: event.target.value as SettingsData["searchEngine"] })}
+                  >
+                    <option value="duckduckgo">DuckDuckGo</option>
+                    <option value="google">Google</option>
+                    <option value="brave">Brave Search</option>
+                  </select>
+                </div>
+                <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Floating bubble</div>
+                    <div className="setting-desc">A quiet orb for quick questions without opening the companion.</div>
+                  </div>
+                  <Toggle checked={settings.bubbleEnabled} label="Floating bubble" onChange={(value) => onPatch({ bubbleEnabled: value })} />
+                </div>
+              </div>
+            </section>
+
+            <section id="ai" ref={(el) => { sectionRefs.current.ai = el; }}>
+              <SectionLabel>Intelligence</SectionLabel>
+              <div className="settings-card">
+                <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Provider</div>
+                    <div className="setting-desc">
+                      {models?.providers.find((provider) => provider.id === settings.provider)?.subtitle ?? "Choose where Loom's thinking happens."}
+                    </div>
+                  </div>
+                  <div className="segmented">
+                    {(models?.providers ?? []).map((provider) => (
+                      <button
+                        key={provider.id}
+                        type="button"
+                        className={settings.provider === provider.id ? "is-active" : ""}
+                        onClick={() => onPatch({ provider: provider.id as SettingsData["provider"] })}
+                      >
+                        {provider.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Model</div>
+                    <div className="setting-desc">Used for chat, skills and the omnibox.</div>
+                  </div>
+                  <div className="model-stack">
+                    <select
+                      className="select"
+                      value={settings.model}
+                      onChange={(event) => onPatch({ model: event.target.value })}
+                    >
+                      <option value="">Auto (best available)</option>
+                      {providerModels.map((model) => (
+                        <option key={model.id} value={model.id}>
+                          {model.name}
+                          {model.free ? " · free" : ""}
+                        </option>
+                      ))}
+                      {settings.model && !providerModels.some((model) => model.id === settings.model) && (
+                        <option value={settings.model}>{settings.model}</option>
+                      )}
+                    </select>
+                    <input
+                      className="input"
+                      value={modelDraft}
+                      placeholder="…or type a model id"
+                      spellCheck={false}
+                      onChange={(event) => setModelDraft(event.target.value)}
+                      onBlur={() => onPatch({ model: modelDraft.trim() })}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") onPatch({ model: modelDraft.trim() });
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="key-card">
+                  <div className="key-head">
+                    <span className="key-icon"><Plug size={13} /></span>
+                    <span className="key-name">Ollama</span>
+                    <span className={`status-dot ${liveOllama ? "is-live" : "is-down"}`} />
+                    <span className="key-status">{liveOllama ? "running on this PC" : "not reachable"}</span>
+                  </div>
+                  <div className="key-row">
+                    <input
+                      className="input grow"
+                      value={ollamaDraft}
+                      spellCheck={false}
+                      onChange={(event) => setOllamaDraft(event.target.value)}
+                      onBlur={() => {
+                        if (/^https?:\/\//.test(ollamaDraft.trim())) onPatch({ ollamaUrl: ollamaDraft.trim() });
+                        else setOllamaDraft(settings.ollamaUrl);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" && /^https?:\/\//.test(ollamaDraft.trim())) onPatch({ ollamaUrl: ollamaDraft.trim() });
+                      }}
+                    />
+                    <button type="button" className="btn" disabled={testing === "ollama"} onClick={() => runTest("ollama")}>
+                      {testing === "ollama" ? "Testing…" : "Test"}
+                    </button>
+                  </div>
+                  <div className="key-hint">
+                    Install Ollama and run <code>ollama pull qwen2.5-coder:7b</code> for a strong local default.
+                  </div>
+                  {ollamaState && <div className={`test-result ${ollamaState.ok ? "is-ok" : "is-err"}`}>{ollamaState.text}</div>}
+                </div>
+
+                {(["openrouter", "gateway"] as const).map((provider) => {
+                  const keySet = provider === "openrouter" ? settings.openrouterKeySet : settings.gatewayKeySet;
+                  const value = provider === "openrouter" ? openrouterKey : gatewayKey;
+                  const setValue = provider === "openrouter" ? setOpenrouterKey : setGatewayKey;
+                  return (
+                    <div className="key-card" key={provider}>
+                      <div className="key-head">
+                        <span className="key-icon"><KeyRound size={13} /></span>
+                        <span className="key-name">{provider === "openrouter" ? "OpenRouter" : "Vercel AI Gateway"}</span>
+                        {keySet && (
+                          <span className="key-saved">
+                            <Check size={10} /> saved
+                          </span>
+                        )}
+                        {flash === provider && <span className="key-flash">encrypted</span>}
+                      </div>
+                      <div className="key-row">
+                        <input
+                          className="input grow"
+                          type="password"
+                          value={value}
+                          placeholder={keySet ? "Replace your saved key" : provider === "openrouter" ? "sk-or-…" : "Gateway API key"}
+                          spellCheck={false}
+                          onChange={(event) => setValue(event.target.value)}
+                        />
+                        <button type="button" className="btn btn-primary" disabled={!value.trim()} onClick={() => saveKey(provider, value)}>
+                          Save
+                        </button>
+                        <button type="button" className="btn" disabled={testing === provider} onClick={() => runTest(provider)}>
+                          {testing === provider ? "Testing…" : "Test"}
+                        </button>
+                        {keySet && (
+                          <button
+                            type="button"
+                            className="btn btn-quiet"
+                            onClick={() => {
+                              onClearKey(provider).catch(() => {});
+                            }}
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                      <div className="key-hint">
+                        {provider === "openrouter"
+                          ? "Free models end in :free and share a daily limit. Keys are encrypted on this PC."
+                          : "Premium hosted models. Keys are encrypted on this PC."}
+                      </div>
+                      {testResult[provider] && (
+                        <div className={`test-result ${testResult[provider].ok ? "is-ok" : "is-err"}`}>{testResult[provider].text}</div>
+                      )}
+                    </div>
+                  );
+                })}
+                <div className="settings-note">
+                  <Info size={12} /> Page context is only sent when you attach a page. In private windows, AI is off.
+                </div>
+              </div>
+            </section>
+
+            <section id="skills" ref={(el) => { sectionRefs.current.skills = el; }}>
+              <SectionLabel>Skills</SectionLabel>
+              <div className="settings-card">
+                <div className="setting-desc full">Reusable actions, available from the composer, the bubble, or ⌘K.</div>
+                <div className="builtin-skills">
+                  {["Summarize this page", "Explain it simply", "Key takeaways", "Find the answer", "Compare my tabs", "Extract the data", "Save to memory"].map((name) => (
+                    <span key={name} className="builtin-chip">
+                      <Sparkles size={10} /> {name}
+                    </span>
+                  ))}
+                </div>
+                <div className="skill-list">
+                  {settings.skills.length === 0 && <div className="model-empty">No custom skills yet.</div>}
+                  {settings.skills.map((skill) => (
+                    <div className="skill-item" key={skill.id}>
+                      <div>
+                        <div className="skill-item-name">{skill.name}</div>
+                        <div className="skill-item-instruction">{skill.instruction}</div>
+                      </div>
+                      <button type="button" className="btn btn-quiet" aria-label="Delete skill" onClick={() => removeSkill(skill.id)}>
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="skill-new">
+                  <input className="input" placeholder="Skill name — e.g. “Draft a reply”" value={skillName} onChange={(event) => setSkillName(event.target.value)} />
+                  <textarea
+                    className="input textarea"
+                    rows={2}
+                    placeholder="Instruction — e.g. “Draft a short, warm reply to the highlighted message in my voice.”"
+                    value={skillInstruction}
+                    onChange={(event) => setSkillInstruction(event.target.value)}
+                  />
+                  <button type="button" className="btn btn-primary" disabled={!skillName.trim() || !skillInstruction.trim()} onClick={addSkill}>
+                    <Plus size={13} /> Add skill
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <section id="memory" ref={(el) => { sectionRefs.current.memory = el; }}>
+              <SectionLabel>Memory & data</SectionLabel>
+              <div className="settings-card">
+                <div className="setting-desc full">
+                  Loom keeps recent pages, saved notes and past threads beside you — stored only on this PC.
+                </div>
+                <div className="memory-list">
+                  {memory.length === 0 && <div className="model-empty">Nothing saved yet. Use “Save to memory” on any page.</div>}
+                  {memory.slice(0, 8).map((note) => (
+                    <div className="memory-item" key={note.id}>
+                      <span className="memory-mark">✳</span>
+                      <div>
+                        <div className="memory-text">{note.text}</div>
+                        <div className="memory-meta">
+                          {note.title ? `${note.title} · ` : ""}
+                          {note.url ? `${hostOf(note.url)} · ` : ""}
+                          {timeAgo(note.ts)}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Forget browsing history</div>
+                    <div className="setting-desc">Clears the recent-pages list used for suggestions and memory.</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      if (window.confirm("Clear recent browsing history?")) onClearHistory();
+                    }}
+                  >
+                    Clear history
+                  </button>
+                </div>
+                <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Forget saved notes</div>
+                    <div className="setting-desc">Clears everything saved with “Save to memory”.</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      if (window.confirm("Clear Loom's memory notes?")) onClearMemory();
+                    }}
+                  >
+                    Clear memory
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <section id="about" ref={(el) => { sectionRefs.current.about = el; }}>
+              <SectionLabel>About</SectionLabel>
+              <div className="settings-card about-card">
+                <div className="about-brand">
+                  <span className="brand-orb about-orb">
+                    <LoomGlyph size={16} strokeWidth={1.6} />
+                  </span>
+                  <div>
+                    <div className="about-name">loom<span className="about-dot">.</span></div>
+                    <div className="about-tag">A browser that thinks alongside you.</div>
+                  </div>
+                </div>
+                <div className="about-rows">
+                  <div><span>Version</span><span>{settings.version} · early preview</span></div>
+                  <div><span>Engine</span><span>Chromium (Electron)</span></div>
+                  <div><span>AI</span><span>Ollama · OpenRouter · AI Gateway</span></div>
+                  <div><span>Privacy</span><span>Local-first. Tasks and notes live on this PC.</span></div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

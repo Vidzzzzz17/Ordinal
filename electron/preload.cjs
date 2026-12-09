@@ -1,0 +1,68 @@
+const { contextBridge, ipcRenderer } = require("electron");
+
+const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
+const listen = (channel, callback) => {
+  const handler = (_event, payload) => callback(payload);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+};
+
+contextBridge.exposeInMainWorld("loom", {
+  platform: process.platform,
+  private: process.argv.includes("--loom-private=1"),
+  window: {
+    minimize: () => invoke("window:minimize"),
+    toggleMaximize: () => invoke("window:toggleMaximize"),
+    close: () => invoke("window:close"),
+    isMaximized: () => invoke("window:isMaximized"),
+    onMaximized: (callback) => listen("window:maximized", callback),
+    openPrivate: () => invoke("window:newPrivate"),
+  },
+  app: {
+    info: () => invoke("app:info"),
+  },
+  settings: {
+    get: () => invoke("settings:get"),
+    setPreference: (patch) => invoke("settings:setPreference", patch),
+    setKey: (provider, key) => invoke("settings:setKey", provider, key),
+    clearKey: (provider) => invoke("settings:clearKey", provider),
+  },
+  ai: {
+    models: () => invoke("ai:models"),
+    chat: (payload) => invoke("ai:chat", payload),
+    abort: (requestId) => invoke("ai:abort", requestId),
+    test: (payload) => invoke("ai:test", payload),
+    onEvent: (callback) => listen("ai:event", callback),
+  },
+  history: {
+    add: (visit) => invoke("history:add", visit),
+    list: (limit) => invoke("history:list", limit),
+    clear: () => invoke("history:clear"),
+  },
+  threads: {
+    list: () => invoke("threads:list"),
+    save: (thread) => invoke("threads:save", thread),
+    get: (id) => invoke("threads:get", id),
+    delete: (id) => invoke("threads:delete", id),
+  },
+  memory: {
+    add: (note) => invoke("memory:add", note),
+    list: () => invoke("memory:list"),
+    update: (id, text) => invoke("memory:update", id, text),
+    remove: (id) => invoke("memory:remove", id),
+    clear: () => invoke("memory:clear"),
+  },
+  projects: {
+    list: () => invoke("projects:list"),
+    save: (project) => invoke("projects:save", project),
+    delete: (id) => invoke("projects:delete", id),
+  },
+  usage: {
+    add: (entry) => invoke("usage:add", entry),
+    list: (limit) => invoke("usage:list", limit),
+  },
+  shell: {
+    openExternal: (url) => invoke("shell:openExternal", url),
+  },
+  onOpenTab: (callback) => listen("loom:open-tab", callback),
+});
