@@ -97,7 +97,7 @@ export default function App() {
   const webviewsRef = useRef(new Map<string, WebviewElement>());
   const closedTabsRef = useRef<string[]>([]);
   const zoomRef = useRef(1);
-  const privatePartitionRef = useRef(`loom-ephemeral-${Math.random().toString(36).slice(2, 8)}`);
+
 
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? tabs[0];
   const activeTabRef = useRef(activeTab);
@@ -305,12 +305,11 @@ export default function App() {
   );
 
   const newWebTab = useCallback(() => {
-    if (privateMode) return;
     const tab = makeWebTab();
     setTabs((prev) => [...prev, tab]);
     setActiveId(tab.id);
     setOmniboxFocus((value) => value + 1);
-  }, [privateMode]);
+  }, []);
 
   const closeTab = useCallback(
     (id: string) => {
@@ -661,17 +660,19 @@ export default function App() {
         setRailOpen(value.sidebarOpen);
       })
       .catch(() => {});
-    window.loom.ai.models().then((value) => !cancelled && setModels(value)).catch(() => {});
-    window.loom.history.list(10).then((value) => !cancelled && setRecentHistory(value)).catch(() => {});
-    window.loom.threads.list().then((value) => !cancelled && setThreads(value)).catch(() => {});
-    window.loom.projects.list().then((value) => !cancelled && setProjects(value)).catch(() => {});
-    window.loom.memory.list().then((value) => !cancelled && setMemory(value)).catch(() => {});
+    if (!privateMode) {
+      window.loom.ai.models().then((value) => !cancelled && setModels(value)).catch(() => {});
+      window.loom.history.list(10).then((value) => !cancelled && setRecentHistory(value)).catch(() => {});
+      window.loom.threads.list().then((value) => !cancelled && setThreads(value)).catch(() => {});
+      window.loom.projects.list().then((value) => !cancelled && setProjects(value)).catch(() => {});
+      window.loom.memory.list().then((value) => !cancelled && setMemory(value)).catch(() => {});
+    }
     const off = window.loom.onOpenTab((url) => openUrlInNewTab(url));
     return () => {
       cancelled = true;
       off?.();
     };
-  }, [openUrlInNewTab]);
+  }, [openUrlInNewTab, privateMode]);
 
   useEffect(() => {
     if (!settings) return;
@@ -761,7 +762,7 @@ export default function App() {
       }
       if (mod && event.key === ",") {
         event.preventDefault();
-        setSettingsOpen(true);
+        if (!privateMode) setSettingsOpen(true);
         return;
       }
       if (mod && key === "l") {
@@ -870,8 +871,11 @@ export default function App() {
   }
 
   const showBubble = !privateMode && settings.bubbleEnabled && activeTab.kind === "web";
-  const toggleTheme = () =>
-    patchSettings({ theme: document.documentElement.dataset.theme === "dark" ? "light" : "dark" });
+  const toggleTheme = () => {
+    const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    if (privateMode) setSettings((current) => current ? { ...current, theme } : current);
+    else patchSettings({ theme });
+  };
 
   return (
     <div className="loom-shell">
@@ -934,7 +938,7 @@ export default function App() {
               <WebViewHost
                 tabs={tabs}
                 activeId={activeTab.id}
-                partition={privateMode ? privatePartitionRef.current : "persist:loom"}
+                partition={privateMode ? window.loom?.privatePartition ?? "" : "persist:loom"}
                 onUpdate={updateTab}
                 onRegister={registerWebview}
                 onRetry={retryTab}
@@ -1011,7 +1015,7 @@ export default function App() {
         />
       )}
 
-      {settingsOpen && (
+      {settingsOpen && !privateMode && (
         <SettingsModal
           settings={settings}
           models={models}

@@ -1,0 +1,25 @@
+name: Loom browser checks
+on:
+  pull_request:
+    paths: ['electron/**', 'src/**', 'tests/**', 'scripts/**', 'package*.json', '.github/workflows/browser-checks.yml']
+  push:
+    branches: ['feature/private-browsing']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/*.test.mjs
+      - run: npm run typecheck
+      - name: Launch Electron and check regular/private sessions
+        run: npm run smoke
+        env:
+          LOOM_SMOKE_PRIVATE: '1'

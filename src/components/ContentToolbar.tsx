@@ -84,7 +84,7 @@ export function ContentToolbar({
             <span>Ask</span>
           </button>
         )}
-        <div className="pop-wrap" ref={menuRef}>
+        {!privateMode && <div className="pop-wrap" ref={menuRef}>
           <IconButton label="Menu" onClick={() => setMenuOpen((value) => !value)}>
             <Ellipsis size={15} />
           </IconButton>
@@ -116,7 +116,7 @@ export function ContentToolbar({
               </button>
             </div>
           )}
-        </div>
+        </div>}
       </div>
     </div>
   );

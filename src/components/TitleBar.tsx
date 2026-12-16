@@ -116,11 +116,11 @@ export function TitleBar({
                   <Kbd>{modKey()}⇧N</Kbd>
                 </button>
               )}
-              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenSettings(); }}>
+              {!privateMode && <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenSettings(); }}>
                 <Settings2 size={14} />
                 <span className="pop-row-label">Settings</span>
                 <Kbd>{modKey()},</Kbd>
-              </button>
+              </button>}
               <div className="pop-note">Loom 0.2 · early preview</div>
             </div>
           )}
@@ -187,7 +187,7 @@ export function TitleBar({
             </div>
           );
         })}
-        <IconButton label="New task" className="tab-new" onClick={onNewTask}>
+        <IconButton label={privateMode ? "New private tab" : "New task"} className="tab-new" onClick={onNewTask}>
           <Plus size={13} />
         </IconButton>
       </div>

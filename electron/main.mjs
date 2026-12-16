@@ -1,14 +1,19 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, webContents } from "electron";
+import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, webContents, session } from "electron";
 import path from "node:path";
 import fs from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { randomUUID } from "node:crypto";
+import { mayUseBridge, isAllowedGuest, privatePreferences, WEB_PARTITION } from "./services/window-policy.mjs";
+import { verifyPrivateWindow } from "./services/private-smoke.mjs";
 import * as ai from "./services/ai.mjs";
 import * as settings from "./services/settings.mjs";
 import * as store from "./services/store.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isSmoke = process.env.LOOM_SMOKE === "1";
-const devServerUrl = process.env.VITE_DEV_SERVER_URL;
+const devServerUrl = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL;
+const appPage = path.join(__dirname, "../dist/index.html");
+const trustedPage = devServerUrl ? new URL(devServerUrl).href : pathToFileURL(appPage).href;
 
 const windows = new Set();
 
@@ -35,6 +40,7 @@ function backgroundForTheme() {
 }
 
 function createWindow({ private: isPrivate = false } = {}) {
+  const partition = isPrivate ? `loom-private-${randomUUID()}` : WEB_PARTITION;
   const win = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -53,13 +59,19 @@ function createWindow({ private: isPrivate = false } = {}) {
       spellcheck: true,
       backgroundThrottling: false,
       webviewTag: true,
-      additionalArguments: isPrivate ? ["--loom-private=1"] : [],
+      ...(isPrivate ? { partition, additionalArguments: [`--loom-private-partition=${partition}`] } : {}),
     },
   });
 
   win.__loomPrivate = isPrivate;
   windows.add(win);
-  win.on("closed", () => windows.delete(win));
+  win.on("closed", () => {
+    windows.delete(win);
+    if (isPrivate) {
+      const isolated = session.fromPartition(partition);
+      void Promise.allSettled([isolated.clearStorageData(), isolated.clearCache()]);
+    }
+  });
 
   win.on("maximize", () => win.webContents.send("window:maximized", true));
   win.on("unmaximize", () => win.webContents.send("window:maximized", false));
@@ -73,15 +85,18 @@ function createWindow({ private: isPrivate = false } = {}) {
   });
   win.webContents.on("will-attach-webview", (event, webPreferences, params) => {
     delete webPreferences.preload;
+    webPreferences.sandbox = true;
+    webPreferences.nodeIntegrationInSubFrames = false;
+    webPreferences.nodeIntegrationInWorker = false;
     webPreferences.nodeIntegration = false;
     webPreferences.contextIsolation = true;
     webPreferences.webSecurity = true;
     webPreferences.allowRunningInsecureContent = false;
-    if (!/^(https?:\/\/|about:blank)/.test(params.src)) event.preventDefault();
+    if (!isAllowedGuest(partition, params)) event.preventDefault();
   });
 
-  if (devServerUrl) win.loadURL(devServerUrl);
-  else win.loadFile(path.join(__dirname, "../dist/index.html"));
+  if (devServerUrl) win.loadURL(trustedPage);
+  else win.loadFile(appPage);
 
   win.once("ready-to-show", () => {
     if (!isSmoke) win.show();
@@ -103,11 +118,20 @@ app.on("web-contents-created", (_event, contents) => {
 
 function windowFrom(event) {
   const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) throw new Error("No window for this request.");
+  if (!win || !windows.has(win)) throw new Error("No window for this request.");
   return win;
 }
 
-const handle = (channel, fn) => ipcMain.handle(channel, (event, ...args) => fn(event, ...args));
+const handle = (channel, fn) => ipcMain.handle(channel, (event, ...args) => {
+  const win = windowFrom(event);
+  const frame = event.senderFrame;
+  if (!mayUseBridge(channel, {
+    privateMode: win.__loomPrivate,
+    topFrame: Boolean(frame && frame === win.webContents.mainFrame),
+    trustedPage: frame?.url === trustedPage,
+  })) throw new Error("This action is unavailable in this Loom window.");
+  return fn(event, ...args);
+});
 
 handle("window:minimize", (event) => windowFrom(event).minimize());
 handle("window:toggleMaximize", (event) => {
@@ -130,7 +154,10 @@ handle("app:info", (event) => ({
   private: Boolean(windowFrom(event).__loomPrivate),
 }));
 
-handle("settings:get", () => settings.publicSettings());
+handle("settings:get", (event) => {
+  const prefs = settings.publicSettings();
+  return windowFrom(event).__loomPrivate ? privatePreferences(prefs) : prefs;
+});
 handle("settings:setPreference", (_event, patch) => {
   const next = settings.setPreference(patch);
   for (const win of windows) {
@@ -423,7 +450,12 @@ app.whenReady().then(() => {
     });
     win.showInactive();
     win.webContents.on("did-finish-load", () => {
-      runSmoke(win);
+      if (process.env.LOOM_SMOKE_PRIVATE === "1") {
+        verifyPrivateWindow(win, createWindow).then(
+          () => { console.log("Loom private-window checks passed."); app.exit(0); },
+          (error) => { console.error(error); app.exit(1); },
+        );
+      } else runSmoke(win);
     });
   }
 

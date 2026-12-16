@@ -7,9 +7,13 @@ const listen = (channel, callback) => {
   return () => ipcRenderer.removeListener(channel, handler);
 };
 
+const privateArgument = process.argv.find((arg) => arg.startsWith("--loom-private-partition="));
+const privatePartition = privateArgument?.slice("--loom-private-partition=".length);
+
 contextBridge.exposeInMainWorld("loom", {
   platform: process.platform,
-  private: process.argv.includes("--loom-private=1"),
+  private: Boolean(privatePartition),
+  privatePartition,
   window: {
     minimize: () => invoke("window:minimize"),
     toggleMaximize: () => invoke("window:toggleMaximize"),
