@@ -29,7 +29,10 @@ jobs:
           $temp = Join-Path $env:RUNNER_TEMP "loom-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           $root = Join-Path $temp 'Loom'
           New-Item -ItemType Directory -Path $root | Out-Null
-          Copy-Item -Path 'node_modules/electron/dist/*' -Destination $root -Recurse
+          $electronExe = (node --input-type=module -e "import executable from 'electron'; console.log(executable)").Trim()
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $electronExe -PathType Leaf)) { throw 'Electron runtime could not be resolved.' }
+          $runtime = Split-Path -Parent $electronExe
+          Copy-Item -Path (Join-Path $runtime '*') -Destination $root -Recurse
           Rename-Item -LiteralPath (Join-Path $root 'electron.exe') -NewName 'Loom.exe'
           $app = Join-Path $root 'resources/app'
           New-Item -ItemType Directory -Path $app | Out-Null
