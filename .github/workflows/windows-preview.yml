@@ -1,7 +1,8 @@
 name: Loom Windows preview
 on:
-  push:
-    branches: ['release/windows-preview']
+  pull_request:
+    branches: ['feature/private-browsing']
+    paths: ['.github/workflows/windows-preview.yml', 'electron/**', 'src/**', 'package*.json', 'tests/**']
 permissions:
   contents: read
 jobs:
