@@ -1,9 +1,9 @@
 {
-  "name": "loom-browser",
-  "version": "0.2.0",
-  "description": "A quieter place for the web",
+  "name": "ordinal-browser",
+  "version": "0.4.0",
+  "description": "Ordinal browser for Windows",
   "main": "desktop/main.cjs",
-  "author": "Loom",
+  "author": "Ordinal",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
@@ -17,7 +17,7 @@
   },
   "build": {
     "appId": "app.loom.browser",
-    "productName": "Loom",
+    "productName": "Ordinal",
     "directories": {
       "output": "release"
     },
@@ -29,11 +29,11 @@
     ],
     "win": {
       "target": "portable",
-      "icon": "assets/loom.ico",
+      "icon": "assets/ordinal.ico",
       "signExecutable": false
     },
     "portable": {
-      "artifactName": "Loom-Windows-${version}.exe"
+      "artifactName": "Ordinal-Windows-${version}.exe"
     }
   }
 }

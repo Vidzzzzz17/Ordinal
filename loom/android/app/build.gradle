@@ -2,12 +2,12 @@ plugins { id 'com.android.application' }
 android {
     namespace 'app.loom.browser'
     compileSdk 35
-    defaultConfig { applicationId 'app.loom.browser'; minSdk 28; targetSdk 34; versionCode 2; versionName '0.2.0' }
+    defaultConfig { applicationId 'app.loom.browser'; minSdk 28; targetSdk 34; versionCode 4; versionName '0.4.0' }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
-tasks.register('copyLoomAssets', Copy) {
+tasks.register('copyOrdinalAssets', Sync) {
     from('../../ui') { into 'ui' }
     from('../../shared/blocked-hosts.json')
     into 'src/main/assets'
 }
-preBuild.dependsOn copyLoomAssets
+preBuild.dependsOn copyOrdinalAssets

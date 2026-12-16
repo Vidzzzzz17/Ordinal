@@ -1,0 +1,318 @@
+// Only the current window can restore its last ten closed URLs.
+const closedTabs = [];
+function rememberClosed(id) {
+  const tab = state.tabs.find((t) => t.id === id);
+  if (!state.privateMode && tab?.url && /^https?:\/\//i.test(tab.url)) {
+    closedTabs.unshift(tab.url);
+    closedTabs.length = Math.min(closedTabs.length, 10);
+  }
+}
+function reopen() {
+  if (state.privateMode || !closedTabs.length)
+    return toast("No recently closed pages.");
+  call("new", closedTabs.shift());
+}
+function renderPanes(s) {
+  const ids = s.panes || [];
+  $("pane-bar").hidden = ids.length !== 2;
+  $("split").setAttribute("aria-pressed", String(ids.length === 2));
+  if (ids.length !== 2) return;
+  ids.forEach((id, i) => {
+    const tab = s.tabs.find((t) => t.id === id),
+      btn = $(i ? "pane-second" : "pane-first");
+    if (!tab) return;
+    let host;
+    try {
+      host = new URL(tab.url).host;
+    } catch {
+      host = "Page";
+    }
+    btn.textContent = i + 1 + "  ·  " + host;
+    btn.title = tab.url;
+    btn.setAttribute("aria-pressed", String(s.active === id));
+    btn.onclick = () => call("select", id);
+  });
+}
+function splitPicker() {
+  const body = modal("Split view");
+  if (state.panes?.length) {
+    body.append(
+      button(
+        "Swap panes",
+        () => {
+          closeModal();
+          call("swap");
+        },
+        "side-link",
+        "arrow-right",
+      ),
+      button(
+        "Exit split",
+        () => {
+          closeModal();
+          call("split", "");
+        },
+        "side-link",
+        "x",
+      ),
+    );
+  }
+  const others = state.tabs.filter((t) => t.url && t.id !== state.active);
+  if (!activeTab()?.url || !others.length) {
+    body.append(
+      element(
+        "p",
+        "Open two websites in separate tabs, then choose Split view from either page.",
+      ),
+    );
+    if (!activeTab()?.url && others.length)
+      body.append(
+        button(
+          "Return to " + others.at(-1).title,
+          () => {
+            closeModal();
+            call("select", others.at(-1).id);
+          },
+          "bookmark-link",
+        ),
+      );
+    if (activeTab()?.url)
+      body.append(
+        button(
+          "New tab",
+          () => {
+            closeModal();
+            newTab();
+          },
+          "secondary",
+        ),
+      );
+    return;
+  }
+  body.append(
+    element(
+      "p",
+      phone.matches
+        ? "Choose a page to show below the current tab."
+        : "Choose a page to show on the right.",
+    ),
+  );
+  for (const t of others) {
+    const b = button(
+      t.title,
+      () => {
+        closeModal();
+        call("split", t.id);
+      },
+      "bookmark-link",
+    );
+    b.append(element("small", t.url));
+    body.append(b);
+  }
+}
+function palette() {
+  const body = modal("Find or run");
+  const input = element("input", null, "config-input"),
+    results = element("div", null, "matches");
+  input.type = "search";
+  input.id = "command-input";
+  input.placeholder = "Search tabs, bookmarks and commands";
+  input.setAttribute("aria-label", input.placeholder);
+  body.append(input, results);
+  const items = [
+    ...state.tabs.map((t) => [
+      t.title || t.url,
+      () => call("select", t.id),
+      "globe",
+      "Tab",
+      t.url,
+    ]),
+    ["New tab", newTab, "plus", "Ctrl T"],
+    ["Split view", splitPicker, "panel-left"],
+    ...(!state.privateMode
+      ? [
+          ["Ask Ordinal", () => openAI(), "message-circle", "Ctrl J"],
+          ["Saved prompts", prompts, "panels-top-left"],
+          ["Reopen closed tab", reopen, "clock-3", "Ctrl Shift T"],
+          ["Private window", openPrivate, "glasses"],
+          ["Wallpaper", appearance, "image"],
+          ...state.bookmarks.map((b) => [
+            b.title,
+            () => call("new", b.url),
+            "bookmark",
+            "Saved",
+            b.url,
+          ]),
+        ]
+      : []),
+    ["Privacy and blocking", privacy, "shield-check"],
+    ["Settings", settings, "settings"],
+  ];
+  let index = 0;
+  function highlight() {
+    Array.from(results.children).forEach((b, i) =>
+      b.classList.toggle("chosen", i === index),
+    );
+    results.children[index]?.scrollIntoView({ block: "nearest" });
+  }
+  function filter() {
+    const q = input.value.trim();
+    const choices = items.filter(([title, , , , url]) =>
+      (title + " " + (url || "")).toLowerCase().includes(q.toLowerCase()),
+    );
+    if (q)
+      choices.push([
+        "Open or search “" + q + "”",
+        () => call("new", q),
+        "search",
+      ]);
+    results.replaceChildren();
+    choices.forEach(([label, run, name, hint]) => {
+      const b = button(
+        "",
+        () => {
+          closeModal();
+          run();
+        },
+        "side-link",
+        name,
+      );
+      b.append(element("span", label));
+      if (hint) b.append(element("kbd", hint));
+      results.append(b);
+    });
+    index = 0;
+    highlight();
+  }
+  input.oninput = filter;
+  input.onkeydown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      results.children[index]?.click();
+    }
+    if (["ArrowDown", "ArrowUp"].includes(e.key)) {
+      e.preventDefault();
+      const n = results.children.length;
+      index = (index + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+      highlight();
+    }
+  };
+  filter();
+  input.focus();
+}
+const recipes = [
+  [
+    "Make a brief",
+    "Summarize the attached material in three points, then list decisions, owners and open questions. Flag anything missing.",
+  ],
+  [
+    "Compare sources",
+    "Compare the attached tabs. Where do they agree or conflict? Cite the page for each difference.",
+  ],
+  [
+    "Draft a reply",
+    "Draft a short, friendly reply to the attached text. Include one concrete next step.",
+  ],
+  [
+    "Explain the terms",
+    "List unfamiliar terms in the attached text and explain each in plain language with an example.",
+  ],
+];
+function savedPrompts() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("ordinal-prompts"));
+    if (Array.isArray(saved))
+      return saved.filter(
+        (p) =>
+          Array.isArray(p) &&
+          p.length === 2 &&
+          p.every((x) => typeof x === "string"),
+      );
+  } catch {}
+  return [];
+}
+function prompts() {
+  if (state.privateMode) return;
+  const body = modal("Saved prompts"),
+    custom = savedPrompts();
+  body.append(
+    element(
+      "p",
+      "Choose a draft. Review it and attach any tabs before you send.",
+    ),
+  );
+  function save(items) {
+    try {
+      localStorage.setItem("ordinal-prompts", JSON.stringify(items));
+      prompts();
+    } catch {
+      toast("Could not save prompts on this device.");
+    }
+  }
+  [...recipes, ...custom].forEach(([name, text], i) => {
+    const row = element("div", null, "prompt-row");
+    const use = button(
+      name,
+      () => {
+        closeModal();
+        $("ai-question").value = text;
+        if (!aiOpen) openAI();
+        else $("ai-question").focus();
+      },
+      "bookmark-link",
+    );
+    use.append(element("small", text));
+    row.append(use);
+    if (i >= recipes.length) {
+      const remove = button(
+        "",
+        () => save(custom.filter((_, j) => j !== i - recipes.length)),
+        "",
+        "x",
+      );
+      remove.setAttribute("aria-label", "Remove " + name);
+      row.append(remove);
+    }
+    body.append(row);
+  });
+  body.append(
+    button(
+      "New prompt",
+      () => {
+        const editor = modal("New prompt");
+        const name = element("input", null, "config-input"),
+          text = element("textarea", null, "config-input");
+        name.placeholder = "Name";
+        name.maxLength = 48;
+        text.placeholder = "Write your prompt";
+        text.rows = 5;
+        text.maxLength = 3000;
+        for (const field of [name, text])
+          field.setAttribute("aria-label", field.placeholder);
+        editor.append(
+          name,
+          text,
+          button(
+            "Save prompt",
+            () => {
+              if (!name.value.trim() || !text.value.trim())
+                return toast("Enter a name and a prompt.");
+              save([...custom, [name.value.trim(), text.value.trim()]]);
+            },
+            "secondary",
+          ),
+        );
+        name.focus();
+      },
+      "secondary",
+      "plus",
+    ),
+  );
+}
+function setupWorkspace() {
+  $("commands").onclick = palette;
+  $("split").onclick = splitPicker;
+  $("swap").onclick = () => call("swap");
+  $("unsplit").onclick = () => call("split", "");
+  $("skills").onclick = prompts;
+}

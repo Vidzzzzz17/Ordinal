@@ -1,29 +1,283 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'none'"><title>Loom</title><link rel="stylesheet" href="style.css"></head>
-<body>
-<aside class="sidebar">
- <div class="brand"><img class="brand-logo" src="loom-logo.png" alt="Loom"><span>loom<span class="brand-dot">.</span></span><span class="edition">BROWSER</span></div>
- <button class="space" id="space"><span class="space-icon">W</span><span id="space-name">My workspace<small>A little room to explore</small></span><span>⌄</span></button>
- <div class="eyebrow">YOUR EVERYDAY</div>
- <div class="pins"><button data-url="https://github.com" title="GitHub"><b>⌘</b><span>GitHub</span></button><button data-url="https://open.spotify.com" title="Spotify"><b>≋</b><span>Spotify</span></button><button data-url="https://mail.google.com" title="Gmail"><b class="mail">M</b><span>Gmail</span></button><button data-url="https://youtube.com" title="YouTube"><b>▶</b><span>YouTube</span></button><button data-url="https://wikipedia.org" title="Wikipedia"><b class="serif">W</b><span>Wikipedia</span></button><button data-url="https://chatgpt.com" title="ChatGPT"><b>✳</b><span>ChatGPT</span></button></div>
- <div class="section-label"><span>OPEN TABS</span><span id="tab-count">01</span></div>
- <div id="tabs" class="tabs"></div>
- <button class="new-tab" id="new"><span>＋</span> New tab <kbd>Ctrl T</kbd></button>
- <button class="ask-sidebar" id="ask-sidebar"><span>✳</span><span>Ask Loom<small>A thought partner, right here.</small></span><kbd>↗</kbd></button>
- <div class="sidebar-bottom"><button id="bookmarks"><span>☆</span> Bookmarks</button><button id="private"><span>◈</span> Private window <span class="tiny-arrow">↗</span></button><div class="bottom-line"><button id="settings" title="Browser settings">⚙</button><span><i></i> A quieter internet</span><button id="about" title="About Loom">···</button></div></div>
-</aside>
-<main class="main">
- <header class="toolbar"><div class="navigation"><button id="back" title="Back">←</button><button id="forward" title="Forward">→</button><button id="reload" title="Reload">⟳</button></div><form id="address-form" class="address"><span id="address-icon">⌕</span><input id="address" aria-label="Search or enter a website" placeholder="Search or enter a website" autocomplete="off"><button type="button" id="star" title="Bookmark this page">☆</button></form><button id="toolbar-ai" title="Ask Loom" class="toolbar-ai">✳ <span>Ask Loom</span></button><button id="shield" class="shield" title="Privacy and ad blocking">♧ <span id="blocked-count">0</span></button><div class="window-controls"><button id="minimize" title="Minimize">−</button><button id="maximize" title="Maximize">□</button><button id="close" title="Close window">×</button></div></header>
- <section class="home" id="home">
-  <div class="home-top"><span class="home-breadcrumb">YOUR CORNER OF THE INTERNET</span><span id="date"></span></div>
-  <div class="welcome"><img class="home-logo" src="loom-logo.png" alt=""><div class="welcome-label">A LITTLE SPACE FOR BIG IDEAS</div><h1 class="greeting" id="greeting">Hello, curious mind.</h1><p id="tagline">A new thought. A new rabbit hole. A little more possibility.</p>
- <form class="search-card" id="search-form"><div class="search-modes" role="group" aria-label="Search mode"><button type="button" id="mode-web" class="selected">⌕ &nbsp; Search the web</button><button type="button" id="mode-ask">✳ &nbsp; Ask Loom</button></div><div class="search-line"><input id="search" placeholder="Search, ask, or go somewhere new…" aria-label="Search or ask Loom" autocomplete="off"><button aria-label="Go">↗</button></div><div class="search-footer"><span id="search-caption">Your next discovery starts here.</span><kbd>↵</kbd></div></form>
- <div class="suggestions"><button id="home-summary">≋ &nbsp; Summarize a page</button><button id="home-compare">▣ &nbsp; Connect the dots</button><button data-url="https://en.wikipedia.org/wiki/Special:Random">⤨ &nbsp; Surprise me</button></div></div>
- <div class="dashboard"><div class="dashboard-heading"><span>LESS FRICTION. MORE FLOW.</span><span>Room for the way you think.</span></div><div class="cards"><button class="feature-card garden" id="discover-ai"><span class="card-kicker">INTELLIGENCE, BESIDE YOU</span><div class="abstract-art">✳</div><div class="card-bottom"><div><h2>Follow the thought.</h2><p>Ask questions without leaving your tabs.</p></div><span>↗</span></div></button><button class="feature-card paper" data-url="https://www.are.na"><span class="card-kicker">TAKE THE LONG WAY</span><div class="abstract-art">↗</div><div class="card-bottom"><div><h2>Find your next obsession.</h2><p>A good idea usually leads to another.</p></div><span>↗</span></div></button><button class="feature-card privacy" id="privacy-card"><span class="card-kicker">YOUR SPACE, YOUR PACE</span><div class="abstract-art">◈</div><div class="card-bottom"><div><h2>Leave a little less behind.</h2><p>Separate private sessions. Built-in blocking.</p></div><span>↗</span></div></button></div></div>
-  <footer><span class="footer-logo">loom.</span><span>Made for a more mindful web.</span><button id="footer-privacy"><i></i> Protection is on</button></footer>
- </section>
- <section id="website" class="website" hidden><div class="loading-line" id="loading-line"></div><div id="error" hidden></div></section>
-</main>
-<aside id="ai-panel" class="ai-panel" hidden><header><span>✳ <b>Ask Loom</b></span><div><button id="ai-settings" title="AI connection settings">⚙</button><button id="ai-close" title="Close AI panel">×</button></div></header><div class="ai-model"><i></i><span id="ai-model-name">Your open-source companion</span></div><div id="ai-messages" class="ai-messages" role="log" aria-live="polite"><div class="ai-empty"><div>✳</div><h2>Pull on a thought.</h2><p>Make sense of a page.<br>Find a fresh perspective.<br>Keep your curiosity going.</p><button data-prompt="Summarize this page in three useful bullet points.">Summarize this page ↗</button><button data-prompt="Explain this page in simple terms.">Explain it simply ↗</button></div></div><div class="context-tools"><button id="attach-tabs">＋ Attach tabs <span id="context-count"></span></button><button id="quick-summary">≋ Summarize</button></div><form id="ai-form"><label class="context-check"><input id="ai-context" type="checkbox"> Include current page text</label><div class="ai-composer"><textarea id="ai-question" rows="3" placeholder="Ask a little. Discover a lot." aria-label="Message Loom"></textarea><button id="ai-send" aria-label="Send question">↑</button></div><div class="ai-footnote"><span>Open source. Your connection.</span><button type="button" id="ai-reset">Clear chat</button></div></form></aside>
-<div id="modal-backdrop" class="modal-backdrop" hidden><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-heading"><h2 id="modal-title"></h2><button id="modal-close" aria-label="Close dialog">×</button></div><div id="modal-body"></div></section></div><div class="toast" id="toast" role="status" hidden></div>
-<link rel="stylesheet" href="ai.css"><link rel="stylesheet" href="theme.css"><script src="app.js"></script><script src="ai.js"></script><script src="interactions.js"></script></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'none'"
+    />
+    <title>Ordinal</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="theme.css" />
+    <link rel="stylesheet" href="ai.css" />
+  </head>
+  <body>
+    <button id="shade" aria-label="Close tabs" hidden></button>
+    <aside class="sidebar" id="sidebar" aria-label="Tabs and tools">
+      <header class="brand">
+        <img src="mark.svg" alt="" />Ordinal<button
+          id="collapse"
+          data-icon="panel-left"
+          title="Hide sidebar"
+        ></button>
+      </header>
+      <div class="side-scroll">
+        <div class="pins" aria-label="Shortcuts">
+          <button
+            data-url="https://mail.google.com"
+            data-icon="Gmail"
+            title="Gmail"
+          ></button>
+          <button
+            data-url="https://github.com"
+            data-icon="Github"
+            title="GitHub"
+          ></button>
+          <button
+            data-url="https://youtube.com"
+            data-icon="Youtube"
+            title="YouTube"
+          ></button>
+          <button
+            data-url="https://open.spotify.com"
+            data-icon="Spotify"
+            title="Spotify"
+          ></button>
+          <button
+            data-url="https://www.figma.com"
+            data-icon="Figma"
+            title="Figma"
+          ></button>
+          <button
+            data-url="https://wikipedia.org"
+            data-icon="Wikipedia"
+            title="Wikipedia"
+          ></button>
+        </div>
+        <button class="side-link" id="new" data-icon="plus">
+          New tab<kbd>Ctrl T</kbd>
+        </button>
+        <button class="side-link" id="commands" data-icon="search">
+          Find or run<kbd>Ctrl K</kbd>
+        </button>
+        <div class="section-label">Tabs <span id="tab-count"></span></div>
+        <div id="tabs"></div>
+      </div>
+      <div class="side-bottom">
+        <button id="pip" title="About Ordinal">
+          <img src="pip.svg" alt="Pip the dog" />
+        </button>
+        <button class="side-link" id="bookmarks" data-icon="bookmark">
+          Bookmarks
+        </button>
+        <button class="side-link" id="private" data-icon="glasses">
+          Private window
+        </button>
+        <button class="side-link" id="settings" data-icon="settings">
+          Settings
+        </button>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="toolbar">
+        <button
+          id="expand"
+          data-icon="panel-left"
+          title="Show sidebar"
+        ></button>
+        <button id="back" data-icon="arrow-left" title="Back"></button>
+        <button id="forward" data-icon="arrow-right" title="Forward"></button>
+        <button id="reload" data-icon="rotate-cw" title="Reload"></button>
+        <form id="address-form" class="address">
+          <span id="address-icon" data-icon="search"></span>
+          <input
+            id="address"
+            type="text"
+            aria-label="Address"
+            placeholder="Search or enter an address"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            enterkeyhint="go"
+          />
+          <button
+            type="button"
+            id="star"
+            data-icon="bookmark"
+            title="Bookmark this page"
+          ></button>
+        </form>
+        <button
+          id="shield"
+          title="Ad and tracker blocking"
+          data-icon="shield-check"
+        ></button>
+        <button
+          id="toolbar-ai"
+          title="Ask Ordinal (Ctrl J)"
+          data-icon="message-circle"
+        >
+          Ask
+        </button>
+        <button id="split" title="Split view" data-icon="panel-left"></button>
+        <div class="window-controls">
+          <button id="minimize" data-icon="minus" title="Minimize"></button>
+          <button id="maximize" data-icon="square" title="Maximize"></button>
+          <button id="close" data-icon="x" title="Close window"></button>
+        </div>
+      </header>
+      <section class="home" id="home">
+        <div class="welcome">
+          <img class="wordmark" src="ordinal.svg" alt="Ordinal" />
+          <div class="private-label" data-icon="glasses">Private browsing</div>
+          <form class="search-card" id="search-form">
+            <div class="entry" data-icon="search">
+              <input
+                id="search"
+                placeholder="Search the web or enter an address"
+                aria-label="Search or enter an address"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                enterkeyhint="go"
+              />
+            </div>
+            <div class="search-actions">
+              <div class="switch" role="group" aria-label="Search mode">
+                <button
+                  type="button"
+                  id="mode-web"
+                  class="selected"
+                  aria-pressed="true"
+                  data-icon="globe"
+                >
+                  Web
+                </button>
+                <button
+                  type="button"
+                  id="mode-ask"
+                  aria-pressed="false"
+                  data-icon="message-circle"
+                >
+                  Ask
+                </button>
+              </div>
+              <button
+                type="submit"
+                class="go"
+                data-icon="arrow-right"
+                aria-label="Go"
+              ></button>
+            </div>
+          </form>
+          <p id="private-note">
+            Cookies and site data are kept separate. Websites can still see your
+            visits.
+          </p>
+        </div>
+        <div class="home-foot">
+          <time id="date"></time
+          ><button
+            id="appearance"
+            data-icon="image"
+            title="Choose wallpaper"
+          ></button>
+        </div>
+      </section>
+      <section id="website" hidden>
+        <div id="pane-bar" hidden>
+          <button id="pane-first"></button><button id="pane-second"></button
+          ><button id="swap" title="Swap panes" data-icon="arrow-right"></button
+          ><button id="unsplit" title="Exit split" data-icon="x"></button>
+        </div>
+        <div id="loading-line" hidden></div>
+      </section>
+      <nav class="mobile" aria-label="Browser">
+        <button id="mobile-back" title="Go back" data-icon="arrow-left"></button
+        ><button
+          id="mobile-forward"
+          title="Go forward"
+          data-icon="arrow-right"
+        ></button
+        ><button id="mobile-new" data-icon="plus" title="New tab"></button
+        ><button id="mobile-tabs" title="Show tabs"></button
+        ><button
+          id="mobile-tools"
+          title="More options"
+          data-icon="ellipsis"
+        ></button>
+      </nav>
+    </main>
+    <aside id="ai-panel" hidden aria-label="Ask Ordinal">
+      <header>
+        <b>Ask Ordinal</b
+        ><button
+          id="ai-settings"
+          title="Model settings"
+          data-icon="settings-2"
+        ></button
+        ><button id="ai-close" title="Close Ask" data-icon="x"></button>
+      </header>
+      <button id="ai-model-name">Checking Ollama…</button>
+      <div id="ai-messages" role="log" aria-live="polite">
+        <div class="ai-empty">
+          <img src="pip.svg" alt="" />
+          <h2>What would you like to know?</h2>
+          <p>Ask a question or attach up to three tabs.</p>
+        </div>
+      </div>
+      <button id="skills" data-icon="panels-top-left">Saved prompts</button>
+      <div class="context-tools">
+        <button id="attach-tabs" data-icon="paperclip">
+          Attach tabs <span id="context-count"></span></button
+        ><button id="quick-summary">Summarize page</button>
+      </div>
+      <form id="ai-form">
+        <label class="context-check"
+          ><input id="ai-context" type="checkbox" /> Include current page
+          text</label
+        >
+        <div class="ai-composer">
+          <textarea
+            id="ai-question"
+            rows="3"
+            placeholder="Ask Ordinal"
+            aria-label="Message Ordinal"
+          ></textarea
+          ><button
+            class="go"
+            id="ai-send"
+            data-icon="arrow-up"
+            aria-label="Send question"
+          ></button>
+        </div>
+        <div class="ai-footnote">
+          <span>Answers can be inaccurate.</span
+          ><button type="button" id="ai-reset">Clear chat</button>
+        </div>
+      </form>
+    </aside>
+    <div id="modal-backdrop" hidden>
+      <section
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title"
+      >
+        <header>
+          <h2 id="modal-title"></h2>
+          <button id="modal-close" data-icon="x" title="Close dialog"></button>
+        </header>
+        <div id="modal-body"></div>
+      </section>
+    </div>
+    <div id="toast" role="status" hidden></div>
+    <script src="icons.js"></script>
+    <script src="workspace.js"></script>
+    <script src="app.js"></script>
+    <script src="ai.js"></script>
+    <script src="interactions.js"></script>
+  </body>
+</html>

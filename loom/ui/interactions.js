@@ -1,10 +1,91 @@
-let searchMode='web';window.loomContextTabs=[];
-function setMode(mode){searchMode=mode;$('mode-web').classList.toggle('selected',mode==='web');$('mode-ask').classList.toggle('selected',mode==='ask');$('mode-web').setAttribute('aria-pressed',mode==='web');$('mode-ask').setAttribute('aria-pressed',mode==='ask');$('search-caption').textContent=mode==='ask'?'Open-source intelligence. At your pace.':'Your next discovery starts here.';$('search').placeholder=mode==='ask'?'What’s on your mind?':'Search, ask, or go somewhere new…';$('search').focus();}
-$('mode-web').onclick=()=>setMode('web');$('mode-ask').onclick=()=>setMode('ask');
-$('search-form').onsubmit=async e=>{e.preventDefault();const text=$('search').value.trim();if(!text)return;if(searchMode==='ask'){await openAI();if(!state.privateMode)askQuestion(text);}else call('navigate',text);$('search').value='';};
-$('toolbar-ai').onclick=()=>aiOpen?closeAI():openAI();$('discover-ai').onclick=openAI;
-async function summarize(){await openAI();if(state.privateMode)return;const t=state.tabs.find(t=>t.id===state.active);if(!t?.url){toast('Open a website, then choose Summarize.');return;}$('ai-context').checked=true;$('ai-question').value='Summarize this page in three concise bullet points, then give me one useful takeaway.';$('ai-question').focus();}
-$('home-summary').onclick=summarize;$('quick-summary').onclick=summarize;
-function attachTabs(){const body=modal('Connect the dots.');const intro=document.createElement('p');intro.textContent='Choose up to three tabs to share with your model. Only text from the tabs you select will be attached to your next questions.';body.append(intro);const options=state.tabs.filter(t=>t.url);if(!options.length){const p=document.createElement('p');p.textContent='Open a few websites first, then come back here.';body.append(p);}for(const t of options){const label=document.createElement('label');label.className='context-option';const input=document.createElement('input');input.type='checkbox';input.checked=window.loomContextTabs.includes(t.id);const name=document.createElement('span');name.textContent=t.title;label.append(input,name);body.append(label);input.onchange=()=>{let ids=window.loomContextTabs.filter(id=>id!==t.id);if(input.checked){if(ids.length>=3){input.checked=false;toast('Choose up to three tabs.');return;}ids.push(t.id);}window.loomContextTabs=ids;$('context-count').textContent=ids.length?'('+ids.length+')':'';};}const done=document.createElement('button');done.className='secondary';done.textContent='Use selected tabs';done.onclick=()=>{closeModal();$('ai-question').value=window.loomContextTabs.length>1?'Compare these tabs. What do they have in common, and what are the key differences?':'';$('ai-question').focus();};body.append(done);}
-$('attach-tabs').onclick=attachTabs;$('home-compare').onclick=async()=>{await openAI();if(!state.privateMode)attachTabs();};
-document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='j'){e.preventDefault();aiOpen?closeAI():openAI();}});
+let searchMode = "web";
+window.loomContextTabs = [];
+function setMode(mode) {
+  searchMode = mode;
+  for (const key of ["web", "ask"]) {
+    const selected = key === mode;
+    $("mode-" + key).classList.toggle("selected", selected);
+    $("mode-" + key).setAttribute("aria-pressed", selected);
+  }
+  $("search-form").classList.toggle("asking", mode === "ask");
+  $("search").placeholder =
+    mode === "ask" ? "Ask Ordinal" : "Search the web or enter an address";
+  $("search").focus();
+}
+$("mode-web").onclick = () => setMode("web");
+$("mode-ask").onclick = () => setMode("ask");
+$("search").oninput = () =>
+  $("search-form").classList.toggle("has-text", !!$("search").value.trim());
+$("search-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $("search").value.trim();
+  if (!text) {
+    $("search").focus();
+    return;
+  }
+  if (searchMode === "ask" && !state.privateMode) {
+    if (aiBusy) {
+      toast("Wait for the current reply.");
+      return;
+    }
+    $("ai-question").value = text;
+    const connected = await openAI();
+    if (connected && aiOpen && $("ai-question").value === text)
+      askQuestion(text);
+  } else call("navigate", text);
+  $("search").value = "";
+  $("search").blur();
+  $("search").oninput();
+};
+$("toolbar-ai").onclick = () => (aiOpen ? closeAI() : openAI());
+$("quick-summary").onclick = () => {
+  if (!activeTab()?.url) return;
+  $("ai-context").checked = true;
+  $("ai-question").value = "Summarize this page in three bullet points.";
+  $("ai-question").focus();
+};
+$("attach-tabs").onclick = () => {
+  const body = modal("Attach tabs"),
+    options = state.tabs.filter((t) => t.url);
+  const ids = new Set(window.loomContextTabs);
+  body.append(
+    element(
+      "p",
+      options.length
+        ? "Share the text of up to three tabs with your model on each question until you detach them."
+        : "Open a website to attach its text.",
+    ),
+  );
+  for (const tab of options) {
+    const label = element("label", null, "context-option"),
+      input = element("input");
+    input.type = "checkbox";
+    input.checked = ids.has(tab.id);
+    label.append(input, element("span", tab.title));
+    body.append(label);
+    input.onchange = () => {
+      if (!input.checked) ids.delete(tab.id);
+      else if (ids.size === 3) {
+        input.checked = false;
+        toast("Choose up to three tabs.");
+      } else ids.add(tab.id);
+    };
+  }
+  if (options.length)
+    body.append(
+      button(
+        "Done",
+        () => {
+          window.loomContextTabs = [...ids];
+          $("context-count").textContent = ids.size || "";
+          $("ai-context").checked = false;
+          closeModal();
+          if (ids.size > 1 && !$("ai-question").value)
+            $("ai-question").value =
+              "Compare these tabs. What are the main differences?";
+          $("ai-question").focus();
+        },
+        "secondary",
+      ),
+    );
+};
