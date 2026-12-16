@@ -90,9 +90,14 @@ jobs:
           export PATH="$tools:$sdk/platform-tools:$PATH"
           "$tools/sdkmanager" --install 'emulator' 'platform-tools' "$image" 'build-tools;35.0.0'
           "$sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$ORDINAL_VERIFIED_PACKAGE"
-          echo no | avdmanager create avd --force --name ordinal-ci --package "$image"
+          # Make avdmanager and the emulator use the same isolated runner paths.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/ordinal-android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$tools/avdmanager" create avd --force --name ordinal-ci --package "$image" --path "$ANDROID_AVD_HOME/ordinal-ci.avd"
           emulator="$sdk/emulator/emulator"
           test -x "$emulator"
+          "$emulator" -list-avds | grep -Fx 'ordinal-ci'
           "$emulator" -accel-check
           "$emulator" -avd ordinal-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 2048 -cores 2 -no-metrics >"$RUNNER_TEMP/ordinal-emulator.log" 2>&1 &
           emulator_pid=$!
