@@ -97,7 +97,7 @@ function PrivateHome({ searchEngine, onNavigate }: { searchEngine: string; onNav
             <Lock size={10} /> Private window
           </span>
           <h1 className="task-empty-title shimmer">Your space. Your business.</h1>
-          <p className="task-empty-sub">Pages stay out of history and Loom&apos;s mind stays quiet.</p>
+          <p className="task-empty-sub">Private tabs use separate cookies and stay out of Loom history. AI is off in this window.</p>
           <div className="private-input">
             <Compass size={15} />
             <input

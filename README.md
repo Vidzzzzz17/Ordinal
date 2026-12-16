@@ -10,7 +10,9 @@ hosted model.
 
 - **Real browsing** — Chromium tabs via Electron `<webview>`, per-tab history,
   favicons, find-in-page, zoom, popup handling, and a private window that wipes
-  its session on close.
+  its separate temporary session on close. Private windows don’t read or update
+  Loom history, tasks, memory, or projects, and don’t run AI. Private browsing
+  doesn’t hide activity from websites or network administrators.
 - **Tasks, not a sidebar** — answers live in tasks: a left rail gathers every
   conversation, a slim tab strip keeps pages and tasks side by side, and a
   quiet, centered composer floats on the canvas. Ask from any page to open a
@@ -94,6 +96,8 @@ Use **Test** on any provider to confirm connectivity.
 
 ```bash
 npm run typecheck
+node --test tests/*.test.mjs
+LOOM_SMOKE_PRIVATE=1 npm run smoke  # tests private windows against a local page
 npm run smoke               # boots the app, captures artifacts/*.png
 LOOM_SMOKE_AI=1 npm run smoke       # also asks Loom about a page (needs Ollama)
 LOOM_SMOKE_ACTION=1 npm run smoke   # also proposes and runs one agent action

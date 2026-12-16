@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+import { session, webContents } from "electron";
+import { WEB_PARTITION } from "./window-policy.mjs";
+
+async function waitFor(check, label) {
+  for (let i = 0; i < 130; i++) {
+    const value = await check();
+    if (value) return value;
+    await delay(150);
+  }
+  throw new Error("Timed out waiting for " + label);
+}
+
+export async function verifyPrivateWindow(normal, createWindow) {
+  const server = createServer((req, res) => {
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.end('<!doctype html><title>Loom fixture</title><p>Local Loom test page</p>');
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const base = "http://127.0.0.1:" + server.address().port;
+  let first, second;
+  try {
+    const normalJs = (code) => normal.webContents.executeJavaScript(code);
+    await waitFor(() => normalJs("Boolean(document.querySelector('.loom-shell') && window.__loomSmoke)"), "normal shell");
+    await normalJs(`window.loom.history.add({url:${JSON.stringify(base + "/normal")},title:"Ordinary fixture"})`);
+    await session.fromPartition(WEB_PARTITION).cookies.set({ url: base, name: "loom_fixture_ordinary", value: "1" });
+
+    first = createWindow({ private: true });
+    const privateJs = (code) => first.webContents.executeJavaScript(code);
+    await waitFor(() => privateJs("Boolean(document.querySelector('.private-input') && window.loom?.private)"), "private start page");
+    assert.equal(first.webContents.session.isPersistent(), false);
+    const count = await privateJs('document.querySelectorAll("[role=tab]").length');
+    await privateJs('document.querySelector(\'.tab-new\').click()');
+    await waitFor(() => privateJs('document.querySelectorAll("[role=tab]").length').then(n => n === count + 1), "new private tab");
+    await privateJs(`window.__loomSmoke.navigate(${JSON.stringify(base + "/private")})`);
+    const guest = await waitFor(async () => webContents.getAllWebContents().find((wc) =>
+      wc.getType() === "webview" && wc.hostWebContents === first.webContents && wc.getURL() === base + "/private" &&
+      !wc.isLoadingMainFrame()), "private guest loading local page");
+    assert.equal(guest.session, first.webContents.session);
+    assert.equal((await guest.session.cookies.get({ url: base, name: "loom_fixture_ordinary" })).length, 0);
+    await guest.session.cookies.set({ url: base, name: "loom_fixture_private", value: "1" });
+    assert.equal((await session.fromPartition(WEB_PARTITION).cookies.get({ url: base, name: "loom_fixture_private" })).length, 0);
+
+    const ordinary = await normalJs("window.loom.history.list(20)");
+    assert(ordinary.some(row => row.url === base + "/normal"));
+    assert(!ordinary.some(row => row.url === base + "/private"));
+
+    const oldSession = first.webContents.session;
+    const closed = once(first, "closed");
+    first.close();
+    await closed;
+    await waitFor(() => oldSession.cookies.get({ url: base, name: "loom_fixture_private" }).then(rows => !rows.length), "private session cleanup");
+    second = createWindow({ private: true });
+    assert.notEqual(second.webContents.session, oldSession);
+    assert.equal((await second.webContents.session.cookies.get({ url: base, name: "loom_fixture_private" })).length, 0);
+  } finally {
+    if (first && !first.isDestroyed()) first.close();
+    if (second && !second.isDestroyed()) second.close();
+    server.closeAllConnections();
+    server.close();
+  }
+}
