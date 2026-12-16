@@ -3,6 +3,7 @@ const fs = require("node:fs"),
   path = require("node:path");
 const out = path.join(__dirname, "dist");
 const routes = new Set();
+const workspace = process.env.ORDINAL_WORKSPACE_STAGE === "1";
 const repo = "https://github.com/vidit5791/loom";
 const branch = repo + "/tree/loom/windows-android-0.2.0";
 const link = (url, text, cls = "") =>
@@ -829,10 +830,31 @@ page(
     platformCard("android") +
     "</section>" +
     progress +
+    (workspace
+      ? '<section class="article"><h2>Try Workspace Preview 0.6.1</h2><p>Try Spaces and tab comparison without replacing your existing Ordinal preview.</p>' +
+        link("/workspace-preview/", "See the test builds →") + '</section>'
+      : "") +
     '<section class="article"><h2>Before you install</h2><p>These are early builds. Updates are manual. Ask requires a separate Ollama server and model. Check the ' +
     link("/trust/", "release details") +
     " before installing.</p></section>",
 );
+if (workspace)
+  page(
+    "workspace-preview",
+    "Workspace Preview 0.6.1",
+    '<div class="fade"></div><section class="lead"><h1>Ordinal Workspace Preview</h1>' +
+      '<p>0.6.1 · Optional test build for Windows and Android</p></section>' +
+      '<section class="choices wrap"><article><h2>Windows</h2><p>64-bit portable EXE. The publisher is not signed; Windows may warn you. Uses a separate browsing profile.</p>' +
+      '<button class="button" data-download="windows">Download Windows preview</button></article>' +
+      '<article><h2>Android</h2><p>Android 9 or later. Debug-signed APK with a separate app ID. It can sit alongside Ordinal 0.6.0 and does not copy its data.</p>' +
+      '<button class="button" data-download="android">Download Android preview</button></article></section>' +
+      progress.replace('id="download-progress"', 'id="download-progress" data-release="workspace"') +
+      '<section class="article"><h2>What to try</h2><p>Save pages in Spaces, search or rename collections, and export or restore a Markdown backup. Ask Ordinal lets you choose tabs for a comparison, then review the question before sending it to your configured Ollama server.</p>' +
+      '<p>Spaces store links and titles, not logins or browsing profiles. Imports do not open links or upload the file. Backups may contain private URLs; choose where you save them.</p>' +
+      '<h2>Before installing</h2><p>These are test packages, not a stable release or an in-place update. The Windows package opened on a clean runner. The Android package launched in an Android 15 emulator; phone and Android feature-flow tests are still pending. Updates are manual.</p>' +
+      link("/workspace-preview/files/manifest.json", "File sizes and SHA-256 checksums →") + " · " +
+      link("/download/", "Keep using Ordinal 0.6.0 →") + "</section>",
+  );
 for (const [key, name] of Object.entries(platforms))
   page(
     key,

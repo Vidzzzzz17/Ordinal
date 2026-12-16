@@ -4,6 +4,7 @@ on:
     branches: ['loom/windows-android-0.2.0']
     paths:
       - 'loom/**'
+      - 'loom-landing/**'
       - '.github/workflows/ordinal-workspace-preview.yml'
 permissions:
   contents: read
@@ -87,4 +88,30 @@ jobs:
         with:
           name: ordinal-workspace-preview-android-0.6.1-${{ github.run_id }}
           path: ${{ runner.temp }}/Ordinal-Workspace-Preview-Android-0.6.1.apk
+          if-no-files-found: error
+  website-candidate:
+    needs: [windows, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ordinal-workspace-preview-*-0.6.1-*
+          path: verified-packages
+          merge-multiple: true
+      - name: Build and check isolated website candidate
+        env:
+          ORDINAL_DOWNLOAD_BASE: https://loom-browser.vercel.app/downloads/
+        run: node loom-landing/stage-workspace.cjs verified-packages website-candidate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ordinal-website-candidate-0.6.1
+          path: website-candidate/
+          include-hidden-files: true
           if-no-files-found: error
