@@ -9,7 +9,14 @@ const {
 } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
-const { blocked, destination } = require("../shared/browser.cjs");
+const { destination } = require("../shared/browser.cjs");
+const {
+  Preferences,
+  host,
+  deniedHost,
+  styles,
+  ruleCount,
+} = require("../shared/protection.cjs");
 const ai = require("../shared/ai.cjs");
 if (process.argv.includes("--smoke-test"))
   app.setPath("userData", path.join(__dirname, "../tools/test-profile"));
@@ -40,12 +47,37 @@ function createWindow(privateMode = false) {
   );
   let tabs = [],
     active = "",
-    blockEnabled = true,
     count = 0,
     overlay = false,
     aiPanel = false,
     collapsed = false;
   let panes = [];
+  const prefs = new Preferences(
+    privateMode ? null : path.join(app.getPath("userData"), "protection.json"),
+  );
+  let refresh;
+  function resetPage(t, url) {
+    t.site = host(url);
+    t.hits = 0;
+    t.domains = new Map();
+  }
+  function intercept(t, url) {
+    const site = t?.site || "";
+    const domain = deniedHost(url, site, prefs.get(site));
+    if (!domain) return false;
+    count++;
+    if (t) {
+      t.hits++;
+      if (t.domains.size < 30 || t.domains.has(domain))
+        t.domains.set(domain, (t.domains.get(domain) || 0) + 1);
+    }
+    if (!refresh)
+      refresh = setTimeout(() => {
+        refresh = null;
+        push();
+      }, 150);
+    return true;
+  }
   let aiConfig = { endpoint: "http://127.0.0.1:11434", model: "" };
   const configPath = path.join(app.getPath("userData"), "ai.json");
   try {
@@ -54,15 +86,13 @@ function createWindow(privateMode = false) {
   ses.setPermissionRequestHandler((wc, permission, cb) => cb(false));
   ses.setPermissionCheckHandler(() => false);
   ses.webRequest.onBeforeRequest((details, cb) => {
-    const cancel =
-      blockEnabled &&
-      details.resourceType !== "mainFrame" &&
-      blocked(details.url);
-    cb({ cancel });
-    if (cancel) {
-      count++;
-      push();
+    const id = details.webContentsId ?? details.webContents?.id;
+    const tab = tabs.find((t) => t.view && t.view.webContents.id === id);
+    if (details.resourceType === "mainFrame") {
+      if (tab) resetPage(tab, details.url);
+      return cb({});
     }
+    cb({ cancel: intercept(tab, details.url) });
   });
   ses.on("will-download", (event, item) => {
     if (privateMode) {
@@ -79,10 +109,22 @@ function createWindow(privateMode = false) {
     });
   });
   function state() {
+    const t = tabs.find((tab) => tab.id === active);
+    const site = t?.site || "";
+    const mode = prefs.get(site);
     return {
       platform: "windows",
       privateMode,
-      blockEnabled,
+      blockEnabled: mode !== "off",
+      protection: {
+        site,
+        mode,
+        defaultMode: prefs.defaultMode,
+        overridden: prefs.sites.has(site),
+        hits: t?.hits || 0,
+        domains: [...(t?.domains || [])],
+        ruleCount,
+      },
       count,
       active,
       panes,
@@ -146,6 +188,7 @@ function createWindow(privateMode = false) {
       url: "",
       loading: false,
     };
+    resetPage(t, url);
     tabs.push(t);
     active = t.id;
     if (url) navigate(t, url);
@@ -176,7 +219,7 @@ function createWindow(privateMode = false) {
         }
       });
       wc.setWindowOpenHandler(({ url }) => {
-        if (destination(url)) add(url);
+        if (destination(url) && !intercept(t, url)) add(url);
         return { action: "deny" };
       });
       wc.on("will-navigate", (e, url) => {
@@ -195,6 +238,12 @@ function createWindow(privateMode = false) {
         push();
       };
       wc.on("did-navigate", location);
+      wc.on("dom-ready", () => {
+        t.site = host(wc.getURL());
+        const css = styles[prefs.get(t.site)];
+        if (css && t.site)
+          wc.insertCSS(css, { cssOrigin: "user" }).catch(() => {});
+      });
       wc.on("did-navigate-in-page", location);
       wc.on("did-start-loading", () => {
         t.loading = true;
@@ -227,6 +276,7 @@ function createWindow(privateMode = false) {
         }
       });
     }
+    resetPage(t, url);
     t.url = url;
     t.title = new URL(url).hostname;
     t.error = "";
@@ -376,10 +426,13 @@ function createWindow(privateMode = false) {
       case "private":
         createWindow(true);
         break;
-      case "blocking":
-        blockEnabled = !blockEnabled;
+      case "blocking": {
+        const site = t?.site || "";
+        if (payload?.site !== site || !prefs.change(site, payload.mode)) break;
+        if (site && t.view) t.view.webContents.reload();
         push();
         break;
+      }
       case "overlay":
         overlay = !!payload;
         layout();
@@ -397,6 +450,7 @@ function createWindow(privateMode = false) {
         await ses.clearStorageData();
         await ses.clearCache();
         count = 0;
+        for (const tab of tabs) resetPage(tab, tab.url);
         push();
         break;
       case "minimize":

@@ -13,7 +13,22 @@ async function until(fn) {
 module.exports = async ({ app, win, createWindow }) => {
   const report = [];
   let aiBody;
+  let ads = 0,
+    normal = 0;
   const server = http.createServer(async (req, res) => {
+    if (req.url === "/ads/banner.js" || req.url === "/content.js") {
+      if (req.url.startsWith("/ads/")) ads++;
+      else normal++;
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Content-Type", "application/javascript");
+      return res.end("void 0");
+    }
+    if (req.url === "/shield") {
+      res.setHeader("Content-Type", "text/html");
+      return res.end(
+        '<title>Shield test</title><div class="adsbygoogle">ad</div><div class="ad-slot">ad</div><article>Story</article><script src="/ads/banner.js"></script><script src="/content.js"></script>',
+      );
+    }
     if (req.url === "/api/tags") {
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({ models: [{ name: "fixture-model" }] }));
@@ -36,7 +51,101 @@ module.exports = async ({ app, win, createWindow }) => {
   await until(async () => (await win.loomAction("init")).tabs.length === 1);
   const baseBookmarks = (await win.loomAction("init")).bookmarks.length;
   const shell = (script) => win.webContents.executeJavaScript(script);
+  await win.loomAction("blocking", { site: "", mode: "standard" });
+  const fixture = "http://127.0.0.1:" + server.address().port + "/shield";
+  await win.loomAction("new", fixture);
+  const testTab = (await win.loomAction("init")).active;
+  const page = win.contentView.children.find(
+    (v) => v.webContents && v.webContents !== win.webContents,
+  ).webContents;
+  const loaded = async (n) =>
+    until(async () => normal >= n && !page.isLoading());
+  const visible = (selector) =>
+    page.executeJavaScript(
+      "getComputedStyle(document.querySelector(" +
+        JSON.stringify(selector) +
+        ")).display !== 'none'",
+    );
+  const choose = async (mode, n) => {
+    await shell("$('shield').click()");
+    await shell(
+      "document.querySelector('.shield-modes input[value=" +
+        mode +
+        "]').click();$('apply-mode').click()",
+    );
+    await loaded(n);
+  };
+  await loaded(1);
+  await win.loomAction("blocking", { site: "127.0.0.1", mode: "default" });
+  await loaded(2);
+  assert.equal(await visible(".adsbygoogle"), false);
+  assert.equal(await visible(".ad-slot"), true);
+  const baseline = ads;
+  await choose("aggressive", 3);
+  assert.equal(ads, baseline);
+  assert.equal(await visible(".ad-slot"), false);
+  assert.equal(await visible("article"), true);
+  const strict = (await win.loomAction("init")).protection;
+  assert.deepEqual(strict.domains, [["127.0.0.1", 1]]);
+  assert.equal(strict.hits, 1);
+  await shell("$('shield').click()");
+  assert.equal(
+    await shell("$('protection-total').textContent"),
+    "1 blocked on this page",
+  );
+  assert.match(await shell("$('blocked-domains').textContent"), /127\.0\.0\.1/);
+  await shell("$('modal-close').click()");
+  const isolated = createWindow(true);
+  await until(
+    async () => (await isolated.loomAction("init")).tabs.length === 1,
+  );
+  await isolated.loomAction("navigate", fixture);
+  await until(
+    async () =>
+      normal >= 4 && !(await isolated.loomAction("init")).tabs[0].loading,
+  );
+  assert.equal((await isolated.loomAction("init")).protection.mode, "standard");
+  await isolated.loomAction("blocking", { site: "127.0.0.1", mode: "off" });
+  await until(() => normal >= 5);
+  assert.equal((await win.loomAction("init")).protection.mode, "aggressive");
+  isolated.close();
+  await choose("off", 6);
+  assert.equal(ads, baseline + 3);
+  assert.equal(await visible(".adsbygoogle"), true);
+  assert.equal((await win.loomAction("init")).protection.hits, 0);
+  await choose("default", 7);
+  assert.equal((await win.loomAction("init")).protection.overridden, false);
+  await win.loomAction("closeTab", testTab);
+  report.push(
+    "Shield modes, live counts, same-site filtering, cosmetic hiding, reset and private isolation pass.",
+  );
   assert.equal(await shell("document.title"), "Ordinal");
+  for (const art of ["garden", "tide", "reef"]) {
+    await shell(
+      "$('appearance').click(); document.querySelector('button[data-art=" +
+        art +
+        "]').click()",
+    );
+    assert.equal(await shell("localStorage.getItem('ordinal-art')"), art);
+    assert.ok(
+      await shell(
+        "getComputedStyle($('home'),'::before').backgroundImage.includes('" +
+          art +
+          ".png')",
+      ),
+    );
+  }
+  await shell(
+    "$('pip').click();Promise.all([...document.querySelectorAll('.companions img')].map(image=>image.decode()))",
+  );
+  assert.equal(
+    await shell("document.querySelectorAll('.companions img').length"),
+    3,
+  );
+  await shell("closeModal()");
+  report.push(
+    "All three paintings persist and the companion illustrations load.",
+  );
   await shell(
     "$('appearance').click(); document.querySelector('button[data-art=orchard]').click()",
   );
@@ -230,8 +339,9 @@ module.exports = async ({ app, win, createWindow }) => {
   await win.loomAction("closeTab", first);
   assert.equal((await win.loomAction("init")).tabs.length, 1);
   report.push("New, select, and close tab lifecycle passes.");
-  await win.loomAction("blocking");
+  await win.loomAction("blocking", { site: "", mode: "off" });
   assert.equal((await win.loomAction("init")).blockEnabled, false);
+  await win.loomAction("blocking", { site: "", mode: "standard" });
   await win.loomAction("clear");
   assert.equal(
     (await regularSession.cookies.get({ name: "loom-test" })).length,

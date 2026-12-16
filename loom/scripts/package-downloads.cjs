@@ -5,8 +5,8 @@ const dir = path.resolve(__dirname, "../../loom-landing/dist/downloads");
 fs.mkdirSync(dir, { recursive: true });
 const manifest = {};
 for (const [platform, name] of [
-  ["windows", "Ordinal-Windows-0.4.0.exe"],
-  ["android", "Ordinal-Android-0.4.0.apk"],
+  ["windows", "Ordinal-Windows-0.6.0.exe"],
+  ["android", "Ordinal-Android-0.6.0.apk"],
 ]) {
   const data = fs.readFileSync(path.resolve(__dirname, "../release", name));
   const parts = [];

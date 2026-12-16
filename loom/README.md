@@ -4,11 +4,14 @@ A native browser for Windows and Android, with painted new tabs, an optional Oll
 
 ## Use
 
-Windows: open `release/Ordinal-Windows-0.4.0.exe` when the build is available. It is a portable, unsigned early preview.
+Windows: open `release/Ordinal-Windows-0.6.0.exe` when the build is available. It is a portable, unsigned early preview.
 
-Android: install `release/Ordinal-Android-0.4.0.apk` when available. This is a debug-signed test build for Android 9 or newer, not a Play Store release.
+Android: install `release/Ordinal-Android-0.6.0.apk` when available. This is a debug-signed test build for Android 9 or newer, not a Play Store release.
 
 ## Included
+
+- On a new tab, choose the picture button to switch between Coral Reef, Wild Garden, High Tide and the original backgrounds. The three new paintings already contain the white O. The separate vector mark appears on the other backgrounds.
+- Pip opens About Ordinal. Miso reads in empty Bookmarks and Fig appears in Ask. The illustrations are original SVG artwork bundled for offline use.
 
 - Open two websites and select Split view in the toolbar or the phone's More menu. The headers switch focus. Swap the panes or exit without closing either tab.
 - Find or run (Ctrl K) filters tabs, bookmarks and actions. Ctrl Shift T reopens one of the last ten closed website addresses in a regular window. This list stays in memory and clears with website data.
@@ -16,14 +19,23 @@ Android: install `release/Ordinal-Android-0.4.0.apk` when available. This is a d
 
 - Actual website browsing through Chromium on Windows and Android System WebView on Android; no iframe proxy.
 - Multiple tabs, address/search bar, back/forward, reload/stop, quick links, and bookmarks.
-- DuckDuckGo search, basic domain-based ad/tracker blocking, session blocked-request count, and blocker toggle.
+- DuckDuckGo search, per-site ad and tracker filtering, a live page counter and a list of blocked domains.
 - Private windows on Windows use unique in-memory session partitions. Private Android uses a separate process and WebView data directory, clears that directory’s cookies, cache and web storage on start/exit, and blocks screenshots.
 - Private tabs and bookmarks are not saved. Downloads are disabled in private mode. Windows regular-mode downloads use the native save dialog. Android downloads are not implemented yet.
 - Remote websites have no access to the native app bridge. Camera, microphone, location, notifications and other site permissions are denied in this version. Android third-party cookies are disabled.
 
+## Ads and trackers
+
+Open the shield on a new tab to change the default. On a website, choose a mode and apply it to reload the page. Other open pages get updated cosmetic styles on their next load. Use default removes a site exception.
+
+- Standard blocks known third-party advertising and tracking requests and hides common ad frames. Aggressive also checks first-party domains and common ad paths and hides more ad slots. Off disables these filters. Direct navigation remains available.
+- Regular choices store exact hostnames on the device until reset. Private windows start on Standard and discard choices when closed. Per-page totals and the first 30 blocked domains stay in memory. Counts measure blocked requests, not the number of ads.
+- The browser reads the lists locally. New versions ship with the app. To refresh before a build, run `node scripts/refresh-filters.cjs` and re-run tests. Review new data and terms before distribution.
+- [HaGeZi Multi Light](https://github.com/hagezi/dns-blocklists) is bundled unmodified as shared/filters/light.txt under GPL v3, with the license in LICENSE-HaGeZi.txt. Ordinal reads hostname rules only. The [Public Suffix List](https://publicsuffix.org/list/public_suffix_list.dat) is bundled unchanged under MPL 2.0. These datasets retain their own licenses.
+
 ## Current limits
 
-This is version 0.4.0, an early browser preview. It does not yet include sync, extensions, password management, default-browser integration, session restore, or automatic updates. The built-in blocklist is a small starter list, not a comprehensive or automatically refreshed filter engine. It does not remove every ad or every form of tracking, including ads served from a site’s own domain. Blocking may interfere with some websites.
+This is version 0.6.0, an early browser preview. It does not yet include sync, extensions, password management, default-browser integration, session restore, or automatic updates. Some ads, including embedded video promotions, can still appear. Aggressive filtering can break websites.
 
 ## Open-source AI
 
@@ -58,7 +70,7 @@ The Android build copies the shared interface and blocklist into assets. Only th
 - `ui/`: shared responsive interface.
 - `desktop/`: Windows native browser host and restricted bridge.
 - `android/`: Android native browser host.
-- `shared/`: URL handling and starter blocked domains.
+- `shared/`: URL handling, network filters, cosmetic styles and third-party data.
 - `tests/`: unit and native integration checks.
 
 Technical references: [Electron WebContentsView](https://www.electronjs.org/docs/latest/api/web-contents-view), [Electron sessions](https://www.electronjs.org/docs/latest/api/session), and [Android WebView](https://developer.android.com/reference/android/webkit/WebView).

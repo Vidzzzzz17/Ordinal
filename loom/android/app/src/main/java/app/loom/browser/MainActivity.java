@@ -16,17 +16,73 @@ import java.util.*;
 
 public class MainActivity extends Activity {
  private FrameLayout root; private WebView shell; private final ArrayList<Tab> tabs=new ArrayList<>();
- private final Set<String> blockHosts=new HashSet<>(); private Tab active,left,right; private boolean blocking=true, overlay=false, ready=false; private int blockedCount=0;
+ private Protection filters;
+ private final Map<String,String> siteModes = new java.util.concurrent.ConcurrentHashMap<>();
+ private volatile String defaultMode = "standard";
+ private Tab active,left,right;
+ private boolean overlay=false, ready=false, pendingStats=false;
+ private int blockedCount=0;
+ private static final class Page {
+  final String site;
+  final Map<String,Integer> domains = new LinkedHashMap<>();
+  int hits;
+  Page(String url){site=Protection.normalize(Uri.parse(url).getHost());}
+ }
+ private String mode(String site){return siteModes.getOrDefault(site,defaultMode);}
+ private void loadProtection(){
+  try(InputStream in=getAssets().open("blocked-hosts.json")){
+   Scanner input=new Scanner(in,"UTF-8").useDelimiter("\\A");
+   JSONArray entries=new JSONArray(input.next());
+   Set<String> extra=new HashSet<>();
+   for(int i=0;i<entries.length();i++)extra.add(entries.getString(i));
+   filters=new Protection(name->getAssets().open("filters/"+name),extra);
+  }catch(IOException|JSONException error){throw new IllegalStateException("Missing browser filters",error);}
+  if(!isPrivate()){
+   SharedPreferences prefs=getPreferences(0);
+   defaultMode=prefs.getString("shieldMode","standard");
+   for(Map.Entry<String,?> entry:prefs.getAll().entrySet())
+    if(entry.getKey().startsWith("shield:"))siteModes.put(entry.getKey().substring(7),entry.getValue().toString());
+  }
+ }
+ private void changeMode(JSONObject choice){
+  String site=active==null?"":active.page.site;
+  String next=choice.optString("mode");
+  if(!site.equals(choice.optString("site")) || !Arrays.asList("default","standard","aggressive","off").contains(next))return;
+  if(site.isEmpty()){
+   if(next.equals("default"))return;
+   defaultMode=next;
+   if(!isPrivate())getPreferences(0).edit().putString("shieldMode",next).apply();
+  }else{
+   if(next.equals("default"))siteModes.remove(site);else siteModes.put(site,next);
+   if(!isPrivate())getPreferences(0).edit().putString("shield:"+site,siteModes.get(site)).apply();
+   if(active.web!=null)active.web.reload();
+  }
+  push();
+ }
+ private JSONObject protectionState()throws JSONException{
+  Page page=active==null?new Page(""):active.page;
+  JSONArray domains=new JSONArray();
+  for(Map.Entry<String,Integer> e:page.domains.entrySet())domains.put(new JSONArray().put(e.getKey()).put(e.getValue()));
+  return new JSONObject().put("site",page.site).put("mode",mode(page.site))
+   .put("defaultMode",defaultMode).put("overridden",siteModes.containsKey(page.site))
+   .put("ruleCount",filters.size()).put("hits",page.hits).put("domains",domains);
+ }
+ private void recordBlock(Tab tab,Page page,String host){
+  if(tab.page!=page || !tabs.contains(tab))return;
+  blockedCount++;page.hits++;
+  if(page.domains.size()<30 || page.domains.containsKey(host))page.domains.put(host,page.domains.getOrDefault(host,0)+1);
+  if(!pendingStats){pendingStats=true;shell.postDelayed(()->{pendingStats=false;if(!isDestroyed())push();},150);}
+ }
  private JSONArray bookmarks=new JSONArray(); private boolean collapsed=false, aiPanel=false; private String aiEndpoint="http://127.0.0.1:11434",aiModel="";
  protected boolean isPrivate(){return false;}
- private class Tab { String id=UUID.randomUUID().toString(),title="New tab",url="",error=""; boolean loading; WebView web; }
+ private class Tab { volatile Page page=new Page(""); String id=UUID.randomUUID().toString(),title="New tab",url="",error=""; boolean loading; WebView web; }
  @Override public void onCreate(Bundle saved){
   super.onCreate(saved);
   if(isPrivate()) {WebView.setDataDirectorySuffix("loom-private"); getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);}
   getWindow().setStatusBarColor(Color.rgb(244,243,238));getWindow().setNavigationBarColor(Color.rgb(244,243,238));
   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
   root=new FrameLayout(this);setContentView(root);root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol||b-t!=ob-ot)layout();});
-  try {InputStream in=getAssets().open("blocked-hosts.json");ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1)bytes.write(buffer,0,n);in.close();JSONArray a=new JSONArray(bytes.toString("UTF-8"));for(int i=0;i<a.length();i++)blockHosts.add(a.getString(i));}catch(Exception ignored){}
+  loadProtection();
   if(!isPrivate())try{bookmarks=new JSONArray(getPreferences(0).getString("bookmarks","[]"));}catch(Exception ignored){}
   aiEndpoint=getPreferences(0).getString("aiEndpoint","http://127.0.0.1:11434");aiModel=getPreferences(0).getString("aiModel","");
   shell=new WebView(this); shell.setBackgroundColor(Color.rgb(244,243,238));shell.getSettings().setJavaScriptEnabled(true);shell.getSettings().setDomStorageEnabled(true);shell.getSettings().setAllowFileAccess(true);shell.getSettings().setAllowContentAccess(false);shell.getSettings().setAllowFileAccessFromFileURLs(false);shell.getSettings().setAllowUniversalAccessFromFileURLs(false);
@@ -39,15 +95,31 @@ public class MainActivity extends Activity {
  private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  public class Bridge { @JavascriptInterface public void call(String action,String json){runOnUiThread(()->{try{Object value=new JSONTokener(json).nextValue();act(action,value==JSONObject.NULL?null:value);}catch(Exception e){}});} }
  private String destination(String raw){String s=raw.trim();if(s.isEmpty())return "";if(s.matches("(?i)^https?://.*"))return s;if(s.matches("(?i)^[a-z][a-z0-9+.-]*:.*"))return "";if(!s.contains(" ")&&s.matches("^[\\w-]+(\\.[\\w-]+)+([/:].*)?$"))return "https://"+s;try{return "https://duckduckgo.com/?q="+URLEncoder.encode(s,"UTF-8");}catch(Exception e){return "";}}
- private boolean blocked(String url){try{String h=Uri.parse(url).getHost();if(h==null)return false;h=h.toLowerCase(Locale.ROOT);while(h.contains(".")){if(blockHosts.contains(h))return true;h=h.substring(h.indexOf('.')+1);}return false;}catch(Exception e){return false;}}
+
  private void add(String url){left=right=null;Tab t=new Tab();tabs.add(t);active=t;overlay=false;if(!url.isEmpty())navigate(t,url);layout();push();}
  private void navigate(Tab t,String raw){String url=destination(raw);if(url.isEmpty())return;
   if(t.web==null){WebView web=new WebView(this);t.web=web;WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setSafeBrowsingEnabled(true);settings.setJavaScriptCanOpenWindowsAutomatically(false);settings.setSupportMultipleWindows(true);settings.setMediaPlaybackRequiresUserGesture(true);if(isPrivate())settings.setCacheMode(WebSettings.LOAD_NO_CACHE);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
    web.setWebViewClient(new WebViewClient(){
     @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){String u=req.getUrl().toString();return !(u.startsWith("https://")||u.startsWith("http://"));}
-    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest req){if(blocking&&!req.isForMainFrame()&&blocked(req.getUrl().toString())){runOnUiThread(()->{blockedCount++;push();});return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));}return null;}
-    @Override public void onPageStarted(WebView v,String u,android.graphics.Bitmap b){t.loading=true;t.url=u;t.error="";push();}
-    @Override public void onPageFinished(WebView v,String u){t.loading=false;t.url=u;push();}
+    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest req){
+     if(req.isForMainFrame())return null;
+     Page page=t.page;
+     Uri uri=req.getUrl();
+     if(!"https".equals(uri.getScheme()) && !"http".equals(uri.getScheme()))return null;
+     String host=Protection.normalize(uri.getHost());
+     if(!filters.blocks(host,uri.getEncodedPath(),page.site,mode(page.site)))return null;
+     runOnUiThread(()->recordBlock(t,page,host));
+     return new WebResourceResponse("text/plain","UTF-8",403,"Blocked",Collections.singletonMap("Cache-Control","no-store"),new ByteArrayInputStream(new byte[0]));
+    }
+    @Override public void onPageStarted(WebView v,String u,android.graphics.Bitmap b){t.page=new Page(u);t.loading=true;t.url=u;t.error="";push();}
+    @Override public void onPageFinished(WebView v,String u){
+     if(!u.equals(v.getUrl()))return;
+     t.loading=false;t.url=u;
+     if(!t.page.site.equals(Protection.normalize(Uri.parse(u).getHost())))t.page=new Page(u);
+     String css=filters.css(mode(t.page.site));
+     if(!css.isEmpty())v.evaluateJavascript("(()=>{const s=document.createElement('style');s.textContent="+JSONObject.quote(css)+";document.documentElement.appendChild(s)})()",null);
+     push();
+    }
     @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame()){t.error=e.getDescription().toString();t.loading=false;push();}}
    });
    web.setWebChromeClient(new WebChromeClient(){@Override public void onReceivedTitle(WebView v,String title){t.title=title;push();}@Override public void onPermissionRequest(PermissionRequest r){r.deny();}});
@@ -58,7 +130,7 @@ public class MainActivity extends Activity {
    });
    root.addView(web);
   }
-  t.url=url;t.title=Uri.parse(url).getHost();overlay=false;t.web.loadUrl(url);layout();push();
+  t.page=new Page(url);t.url=url;t.title=Uri.parse(url).getHost();overlay=false;t.web.loadUrl(url);layout();push();
  }
  private void layout(){
   int widthDp=getResources().getConfiguration().screenWidthDp;
@@ -80,7 +152,7 @@ public class MainActivity extends Activity {
    t.web.setLayoutParams(p);t.web.setVisibility((t==active||t==left||t==right)&&!overlay&&!(aiPanel&&narrow)?View.VISIBLE:View.GONE);
   }
  }
- private JSONObject state()throws JSONException{JSONObject s=new JSONObject();s.put("platform","android");JSONArray panes=new JSONArray();if(left!=null){panes.put(left.id);panes.put(right.id);}s.put("panes",panes);s.put("privateMode",isPrivate());s.put("blockEnabled",blocking);s.put("count",blockedCount);s.put("active",active==null?"":active.id);s.put("bookmarks",bookmarks);JSONArray list=new JSONArray();for(Tab t:tabs){JSONObject j=new JSONObject();j.put("id",t.id);j.put("title",t.title);j.put("url",t.url);j.put("error",t.error);j.put("loading",t.loading);j.put("canBack",t.web!=null&&t.web.canGoBack());j.put("canForward",t.web!=null&&t.web.canGoForward());list.put(j);}s.put("tabs",list);return s;}
+ private JSONObject state()throws JSONException{JSONObject s=new JSONObject();s.put("platform","android");JSONArray panes=new JSONArray();if(left!=null){panes.put(left.id);panes.put(right.id);}s.put("panes",panes);s.put("privateMode",isPrivate());JSONObject p=protectionState();s.put("protection",p);s.put("blockEnabled",!"off".equals(p.getString("mode")));s.put("count",blockedCount);s.put("active",active==null?"":active.id);s.put("bookmarks",bookmarks);JSONArray list=new JSONArray();for(Tab t:tabs){JSONObject j=new JSONObject();j.put("id",t.id);j.put("title",t.title);j.put("url",t.url);j.put("error",t.error);j.put("loading",t.loading);j.put("canBack",t.web!=null&&t.web.canGoBack());j.put("canForward",t.web!=null&&t.web.canGoForward());list.put(j);}s.put("tabs",list);return s;}
  private void push(){if(!ready)return;try{shell.evaluateJavascript("window.loomReceive("+state()+")",null);}catch(Exception ignored){}}
  private void aiReply(int id,JSONObject result){try{result.put("requestId",id);runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())shell.evaluateJavascript("window.loomAIReceive("+result+")",null);});}catch(Exception ignored){}}
  private void aiAction(String action,JSONObject payload){int id=payload.optInt("requestId");if(action.equals("ai-config")){try{aiEndpoint=LoomAI.endpoint(payload.optString("endpoint"));aiModel=payload.optString("model");if(!isPrivate())getPreferences(0).edit().putString("aiEndpoint",aiEndpoint).putString("aiModel",aiModel).apply();aiReply(id,new JSONObject().put("ok",true));}catch(Exception e){try{aiReply(id,new JSONObject().put("error",e.getMessage()));}catch(Exception ignored){}}return;}
@@ -107,10 +179,10 @@ public class MainActivity extends Activity {
   case "reload":if(active!=null&&active.web!=null)active.web.reload();break;
   case "stop":if(active!=null&&active.web!=null)active.web.stopLoading();break;
   case "private":startActivity(new Intent(this,PrivateActivity.class));break;
-  case "blocking":blocking=!blocking;push();break;
+  case "blocking":if(value instanceof JSONObject)changeMode((JSONObject)value);break;
   case "overlay":overlay=Boolean.TRUE.equals(value);layout();break;
   case "bookmark":if(!isPrivate()&&active!=null&&!active.url.isEmpty()){JSONArray updated=new JSONArray();boolean found=false;for(int i=0;i<bookmarks.length();i++){JSONObject b=bookmarks.getJSONObject(i);if(b.getString("url").equals(active.url))found=true;else updated.put(b);}if(!found)updated.put(new JSONObject().put("title",active.title).put("url",active.url));bookmarks=updated;getPreferences(0).edit().putString("bookmarks",bookmarks.toString()).apply();push();}break;
-  case "clear":CookieManager.getInstance().removeAllCookies(null);CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData();shell.clearCache(true);blockedCount=0;push();break;
+  case "clear":CookieManager.getInstance().removeAllCookies(null);CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData();shell.clearCache(true);blockedCount=0;for(Tab tab:tabs)tab.page=new Page(tab.url);push();break;
   case "close":finish();break;
  }}
  @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);layout();}

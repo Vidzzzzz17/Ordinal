@@ -1,7 +1,5 @@
-const hosts = require('./blocked-hosts.json');
-function blocked(raw) {
-  try { const h = new URL(raw).hostname.toLowerCase(); return hosts.some(d => h === d || h.endsWith('.' + d)); } catch { return false; }
-}
+const {deniedHost} = require('./protection.cjs');
+function blocked(raw,site,mode) { return !!deniedHost(raw,site,mode); }
 function destination(input) {
   const s = String(input || '').trim();
   if (!s) return '';

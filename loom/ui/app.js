@@ -51,7 +51,8 @@ async function call(action, payload) {
     if (state.active === payload) state.active = state.tabs.at(-1)?.id;
     if (!state.tabs.length) return call("new");
   }
-  if (action === "blocking") state.blockEnabled = !state.blockEnabled;
+  if (action === "blocking")
+    return toast("Blocking requires the installed browser.");
   if (action === "private")
     return toast("Private windows require the installed browser.");
   if (action === "clear")
@@ -83,9 +84,15 @@ function render(s) {
   $("tab-count").textContent = s.tabs.length;
   $("mobile-tabs").textContent = s.tabs.length;
   $("shield").classList.toggle("paused", !s.blockEnabled);
-  $("shield").title = s.blockEnabled
-    ? s.count + " requests blocked"
-    : "Blocking paused";
+  const hits = s.protection?.hits || 0;
+  const shield = $("shield");
+  shield.title = s.blockEnabled
+    ? "Ad and tracker blocking · " + hits + " blocked on this page"
+    : "Ad and tracker blocking off";
+  shield.setAttribute("aria-label", shield.title);
+  shield.dataset.count =
+    s.blockEnabled && hits ? (hits > 99 ? "99+" : String(hits)) : "";
+  updateProtectionStats();
   updateIcon($("shield"), s.blockEnabled ? "shield-check" : "shield-off");
   renderPanes(s);
   const t = activeTab(),
@@ -232,37 +239,124 @@ function modal(title) {
   $("modal-close").focus();
   return $("modal-body");
 }
+function updateProtectionStats() {
+  const summary = $("protection-total"),
+    p = state.protection;
+  if (!summary || !p || $("modal-backdrop").hidden) return;
+  if (summary.dataset.site !== p.site) {
+    closeModal();
+    return;
+  }
+  summary.textContent = p.site
+    ? p.hits.toLocaleString() + " blocked on this page"
+    : state.count.toLocaleString() + " blocked in this window";
+  const list = $("blocked-domains");
+  summary.parentElement.classList.toggle("empty", !p.domains.length);
+  list.replaceChildren();
+  for (const [domain, n] of [...p.domains].sort((a, b) => b[1] - a[1])) {
+    const row = element("div", null, "row");
+    row.append(element("span", domain), element("b", String(n)));
+    list.append(row);
+  }
+  if (p.domains.length === 30)
+    list.append(element("small", "Showing the first 30 domains."));
+}
 function privacy() {
-  const body = modal("Privacy");
-  const row = element("div", null, "row"),
-    label = element("span", "Ad and tracker blocking");
-  label.append(
-    element("small", state.count + " requests blocked in this window"),
+  const body = modal("Ads & trackers");
+  const p = state.protection;
+  if (!p) {
+    body.append(
+      element("p", "Open the installed browser to manage ad blocking."),
+    );
+    return;
+  }
+  const site = p.site;
+  const identity = element("div", null, "shield-site");
+  identity.append(
+    icon(state.blockEnabled ? "shield-check" : "shield-off"),
+    element("strong", site || "Default protection"),
   );
-  const toggle = button(
-    state.blockEnabled ? "On" : "Paused",
+  const stats = element("details", null, "shield-stats");
+  const summary = element("summary");
+  summary.id = "protection-total";
+  summary.dataset.site = site;
+  const list = element("div");
+  list.id = "blocked-domains";
+  stats.append(summary, list);
+  body.append(identity, stats);
+  updateProtectionStats();
+  const choices = element("div", null, "shield-modes");
+  const modes = [
+    ["standard", "Standard", "Block known third-party ads and trackers."],
+    [
+      "aggressive",
+      "Aggressive",
+      "Also filter ads served by this site. Some pages may break.",
+    ],
+    [
+      "off",
+      "Off",
+      site
+        ? "Allow ads and trackers on this site."
+        : "Allow ads and trackers by default.",
+    ],
+  ];
+  if (site)
+    modes.unshift([
+      "default",
+      "Use default",
+      modes.find((m) => m[0] === p.defaultMode)[1],
+    ]);
+  let selected = site && !p.overridden ? "default" : p.mode;
+  const initial = selected;
+  const apply = button(
+    site ? "Apply and reload" : "Save default",
     async () => {
-      await call("blocking");
-      if (isAndroid) setTimeout(privacy, 100);
-      else privacy();
+      if (state.protection?.site !== site) return closeModal();
+      closeModal();
+      await call("blocking", { site, mode: selected });
+      if (!site) toast("Default protection updated.");
     },
-    "pill" + (state.blockEnabled ? "" : " off"),
+    "secondary",
   );
-  row.append(label, toggle);
-  body.append(
-    row,
+  apply.id = "apply-mode";
+  apply.disabled = true;
+  for (const [value, title, description] of modes) {
+    const label = element("label");
+    const radio = element("input");
+    radio.type = "radio";
+    radio.name = "protection";
+    radio.value = value;
+    radio.checked = selected === value;
+    radio.onchange = () => {
+      selected = value;
+      apply.disabled = selected === initial;
+    };
+    const copy = element("span", title);
+    copy.append(element("small", description));
+    label.append(copy, radio);
+    choices.append(label);
+  }
+  body.append(choices, apply);
+  const caption = state.privateMode
+    ? "Changes last until this private window closes."
+    : site
+      ? "This choice applies to this hostname. Change the default from a new tab."
+      : "Sites with a saved choice keep their setting.";
+  body.append(element("small", caption, "shield-note"));
+  const sources = element("details", null, "shield-info");
+  sources.append(
+    element("summary", "About these filters"),
     element(
       "p",
-      "Ordinal blocks known ad and tracking domains. Some ads may still appear.",
-    ),
-    element(
-      "p",
-      "Private windows keep cookies separate and disable downloads, bookmarks and Ask. Websites and your network can still see your visits.",
+      p.ruleCount.toLocaleString() +
+        " domain rules from HaGeZi Multi Light and Ordinal, plus filters for ad spaces. Lists ship with browser updates. Embedded video ads may still appear.",
     ),
   );
+  body.append(sources);
   if (!state.privateMode)
     body.append(
-      button("Open private window", openPrivate, "secondary", "glasses"),
+      button("Open private window", openPrivate, "side-link", "glasses"),
     );
 }
 function openPrivate() {
@@ -270,15 +364,23 @@ function openPrivate() {
   drawer(false);
   call("private");
 }
+function companion(name, alt) {
+  const img = element("img", null, "companion");
+  img.src = name + ".svg";
+  img.alt = alt;
+  return img;
+}
 function about() {
   const body = modal("Ordinal");
-  const dog = element("img");
-  dog.src = "pip.svg";
-  dog.alt = "Pip";
-  dog.width = 100;
+  const group = element("div", null, "companions");
+  group.append(
+    companion("pip", "Pip the dog"),
+    companion("miso", "Miso the cat reading"),
+    companion("fig", "Fig the bird"),
+  );
   body.append(
-    dog,
-    element("p", "Version 0.4.0 · Preview for Windows and Android."),
+    group,
+    element("p", "Version 0.6.0 · Preview for Windows and Android."),
     element(
       "p",
       "Search uses DuckDuckGo. Ask uses a model you connect through Ollama.",
@@ -317,6 +419,9 @@ function settings() {
 function appearance() {
   const body = modal("Wallpaper");
   for (const [id, label] of Object.entries({
+    reef: "Coral Reef",
+    garden: "Wild Garden",
+    tide: "High Tide",
     meadow: "Kite Hill",
     orchard: "Cypress Grove",
     paper: "Paper",
@@ -338,14 +443,15 @@ function appearance() {
   }
 }
 try {
-  document.body.dataset.art = localStorage.getItem("ordinal-art") || "meadow";
+  document.body.dataset.art = localStorage.getItem("ordinal-art") || "reef";
 } catch {
-  document.body.dataset.art = "meadow";
+  document.body.dataset.art = "reef";
 }
 function showBookmarks() {
   const body = modal("Bookmarks");
   if (!state.bookmarks.length)
     body.append(
+      companion("miso", "Miso reading"),
       element(
         "p",
         "Select the bookmark icon in the address bar to save a page here.",

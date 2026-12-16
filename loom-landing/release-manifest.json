@@ -1,8 +1,8 @@
 {
   "windows": {
-    "name": "Ordinal-Windows-0.4.0.exe",
-    "size": 111300092,
-    "sha256": "c690ed48eac44daf9e66a9263e85d87f5e015e695407f677b2a1f493eb2e396f",
+    "name": "Ordinal-Windows-0.6.0.exe",
+    "size": 113745845,
+    "sha256": "5766e1b658bd85cd394ea5dda4949ad3cc5015ec492cab652f20859ddf370490",
     "parts": [
       "windows-00.bin",
       "windows-01.bin",
@@ -21,9 +21,9 @@
     ]
   },
   "android": {
-    "name": "Ordinal-Android-0.4.0.apk",
-    "size": 1219431,
-    "sha256": "099793ddc74c86326d1404524414fd429a2ce0f2569d84319718232ac20a7143",
+    "name": "Ordinal-Android-0.6.0.apk",
+    "size": 3910210,
+    "sha256": "751a46cdbbdb8d652b4d235917845063eafc6565b35a0306509b74bfe3bd4f3c",
     "parts": [
       "android-00.bin"
     ]

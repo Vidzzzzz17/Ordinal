@@ -68,7 +68,7 @@ if (one("#filter"))
 if (one("#tour")) {
   const film = one("#film"),
     pages = [
-      ["ordinal", "Start on Kite Hill"],
+      ["ordinal", "Start on Coral Reef"],
       ["commands", "Find a tab or run a command"],
       ["prompts", "Edit a saved prompt"],
       ["private", "Browse in a separate window"],

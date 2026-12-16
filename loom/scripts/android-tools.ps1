@@ -28,4 +28,4 @@ $gradle = Join-Path $toolsRoot 'gradle/gradle-8.9/bin/gradle.bat'
 Push-Location (Join-Path $projectRoot 'android')
 try { & $gradle --no-daemon assembleDebug lintDebug; if ($LASTEXITCODE -ne 0) { throw 'Android build failed' } } finally { Pop-Location }
 New-Item -ItemType Directory -Force -Path (Join-Path $projectRoot 'release') | Out-Null
-Copy-Item -LiteralPath (Join-Path $projectRoot 'android/app/build/outputs/apk/debug/app-debug.apk') -Destination (Join-Path $projectRoot 'release/Ordinal-Android-0.4.0.apk')
+Copy-Item -LiteralPath (Join-Path $projectRoot 'android/app/build/outputs/apk/debug/app-debug.apk') -Destination (Join-Path $projectRoot 'release/Ordinal-Android-0.6.0.apk')

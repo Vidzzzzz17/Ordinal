@@ -252,7 +252,7 @@ body[data-platform="android"] kbd {
     top: 38%;
   }
   .wordmark {
-    width: 174px;
+    width: 84px;
   }
   #search {
     font-size: 16px;
@@ -307,7 +307,7 @@ body[data-platform="android"] kbd {
     gap: 10px;
   }
   .wordmark {
-    width: 120px;
+    width: 62px;
   }
   .search-actions {
     margin-top: 8px;
@@ -447,5 +447,229 @@ body[data-platform="android"] kbd {
   }
   #ai-question {
     height: 45px;
+  }
+}
+
+#shield {
+  position: relative;
+  overflow: visible;
+}
+#shield[data-count]:not([data-count=""])::after {
+  content: attr(data-count);
+  position: absolute;
+  right: -5px;
+  top: -3px;
+  background: #286344;
+  color: #fffefa;
+  border-radius: 10px;
+  padding: 1px 4px;
+  font:
+    600 10px/13px Geist,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.shield-site {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.shield-site svg {
+  color: #469766;
+  flex-shrink: 0;
+}
+.shield-stats,
+.shield-info {
+  font-size: 13px;
+  color: var(--sub);
+  margin: 6px 0 15px;
+}
+.shield-info {
+  margin: 14px 0 4px;
+}
+.shield-stats summary,
+.shield-info summary {
+  cursor: pointer;
+}
+.shield-stats.empty summary {
+  list-style: none;
+  pointer-events: none;
+}
+#blocked-domains {
+  max-height: 128px;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#blocked-domains .row {
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.shield-modes {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.shield-modes label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  gap: 12px;
+  cursor: pointer;
+  font-weight: 560;
+}
+.shield-modes label + label {
+  border-top: 1px solid var(--line);
+}
+.shield-modes label:hover,
+.shield-modes label:has(:checked) {
+  background: var(--bg);
+}
+.shield-modes input {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  cursor: pointer;
+}
+.shield-modes small,
+.modal .shield-note {
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-weight: 400;
+}
+.modal .shield-note {
+  margin-top: 10px;
+}
+
+.companions {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 0;
+}
+.companion {
+  display: block;
+  width: 108px;
+  margin: 16px auto;
+}
+.companions .companion {
+  width: 30%;
+  margin: 0;
+}
+.private .companions {
+  background: #fffefa;
+  border-radius: 15px;
+}
+.companions .companion:nth-child(3) {
+  width: 22%;
+  align-self: flex-start;
+  transform: rotate(-7deg);
+}
+body[data-art="reef"],
+.art-option[data-art="reef"] {
+  --art: url(reef.png);
+  --cx: 49.43%;
+  --cy: 53.37%;
+  --ratio: 1.539;
+}
+body[data-art="tide"],
+.art-option[data-art="tide"] {
+  --art: url(tide.png);
+  --cx: 48.67%;
+  --cy: 54.24%;
+  --ratio: 1.46;
+}
+body[data-art="garden"],
+.art-option[data-art="garden"] {
+  --art: url(garden.png);
+  --cx: 49.84%;
+  --cy: 55%;
+  --ratio: 1.481;
+}
+.art-option:is(
+    [data-art="reef"],
+    [data-art="garden"],
+    [data-art="tide"]
+  )::before {
+  background: var(--art) center / cover;
+}
+/* All three paintings already include the O. Anchor each by the center of its painted ring. */
+body:is([data-art="reef"], [data-art="garden"], [data-art="tide"]) .home {
+  container-type: size;
+  background: #427883 var(--art) center / cover;
+}
+body:is([data-art="reef"], [data-art="garden"], [data-art="tide"]) .wordmark {
+  display: none;
+}
+body:is([data-art="reef"], [data-art="garden"], [data-art="tide"]) .welcome {
+  top: 72%;
+}
+@supports (width: 1cqw) {
+  body:is([data-art="reef"], [data-art="garden"], [data-art="tide"]) .home {
+    background: #537d88;
+    --canvas-height: max(136cqh, calc(104cqw / var(--ratio)));
+  }
+  body:is([data-art="reef"], [data-art="garden"], [data-art="tide"])
+    .home::before {
+    content: "";
+    position: absolute;
+    top: 40%;
+    left: 50%;
+    transform: translate(calc(-1 * var(--cx)), calc(-1 * var(--cy)));
+    height: var(--canvas-height);
+    width: calc(var(--canvas-height) * var(--ratio));
+    background: var(--art) center / 100% 100%;
+    pointer-events: none;
+  }
+  body:is([data-art="reef"], [data-art="garden"], [data-art="tide"]) .welcome {
+    top: calc(40% + var(--canvas-height) * 0.103 + clamp(19px, 3.6cqh, 36px));
+    transform: translateX(-50%);
+  }
+  @container (max-height: 460px) {
+    body:is([data-art="reef"], [data-art="garden"], [data-art="tide"])
+      .welcome {
+      top: auto;
+      bottom: 10%;
+    }
+    body:is([data-art="reef"], [data-art="garden"], [data-art="tide"])
+      .home::before {
+      top: 28%;
+      height: max(161cqh, calc(104cqw / var(--ratio)));
+      width: max(104cqw, calc(161cqh * var(--ratio)));
+    }
+  }
+  @container (aspect-ratio > 2.45) {
+    body:is([data-art="reef"], [data-art="garden"], [data-art="tide"])
+      .home::before {
+      top: 0;
+      left: 0;
+      transform: none;
+      height: 100%;
+      width: 100%;
+      background-size: 155% auto;
+      background-position: center top;
+    }
+    body:is([data-art="reef"], [data-art="garden"], [data-art="tide"])
+      .welcome {
+      top: 49%;
+      bottom: auto;
+      transform: translate(-50%, -50%);
+    }
+    body:is([data-art="reef"], [data-art="garden"], [data-art="tide"])
+      .wordmark {
+      display: block;
+      width: 15cqh;
+    }
+  }
+}
+@media (max-height: 390px) {
+  body:is([data-art="reef"], [data-art="garden"], [data-art="tide"]) .welcome {
+    top: 50%;
+    bottom: auto;
+    transform: translate(-50%, -50%);
   }
 }

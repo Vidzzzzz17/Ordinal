@@ -13,10 +13,14 @@ const cta = link(
   "button",
 );
 const dog = '<img class="pip" src="/pip.svg" alt="Pip the dog">';
+const cat = '<img class="pip" src="/miso.svg" alt="Miso reading">';
+const bird = '<img class="pip" src="/fig.svg" alt="Fig carrying a sprig">';
 const mark = '<img src="/mark.svg" alt="">';
 const nav =
   '<nav aria-label="Main navigation">' +
-  link("/", mark + '<span class="sr">Ordinal</span>') +
+  '<a href="/" aria-label="Ordinal home">' +
+  mark +
+  "<span>Ordinal</span></a>" +
   link("/release-notes/latest/", "What’s New") +
   link("/apps/", "Apps") +
   link("/security/", "Security") +
@@ -71,13 +75,17 @@ const footer =
     .join("") +
   '</div><div class="sign">' +
   link("/", mark + "Ordinal", "brand") +
+  '<div class="companions">' +
   dog +
+  cat +
+  bird +
+  "</div>" +
   link("#top", "Back to top ↑") +
   "</div></footer>";
 const end =
   '<section class="ending"><h2>Take Ordinal for a spin.</h2>' +
   cta +
-  "<small>Windows and Android · Preview 0.4.0</small></section>";
+  "<small>Windows and Android · Preview 0.6.0</small></section>";
 function page(route, title, content, cls = "") {
   const dir = path.join(out, route);
   fs.mkdirSync(dir, { recursive: true });
@@ -152,6 +160,27 @@ const features = [
   ],
 ];
 function picture(pic, title) {
+  if (pic === "paintings")
+    return (
+      '<div class="paintings">' +
+      [
+        ["reef", "Coral Reef"],
+        ["garden", "Wild Garden"],
+        ["tide", "High Tide"],
+      ]
+        .map(
+          ([name, label]) =>
+            '<figure><img src="/' +
+            name +
+            '.png" loading="lazy" alt="The painted Ordinal O on ' +
+            label +
+            '"><figcaption>' +
+            label +
+            "</figcaption></figure>",
+        )
+        .join("") +
+      "</div>"
+    );
   if (pic === "split")
     return '<div class="pair" role="img" aria-label="Illustration of two sites side by side"><div><small>01 &nbsp; / &nbsp; Field notes</small><h3>Kite Hill</h3></div><div><small>02 &nbsp; / &nbsp; Field notes</small><h3>Cypress Grove</h3></div></div>';
   return (
@@ -227,7 +256,7 @@ const privacyDemo =
 page(
   "",
   "A browser for Windows and Android",
-  '<section class="splash"><h1>Two pages. One train of thought.</h1><img class="word" src="/ordinal.svg" alt="Ordinal"><button id="tour" aria-label="Play the Ordinal tour"><img src="/ordinal.jpg" alt="Ordinal on Kite Hill"><span>▶ &nbsp; Watch the tour</span></button><div class="arc">' +
+  '<section class="splash"><h1>Two pages. One train of thought.</h1><button id="tour" aria-label="Play the Ordinal tour"><img src="/ordinal.jpg" alt="Ordinal on Coral Reef"><span>▶ &nbsp; Watch the tour</span></button><div class="arc">' +
     cta +
     "<small>Available for Windows and Android</small></div></section>" +
     '<dialog id="film" aria-label="Ordinal tour"><button id="dismiss" data-icon="x" aria-label="Close tour"></button><img id="frame" src="/ordinal.jpg" alt="Ordinal browser"><div><button id="prev" data-icon="arrow-left" aria-label="Previous slide"></button><span id="subtitle"></span><button id="play" aria-label="Pause tour">Pause</button><button id="next" data-icon="arrow-right" aria-label="Next slide"></button></div></dialog>' +
@@ -425,6 +454,24 @@ for (const a of apps) {
 
 const releases = [
   [
+    "0.6.0",
+    "A hand-painted O",
+    "Look for the white brushstroke on your new tab, in the sidebar and on your home screen.",
+    "Three new wallpapers",
+    "Choose Coral Reef, Wild Garden or High Tide from the picture button on a new tab. Your previous wallpaper stays selected until you change it.",
+    "paintings",
+    "Pip has company. Miso reads in Bookmarks, and Fig brings a sprig to Ask. You can meet all three in About Ordinal.",
+  ],
+  [
+    "0.5.0",
+    "A shield for each site",
+    "Open the shield beside the address bar to see which requests Ordinal stopped on this page. Expand the count to see the domains.",
+    "Choose how much to block",
+    "Standard filters known third-party ads and trackers. Aggressive also catches common ads served by the site itself. If a page stops working, choose Off and apply the change to reload just that site.",
+    null,
+    "Open the shield on a new tab to set your default. Choose Use default on a website to remove its exception. Private window choices disappear when you close the window.",
+  ],
+  [
     "0.4.0",
     "Two tabs, one window",
     "Open a reference next to your draft. The active pane controls the address bar, so you can follow a link without disturbing the other page.",
@@ -469,7 +516,7 @@ const archive =
       link(
         issueUrl(v),
         "<small>Issue 0" +
-          (4 - i) +
+          (releases.length - i) +
           "</small><b>" +
           title +
           "</b><span>v" +
@@ -488,7 +535,7 @@ page(
   "release-notes",
   "Field notes",
   '<section class="lead">' +
-    dog +
+    cat +
     "<h1>Field notes</h1><p>What’s changed in Ordinal, one release at a time.</p></section>" +
     archive +
     dock,
@@ -496,7 +543,7 @@ page(
 for (const [i, [v, title, desc, sub, copy, pic, body]] of releases.entries()) {
   const issue =
     '<section class="issue"><small>Ordinal field notes &nbsp; / &nbsp; Issue 0' +
-    (4 - i) +
+    (releases.length - i) +
     " &nbsp; / &nbsp; v" +
     v +
     "</small><h1>" +
@@ -504,7 +551,7 @@ for (const [i, [v, title, desc, sub, copy, pic, body]] of releases.entries()) {
     "</h1><p>" +
     desc +
     "</p>" +
-    dog +
+    cat +
     '</section><article class="article"><h2>' +
     sub +
     "</h2><p>" +
@@ -635,7 +682,7 @@ doc("security", "Security", [
   ],
   [
     "Blocking",
-    "The shield controls a list of advertising and tracking domains. The list ships with each release. It cannot block every ad, and pausing it affects the current window.",
+    "The shield filters ads and trackers on your device using bundled HaGeZi and Ordinal rules. Standard blocks known third-party requests. Aggressive also checks same-site requests for common ad patterns. Some ads can get through. Filter updates ship with browser releases.",
   ],
   [
     "Ask and attachments",
@@ -656,7 +703,7 @@ doc("security", "Security", [
 doc("security/bulletins", "Security bulletins", [
   [
     "Current preview",
-    "No dedicated security advisories are included in the Ordinal 0.4.0 release notes. This preview has not had an independent security audit.",
+    "No dedicated security advisories are included in the Ordinal 0.6.0 release notes. This preview has not had an independent security audit.",
   ],
   [
     "Updates",
@@ -667,7 +714,7 @@ doc("security/bulletins", "Security bulletins", [
 const privacySections = [
   [
     "Browsing data",
-    "Regular windows store cookies and website data on this device. Bookmarks, custom prompts, model settings and wallpaper choices can persist locally. Reopening closed tabs uses up to ten addresses in memory for this window.",
+    "Regular windows store cookies and website data on this device. Bookmarks, custom prompts, model settings, wallpaper choices and site-specific blocking preferences can persist locally. The shield keeps blocked-domain counts in memory. Choose Use default on a site to remove its saved hostname. Reopening closed tabs uses up to ten addresses in memory for this window.",
   ],
   [
     "Private windows",
@@ -749,7 +796,7 @@ doc("help", "Help", [
   ],
   [
     "When a site breaks",
-    "Try reloading the page. The shield can pause blocking for the window. Some sites restrict embedded browsers. Android page downloads, camera and microphone access are unavailable in this preview.",
+    "Try reloading the page. Choose Off in the shield and select Apply and reload to pause blocking for just this site. Some sites restrict embedded browsers. Android page downloads, camera and microphone access are unavailable in this preview.",
   ],
 ]);
 const progress =
@@ -777,7 +824,7 @@ function platformCard(key) {
 page(
   "download",
   "Download",
-  '<div class="fade"></div><section class="lead"><h1>Get Ordinal</h1><p>Free preview · Version 0.4.0</p></section><section class="choices wrap">' +
+  '<div class="fade"></div><section class="lead"><h1>Get Ordinal</h1><p>Free preview · Version 0.6.0</p></section><section class="choices wrap">' +
     platformCard("windows") +
     platformCard("android") +
     "</section>" +
@@ -847,7 +894,7 @@ const specials = {
   ],
   about: [
     "Meet Ordinal.",
-    "A Windows and Android browser with painted landscapes and a dog called Pip.",
+    "A Windows and Android browser with painted tabs and three companions. Meet Pip, Miso and Fig.",
     "orchard",
     "From Loom to Ordinal",
     "A warm sidebar and a single search field carried over from the first builds. The latest release adds paired pages, reusable drafts and command search. " +
@@ -878,7 +925,7 @@ for (const [key, [title, desc, pic, heading, copy]] of Object.entries(specials))
     key,
     title,
     '<div class="fade"></div><section class="lead">' +
-      (key === "earlybirds" || key === "about" ? dog : "") +
+      (key === "earlybirds" ? bird : key === "about" ? dog : "") +
       "<h1>" +
       title +
       "</h1><p>" +
@@ -897,7 +944,7 @@ page(
   "status",
   "Download status",
   '<section class="lead">' +
-    dog +
+    bird +
     '<h1>Download status</h1><p id="health" role="status">Checking release files…</p><button class="button" id="check">Check again</button></section><section class="article"><p>This checks that your browser can reach the release manifest and all download parts. The download itself also verifies the full file digest. This check does not test your Ollama service.</p>' +
     link("/download/", "Go to downloads →") +
     "</section>",
@@ -906,7 +953,7 @@ page(
   "parallax",
   "A field guide to split view",
   '<section class="guide"><small>Ordinal / A field guide</small><h1>Two ways of seeing.</h1>' +
-    dog +
+    cat +
     ["The question", "The source", "The comparison", "The conclusion"]
       .map((title, i) => link("#chapter-" + i, "0" + (i + 1) + " " + title))
       .join("") +
