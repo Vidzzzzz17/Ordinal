@@ -16,6 +16,16 @@ const appPage = path.join(__dirname, "../dist/index.html");
 const trustedPage = devServerUrl ? new URL(devServerUrl).href : pathToFileURL(appPage).href;
 
 const windows = new Set();
+const restrictedSessions = new WeakSet();
+
+// Until Loom has a site permission UI, browsing never grants privileged site capabilities.
+function restrictSitePermissions(browserSession) {
+  if (restrictedSessions.has(browserSession)) return;
+  browserSession.setPermissionCheckHandler(() => false);
+  browserSession.setPermissionRequestHandler((_contents, _permission, reply) => reply(false));
+  browserSession.setDevicePermissionHandler(() => false);
+  restrictedSessions.add(browserSession);
+}
 
 app.setAppUserModelId("com.loom.browser");
 app.userAgentFallback = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
@@ -41,6 +51,7 @@ function backgroundForTheme() {
 
 function createWindow({ private: isPrivate = false } = {}) {
   const partition = isPrivate ? `loom-private-${randomUUID()}` : WEB_PARTITION;
+  restrictSitePermissions(session.fromPartition(partition));
   const win = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -55,7 +66,7 @@ function createWindow({ private: isPrivate = false } = {}) {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       spellcheck: true,
       backgroundThrottling: false,
       webviewTag: true,
