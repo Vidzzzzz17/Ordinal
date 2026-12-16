@@ -29,9 +29,13 @@ jobs:
           $temp = Join-Path $env:RUNNER_TEMP "loom-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
           $root = Join-Path $temp 'Loom'
           New-Item -ItemType Directory -Path $root | Out-Null
-          $electronExe = (node --input-type=module -e "import executable from 'electron'; console.log(executable)").Trim()
-          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $electronExe -PathType Leaf)) { throw 'Electron runtime could not be resolved.' }
-          $runtime = Split-Path -Parent $electronExe
+          # Resolve the executable separately from Electron's on-demand download log.
+          $pathOutput = node --input-type=module -e "import executable from 'electron'; console.log(JSON.stringify(executable));"
+          if ($LASTEXITCODE -ne 0) { throw 'Electron runtime download failed.' }
+          $electronExe = ($pathOutput | Select-Object -Last 1) | ConvertFrom-Json
+          if (-not (Test-Path -LiteralPath $electronExe -PathType Leaf)) { throw 'Electron runtime could not be resolved.' }
+          $runtime = (Get-Item -LiteralPath $electronExe).DirectoryName
+          if (-not (Test-Path -LiteralPath (Join-Path $runtime 'resources') -PathType Container)) { throw 'Electron runtime resources missing.' }
           Copy-Item -Path (Join-Path $runtime '*') -Destination $root -Recurse
           Rename-Item -LiteralPath (Join-Path $root 'electron.exe') -NewName 'Loom.exe'
           $app = Join-Path $root 'resources/app'
@@ -48,7 +52,7 @@ jobs:
           Extract the whole ZIP into a folder, then run Loom.exe. This is not an installer.
           The app is not signed as Loom. Only use CI artifacts from the Loom repository you trust.
           Website camera, microphone, notifications and location are disabled in this preview.
-          Start with non-sensitive browsing. AI setup is optional and was not tested by this build.
+          Start with non-sensitive browsing. AI providers are optional. Request privacy was tested with a local simulated provider.
           Private windows isolate cookies from regular browsing and do not add entries to Loom history.
           '@ | Set-Content -Path (Join-Path $root 'START-HERE.txt') -Encoding utf8
           New-Item -ItemType Directory -Path 'preview-output' | Out-Null
