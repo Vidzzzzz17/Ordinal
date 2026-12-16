@@ -255,11 +255,12 @@ module.exports = async ({ app, win, createWindow }) => {
     closeModal();`);
   assert.equal(await shell("OrdinalSpaces.read(localStorage)[0].links[0].url"), fixture);
   assert.equal((await win.loomAction("init")).tabs.length, 2);
-  await shell("localStorage.removeItem('ordinal-spaces-v1')");
   const privateSpaces = createWindow(true);
   await until(() => privateSpaces.webContents.executeJavaScript("document.body.classList.contains('private')"));
   assert.equal(await privateSpaces.webContents.executeJavaScript("$('spaces').hidden"), true);
   assert.equal(await privateSpaces.webContents.executeJavaScript("OrdinalSpaces.read(localStorage).length"), 0);
+  assert.equal(await shell("OrdinalSpaces.read(localStorage).length"), 1);
+  await shell("localStorage.removeItem('ordinal-spaces-v1')");
   privateSpaces.close();
   report.push("Arc import previews, saves local links without opening them, and is absent in private windows.");
   await shell(`openAI().then(() => {

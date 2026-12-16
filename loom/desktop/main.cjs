@@ -24,6 +24,8 @@ let windows = new Set();
 let bookmarks = [];
 const bookmarkPath = () => path.join(app.getPath("userData"), "bookmarks.json");
 function createWindow(privateMode = false) {
+  const privatePartition = privateMode ? "private-" + require("node:crypto").randomUUID() : "";
+  const shellSession = privatePartition ? session.fromPartition(privatePartition + "-shell") : session.defaultSession;
   const win = new BrowserWindow({
     width: 1440,
     height: 940,
@@ -33,6 +35,7 @@ function createWindow(privateMode = false) {
     icon: path.join(__dirname, "../ui/ordinal.png"),
     backgroundColor: "#f4f3ee",
     webPreferences: {
+      session: shellSession,
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
@@ -40,11 +43,7 @@ function createWindow(privateMode = false) {
     },
   });
   windows.add(win);
-  const ses = session.fromPartition(
-    privateMode
-      ? "private-" + require("node:crypto").randomUUID()
-      : "persist:loom",
-  );
+  const ses = session.fromPartition(privatePartition || "persist:loom");
   let tabs = [],
     active = "",
     count = 0,
@@ -361,14 +360,15 @@ function createWindow(privateMode = false) {
           for (const tab of tabs
             .filter((tab) => ids.has(tab.id) && tab.view)
             .slice(0, 3)) {
-            context +=
-              "\nPAGE: " +
-              tab.url +
-              "\n" +
-              (await tab.view.webContents.executeJavaScript(
-                "document.body.innerText.slice(0,5500)",
-              )) +
-              "\n";
+            const expected = payload.contextTabUrls?.[tab.id] ?? tab.url;
+            if (tab.loading || tab.url !== expected)
+              return { error: "An attached page changed or is still loading. Attach it again." };
+            const snapshot = await tab.view.webContents.executeJavaScript(
+              "({url: location.href, text: document.body?.innerText.slice(0,5500) || ''})",
+            );
+            if (snapshot.url !== expected || tab.url !== expected || tab.loading)
+              return { error: "An attached page changed. Attach it again." };
+            context += "\nPAGE: " + expected + "\n" + snapshot.text + "\n";
           }
           return await ai.ask(aiConfig, payload, context);
         } catch (error) {
@@ -473,6 +473,7 @@ function createWindow(privateMode = false) {
         t.view.webContents.close();
     windows.delete(win);
     if (privateMode) {
+      shellSession.clearStorageData().catch(() => {});
       ses.clearStorageData().catch(() => {});
       ses.clearCache().catch(() => {});
     }

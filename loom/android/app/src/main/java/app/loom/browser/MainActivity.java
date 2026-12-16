@@ -159,7 +159,27 @@ public class MainActivity extends Activity {
   if(action.equals("ask")&&isPrivate()){try{aiReply(id,new JSONObject().put("error","AI is disabled in private sessions in this preview."));}catch(Exception ignored){}return;}
   if(action.equals("ask")){Set<String> ids=new HashSet<>();JSONArray selected=payload.optJSONArray("contextTabIds");if(selected!=null)for(int i=0;i<Math.min(3,selected.length());i++)ids.add(selected.optString(i));if(payload.optBoolean("includePage")&&active!=null)ids.add(active.id);ArrayList<Tab> attached=new ArrayList<>();for(Tab t:tabs)if(ids.contains(t.id)&&t.web!=null&&attached.size()<3)attached.add(t);collectContext(attached,0,new StringBuilder(),payload,id);}else aiRun(action,payload,id,"");
  }
- private void collectContext(ArrayList<Tab> attached,int index,StringBuilder text,JSONObject payload,int id){if(index>=attached.size()){aiRun("ask",payload,id,text.toString());return;}Tab tab=attached.get(index);tab.web.evaluateJavascript("document.body.innerText.slice(0,5500)",raw->{try{Object parsed=new JSONTokener(raw).nextValue();if(parsed instanceof String)text.append("\nPAGE: ").append(tab.url).append("\n").append((String)parsed).append("\n");}catch(Exception ignored){}collectContext(attached,index+1,text,payload,id);});}
+ private void attachmentChanged(int id) {
+  JSONObject result = new JSONObject();
+  try { result.put("error", "An attached page changed or is still loading. Attach it again."); } catch (JSONException ignored) {}
+  aiReply(id, result);
+ }
+ private void collectContext(ArrayList<Tab> attached,int index,StringBuilder text,JSONObject payload,int id) {
+  if(index>=attached.size()){aiRun("ask",payload,id,text.toString());return;}
+  Tab tab=attached.get(index);
+  JSONObject urls=payload.optJSONObject("contextTabUrls");
+  String expected=urls==null ? tab.url : urls.optString(tab.id,tab.url);
+  Page page=tab.page;
+  if(tab.loading || !tab.url.equals(expected) || !tabs.contains(tab)){attachmentChanged(id);return;}
+  tab.web.evaluateJavascript("({url: location.href, text: document.body ? document.body.innerText.slice(0,5500) : ''})",raw->{
+   try {
+    JSONObject snapshot = new JSONObject(raw);
+    if(tab.page!=page || !tabs.contains(tab) || tab.loading || !tab.url.equals(expected) || !snapshot.getString("url").equals(expected)){attachmentChanged(id);return;}
+    text.append("\nPAGE: ").append(expected).append("\n").append(snapshot.getString("text")).append("\n");
+   } catch(Exception ignored){attachmentChanged(id);return;}
+   collectContext(attached,index+1,text,payload,id);
+  });
+ }
  private void aiRun(String action,JSONObject payload,int id,String context){final String base=aiEndpoint,model=aiModel;new Thread(()->{try{JSONObject result=action.equals("ai-status")?LoomAI.status(base,model):LoomAI.ask(base,model,payload,context);if(action.equals("ai-status"))runOnUiThread(()->aiModel=result.optString("model"));aiReply(id,result);}catch(Exception e){try{aiReply(id,new JSONObject().put("endpoint",base).put("model",model).put("models",new JSONArray()).put("error","Could not reach the model. Check Ollama and your server address. "+e.getMessage()));}catch(Exception ignored){}}}).start();}
  private void act(String action,Object value)throws JSONException{String arg=value==null?"":value.toString();if(action.equals("ai-status")||action.equals("ai-config")||action.equals("ask")){aiAction(action,value instanceof JSONObject?(JSONObject)value:new JSONObject());return;}switch(action){
   case "collapse":collapsed=Boolean.TRUE.equals(value);layout();break;

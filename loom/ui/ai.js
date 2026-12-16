@@ -175,6 +175,9 @@ async function askQuestion(text, useAttachments = true) {
     toast("Choose up to three tabs, including this page.");
     return;
   }
+  const contextTabUrls = Object.fromEntries(
+    state.tabs.filter((tab) => ids.includes(tab.id)).map((tab) => [tab.id, tab.url]),
+  );
   if (useAttachments) clearAIContext();
   if (!aiMessages.length) $("ai-messages").replaceChildren();
   aiBusy = true;
@@ -190,6 +193,7 @@ async function askQuestion(text, useAttachments = true) {
       messages: aiMessages,
       includePage: false,
       contextTabIds: ids,
+      contextTabUrls,
     });
   } catch {
     result = {
