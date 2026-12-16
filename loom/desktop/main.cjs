@@ -1,0 +1,100 @@
+const {app, BrowserWindow, WebContentsView, ipcMain, session, Menu, dialog} = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const {blocked, destination} = require('../shared/browser.cjs');
+const ai=require('../shared/ai.cjs');
+if(process.argv.includes('--smoke-test')) app.setPath('userData',path.join(__dirname,'../tools/test-profile'));
+let windows = new Set();
+let bookmarks = [];
+const bookmarkPath = () => path.join(app.getPath('userData'), 'bookmarks.json');
+function createWindow(privateMode = false) {
+  const win = new BrowserWindow({width: 1440, height: 940, minWidth: 840, minHeight: 580, frame: false, backgroundColor: '#f6f4ef', webPreferences: {preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true}});
+  windows.add(win);
+  const ses = session.fromPartition(privateMode ? 'private-' + require('node:crypto').randomUUID() : 'persist:loom');
+  let tabs = [], active = '', blockEnabled = true, count = 0, overlay = false, aiPanel=false;
+  let aiConfig={endpoint:'http://127.0.0.1:11434',model:''};
+  const configPath=path.join(app.getPath('userData'),'ai.json');
+  try{aiConfig=JSON.parse(fs.readFileSync(configPath,'utf8'));}catch{}
+  ses.setPermissionRequestHandler((wc, permission, cb) => cb(false));
+  ses.setPermissionCheckHandler(() => false);
+  ses.webRequest.onBeforeRequest((details, cb) => {
+    const cancel = blockEnabled && details.resourceType !== 'mainFrame' && blocked(details.url);
+    cb({cancel}); if (cancel) {count++; push();}
+  });
+  ses.on('will-download', (event, item) => {
+    if (privateMode) {event.preventDefault(); dialog.showMessageBox(win, {message: 'Downloads are disabled in private sessions.', detail: 'Use a regular window to save a file.'}); return;}
+    item.once('done', (_, status) => { if (status !== 'completed') dialog.showMessageBox(win, {message: 'Download ' + status}); });
+  });
+  function state() {return {platform: 'windows', privateMode, blockEnabled, count, active, bookmarks, tabs: tabs.map(t => ({id:t.id, title:t.title, url:t.url, loading:t.loading, error:t.error, canBack:t.view?.webContents.navigationHistory.canGoBack() || false, canForward:t.view?.webContents.navigationHistory.canGoForward() || false}))};}
+  function push() {if (!win.isDestroyed()) win.webContents.send('state', state());}
+  function layout() {
+    const [width, height] = win.getContentSize();
+    for (const t of tabs) if (t.view) {t.view.setVisible(t.id === active && !overlay); t.view.setBounds({x:244, y:80, width: Math.max(0,width-252-(aiPanel?360:0)), height:Math.max(0,height-88)});}
+  }
+  function select(id) {if(tabs.some(t=>t.id===id)) active=id; overlay=false; layout(); push();}
+  function add(url = '') { const t = {id:require('node:crypto').randomUUID(), title:'New tab', url:'', loading:false}; tabs.push(t); active=t.id; if(url) navigate(t,url); layout(); push(); return t; }
+  function navigate(t, raw) {
+    const url = destination(raw); if (!url) return;
+    if (!t.view) {
+      t.view = new WebContentsView({webPreferences: {session:ses, contextIsolation:true, nodeIntegration:false, sandbox:true, webSecurity:true, allowRunningInsecureContent:false}});
+      win.contentView.addChildView(t.view);
+      const wc=t.view.webContents;
+      wc.setWindowOpenHandler(({url}) => {if(destination(url)) add(url); return {action:'deny'};});
+      wc.on('will-navigate', (e,url)=> {if(!/^https?:\/\//i.test(url)) e.preventDefault();});
+      wc.on('will-redirect', (e,url)=> {if(!/^https?:\/\//i.test(url)) e.preventDefault();});
+      wc.on('page-title-updated',(_,title)=>{t.title=title; push();});
+      const location=()=>{t.url=wc.getURL(); t.error=''; push();};
+      wc.on('did-navigate',location); wc.on('did-navigate-in-page',location);
+      wc.on('did-start-loading',()=>{t.loading=true; push();});
+      wc.on('did-stop-loading',()=>{t.loading=false; push();});
+      wc.on('did-fail-load',(_,code,description,url,isMain)=>{if(isMain && code!==-3){t.error=description; t.loading=false; push();}});
+      wc.on('before-input-event',(e,input)=>{if(input.type==='keyDown' && (input.control||input.meta)){if(input.key.toLowerCase()==='l'){e.preventDefault(); overlay=true;layout();win.webContents.send('focus-address');win.webContents.focus();} if(input.key.toLowerCase()==='t'){e.preventDefault();add();win.webContents.focus();}}});
+    }
+    t.url=url; t.title=new URL(url).hostname; t.error=''; overlay=false;
+    t.view.webContents.loadURL(url).catch(()=>{}); layout(); push();
+  }
+  async function action(name,payload) {
+    const t=tabs.find(t=>t.id===active);
+    switch(name) {
+      case 'init': push(); break;
+      case 'ai-panel':aiPanel=!!payload;layout();break;
+      case 'ai-status':try{const names=await ai.models(aiConfig.endpoint);if(!aiConfig.model)aiConfig.model=names.includes('qwen3:0.6b')?'qwen3:0.6b':names[0]||'';return {...aiConfig,models:names};}catch(error){return {...aiConfig,models:[],error:'Cannot reach Ollama. Start it, then choose an installed model. '+error.message};}
+      case 'ai-config':try{aiConfig={endpoint:ai.endpoint(payload.endpoint),model:String(payload.model||'').slice(0,150)};if(!privateMode)fs.writeFileSync(configPath,JSON.stringify(aiConfig));return {ok:true};}catch(error){return {error:error.message};}
+      case 'ask':try{let context='';if(privateMode)return {error:'AI is disabled in private sessions in this preview.'};const ids=new Set((Array.isArray(payload.contextTabIds)?payload.contextTabIds:[]).slice(0,3));if(payload.includePage&&t?.view)ids.add(t.id);for(const tab of tabs.filter(tab=>ids.has(tab.id)&&tab.view).slice(0,3)){context+='\nPAGE: '+tab.url+'\n'+await tab.view.webContents.executeJavaScript('document.body.innerText.slice(0,5500)')+'\n';}return await ai.ask(aiConfig,payload,context);}catch(error){return {error:error.message.includes('fetch failed')?'Cannot reach Ollama. Check that it is running and the model is installed.':error.message};}
+      case 'new': add(payload || ''); break;
+      case 'navigate': if(t)navigate(t,payload); break;
+      case 'select':select(payload);break;
+      case 'closeTab': {const i=tabs.findIndex(t=>t.id===payload);if(i<0)break; const closed=tabs.splice(i,1)[0];if(closed.view){win.contentView.removeChildView(closed.view);closed.view.webContents.close();} if(active===payload)active=tabs[Math.min(i,tabs.length-1)]?.id || '';if(!tabs.length)add();layout();push();break;}
+      case 'back': if(t?.view?.webContents.navigationHistory.canGoBack())t.view.webContents.navigationHistory.goBack();break;
+      case 'forward':if(t?.view?.webContents.navigationHistory.canGoForward())t.view.webContents.navigationHistory.goForward();break;
+      case 'reload':t?.view?.webContents.reload();break;
+      case 'stop':t?.view?.webContents.stop();break;
+      case 'home':add();break;
+      case 'private':createWindow(true);break;
+      case 'blocking':blockEnabled=!blockEnabled;push();break;
+      case 'overlay':overlay=!!payload;layout();break;
+      case 'bookmark':if(!privateMode && t?.url){const i=bookmarks.findIndex(b=>b.url===t.url);if(i>=0)bookmarks.splice(i,1);else bookmarks.push({title:t.title,url:t.url});fs.writeFileSync(bookmarkPath(),JSON.stringify(bookmarks));push();}break;
+      case 'clear':await ses.clearStorageData();await ses.clearCache();count=0;push();break;
+      case 'minimize':win.minimize();break;
+      case 'maximize':win.isMaximized()?win.unmaximize():win.maximize();break;
+      case 'close':win.close();break;
+    }
+    return state();
+  }
+  win.loomAction=action;
+  win.on('resize',layout);
+  win.on('closed',()=>{for(const t of tabs)if(t.view && !t.view.webContents.isDestroyed())t.view.webContents.close();windows.delete(win);if(privateMode){ses.clearStorageData().catch(()=>{});ses.clearCache().catch(()=>{});}});
+  win.webContents.on('will-navigate',e=>e.preventDefault());
+  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  win.loadFile(path.join(__dirname,'../ui/index.html'));
+  win.webContents.once('did-finish-load',()=>add());
+  return win;
+}
+app.whenReady().then(()=>{
+  try {bookmarks=JSON.parse(fs.readFileSync(bookmarkPath(),'utf8'));}catch{}
+  Menu.setApplicationMenu(null);
+  ipcMain.handle('loom',(event,name,payload)=>{const win=BrowserWindow.fromWebContents(event.sender); if(win && event.sender===win.webContents)return win.loomAction(name,payload);});
+  const win=createWindow();
+  if(process.argv.includes('--smoke-test')) require('../tests/smoke.cjs')({app,win,createWindow}).catch(error=>{console.error(error);app.exit(1);});
+});
+app.on('window-all-closed',()=>app.quit());

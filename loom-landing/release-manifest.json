@@ -1,0 +1,31 @@
+{
+  "windows": {
+    "name": "Loom-Windows-0.2.0.exe",
+    "size": 111003171,
+    "sha256": "d61133a9a20c8f93e4349c8246ab0267a3ed796948e16820bb863fb6a33d7860",
+    "parts": [
+      "windows-00.bin",
+      "windows-01.bin",
+      "windows-02.bin",
+      "windows-03.bin",
+      "windows-04.bin",
+      "windows-05.bin",
+      "windows-06.bin",
+      "windows-07.bin",
+      "windows-08.bin",
+      "windows-09.bin",
+      "windows-10.bin",
+      "windows-11.bin",
+      "windows-12.bin",
+      "windows-13.bin"
+    ]
+  },
+  "android": {
+    "name": "Loom-Android-0.2.0.apk",
+    "size": 1417677,
+    "sha256": "412284bba8a72726a3c1488e159ac982cf7ea992cd83d53445256764ad07a9e6",
+    "parts": [
+      "android-00.bin"
+    ]
+  }
+}

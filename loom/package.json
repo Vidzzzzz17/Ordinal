@@ -1,0 +1,39 @@
+{
+  "name": "loom-browser",
+  "version": "0.2.0",
+  "description": "A quieter place for the web",
+  "main": "desktop/main.cjs",
+  "author": "Loom",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "pack": "electron-builder --win dir",
+    "dist": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^45.3.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "app.loom.browser",
+    "productName": "Loom",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop/**/*",
+      "ui/**/*",
+      "shared/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable",
+      "icon": "assets/loom.ico",
+      "signExecutable": false
+    },
+    "portable": {
+      "artifactName": "Loom-Windows-${version}.exe"
+    }
+  }
+}

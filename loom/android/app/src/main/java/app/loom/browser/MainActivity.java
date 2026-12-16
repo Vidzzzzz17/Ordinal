@@ -1,0 +1,89 @@
+package app.loom.browser;
+
+import android.app.*;
+import android.os.*;
+import android.content.*;
+import android.graphics.Color;
+import android.net.Uri;
+import android.view.*;
+import android.webkit.*;
+import android.widget.*;
+import org.json.*;
+import java.io.*;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+public class MainActivity extends Activity {
+ private FrameLayout root; private WebView shell; private final ArrayList<Tab> tabs=new ArrayList<>();
+ private final Set<String> blockHosts=new HashSet<>(); private Tab active; private boolean blocking=true, overlay=false, ready=false; private int blockedCount=0;
+ private JSONArray bookmarks=new JSONArray(); private boolean aiPanel=false; private String aiEndpoint="http://127.0.0.1:11434",aiModel="";
+ protected boolean isPrivate(){return false;}
+ private class Tab { String id=UUID.randomUUID().toString(),title="New tab",url="",error=""; boolean loading; WebView web; }
+ @Override public void onCreate(Bundle saved){
+  super.onCreate(saved);
+  if(isPrivate()) {WebView.setDataDirectorySuffix("loom-private"); getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);}
+  getWindow().setStatusBarColor(Color.rgb(207,194,177));getWindow().setNavigationBarColor(Color.rgb(207,194,177));
+  root=new FrameLayout(this);setContentView(root);
+  try {InputStream in=getAssets().open("blocked-hosts.json");ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1)bytes.write(buffer,0,n);in.close();JSONArray a=new JSONArray(bytes.toString("UTF-8"));for(int i=0;i<a.length();i++)blockHosts.add(a.getString(i));}catch(Exception ignored){}
+  if(!isPrivate())try{bookmarks=new JSONArray(getPreferences(0).getString("bookmarks","[]"));}catch(Exception ignored){}
+  aiEndpoint=getPreferences(0).getString("aiEndpoint","http://127.0.0.1:11434");aiModel=getPreferences(0).getString("aiModel","");
+  shell=new WebView(this); shell.setBackgroundColor(Color.rgb(207,194,177));shell.getSettings().setJavaScriptEnabled(true);shell.getSettings().setAllowFileAccess(true);shell.getSettings().setAllowContentAccess(false);shell.getSettings().setAllowFileAccessFromFileURLs(false);shell.getSettings().setAllowUniversalAccessFromFileURLs(false);
+  shell.addJavascriptInterface(new Bridge(),"LoomAndroid");
+  shell.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;} @Override public void onPageFinished(WebView v,String u){ready=true;push();}});
+  root.addView(shell,new FrameLayout.LayoutParams(-1,-1));
+  if(isPrivate()){CookieManager.getInstance().removeAllCookies(done-> {CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData();shell.clearCache(true);startShell();});}else startShell();
+ }
+ private void startShell(){add("");shell.loadUrl("file:///android_asset/ui/index.html");}
+ private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+ public class Bridge { @JavascriptInterface public void call(String action,String json){runOnUiThread(()->{try{Object value=new JSONTokener(json).nextValue();act(action,value==JSONObject.NULL?null:value);}catch(Exception e){}});} }
+ private String destination(String raw){String s=raw.trim();if(s.isEmpty())return "";if(s.matches("(?i)^https?://.*"))return s;if(s.matches("(?i)^[a-z][a-z0-9+.-]*:.*"))return "";if(!s.contains(" ")&&s.matches("^[\\w-]+(\\.[\\w-]+)+([/:].*)?$"))return "https://"+s;try{return "https://duckduckgo.com/?q="+URLEncoder.encode(s,"UTF-8");}catch(Exception e){return "";}}
+ private boolean blocked(String url){try{String h=Uri.parse(url).getHost();if(h==null)return false;h=h.toLowerCase(Locale.ROOT);while(h.contains(".")){if(blockHosts.contains(h))return true;h=h.substring(h.indexOf('.')+1);}return false;}catch(Exception e){return false;}}
+ private void add(String url){Tab t=new Tab();tabs.add(t);active=t;overlay=false;if(!url.isEmpty())navigate(t,url);layout();push();}
+ private void navigate(Tab t,String raw){String url=destination(raw);if(url.isEmpty())return;
+  if(t.web==null){WebView web=new WebView(this);t.web=web;WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setSafeBrowsingEnabled(true);settings.setJavaScriptCanOpenWindowsAutomatically(false);settings.setSupportMultipleWindows(true);settings.setMediaPlaybackRequiresUserGesture(true);if(isPrivate())settings.setCacheMode(WebSettings.LOAD_NO_CACHE);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+   web.setWebViewClient(new WebViewClient(){
+    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){String u=req.getUrl().toString();return !(u.startsWith("https://")||u.startsWith("http://"));}
+    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest req){if(blocking&&!req.isForMainFrame()&&blocked(req.getUrl().toString())){runOnUiThread(()->{blockedCount++;push();});return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));}return null;}
+    @Override public void onPageStarted(WebView v,String u,android.graphics.Bitmap b){t.loading=true;t.url=u;t.error="";push();}
+    @Override public void onPageFinished(WebView v,String u){t.loading=false;t.url=u;push();}
+    @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame()){t.error=e.getDescription().toString();t.loading=false;push();}}
+   });
+   web.setWebChromeClient(new WebChromeClient(){@Override public void onReceivedTitle(WebView v,String title){t.title=title;push();}@Override public void onPermissionRequest(PermissionRequest r){r.deny();}});
+   web.setDownloadListener((u,ua,cd,mime,size)->new AlertDialog.Builder(MainActivity.this).setTitle("Download").setMessage(isPrivate()?"Downloads are disabled in private sessions.":"File downloads are not available in this Android preview.").setPositiveButton("OK",null).show());
+   root.addView(web);
+  }
+  t.url=url;t.title=Uri.parse(url).getHost();overlay=false;t.web.loadUrl(url);layout();push();
+ }
+ private void layout(){int widthDp=(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density);for(Tab t:tabs)if(t.web!=null){FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-1,-1);p.leftMargin=dp(widthDp<=700?70:244);p.topMargin=dp(widthDp<=700?73:80);p.rightMargin=dp(widthDp<=700?5:8+(aiPanel?360:0));p.bottomMargin=dp(8);t.web.setLayoutParams(p);t.web.setVisibility(t==active&&!overlay&&!(aiPanel&&widthDp<=700)?View.VISIBLE:View.GONE);}}
+ private JSONObject state()throws JSONException{JSONObject s=new JSONObject();s.put("platform","android");s.put("privateMode",isPrivate());s.put("blockEnabled",blocking);s.put("count",blockedCount);s.put("active",active==null?"":active.id);s.put("bookmarks",bookmarks);JSONArray list=new JSONArray();for(Tab t:tabs){JSONObject j=new JSONObject();j.put("id",t.id);j.put("title",t.title);j.put("url",t.url);j.put("error",t.error);j.put("loading",t.loading);j.put("canBack",t.web!=null&&t.web.canGoBack());j.put("canForward",t.web!=null&&t.web.canGoForward());list.put(j);}s.put("tabs",list);return s;}
+ private void push(){if(!ready)return;try{shell.evaluateJavascript("window.loomReceive("+state()+")",null);}catch(Exception ignored){}}
+ private void aiReply(int id,JSONObject result){try{result.put("requestId",id);runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())shell.evaluateJavascript("window.loomAIReceive("+result+")",null);});}catch(Exception ignored){}}
+ private void aiAction(String action,JSONObject payload){int id=payload.optInt("requestId");if(action.equals("ai-config")){try{aiEndpoint=LoomAI.endpoint(payload.optString("endpoint"));aiModel=payload.optString("model");if(!isPrivate())getPreferences(0).edit().putString("aiEndpoint",aiEndpoint).putString("aiModel",aiModel).apply();aiReply(id,new JSONObject().put("ok",true));}catch(Exception e){try{aiReply(id,new JSONObject().put("error",e.getMessage()));}catch(Exception ignored){}}return;}
+  if(action.equals("ask")&&isPrivate()){try{aiReply(id,new JSONObject().put("error","AI is disabled in private sessions in this preview."));}catch(Exception ignored){}return;}
+  if(action.equals("ask")){Set<String> ids=new HashSet<>();JSONArray selected=payload.optJSONArray("contextTabIds");if(selected!=null)for(int i=0;i<Math.min(3,selected.length());i++)ids.add(selected.optString(i));if(payload.optBoolean("includePage")&&active!=null)ids.add(active.id);ArrayList<Tab> attached=new ArrayList<>();for(Tab t:tabs)if(ids.contains(t.id)&&t.web!=null&&attached.size()<3)attached.add(t);collectContext(attached,0,new StringBuilder(),payload,id);}else aiRun(action,payload,id,"");
+ }
+ private void collectContext(ArrayList<Tab> attached,int index,StringBuilder text,JSONObject payload,int id){if(index>=attached.size()){aiRun("ask",payload,id,text.toString());return;}Tab tab=attached.get(index);tab.web.evaluateJavascript("document.body.innerText.slice(0,5500)",raw->{try{Object parsed=new JSONTokener(raw).nextValue();if(parsed instanceof String)text.append("\nPAGE: ").append(tab.url).append("\n").append((String)parsed).append("\n");}catch(Exception ignored){}collectContext(attached,index+1,text,payload,id);});}
+ private void aiRun(String action,JSONObject payload,int id,String context){final String base=aiEndpoint,model=aiModel;new Thread(()->{try{JSONObject result=action.equals("ai-status")?LoomAI.status(base,model):LoomAI.ask(base,model,payload,context);if(action.equals("ai-status"))runOnUiThread(()->aiModel=result.optString("model"));aiReply(id,result);}catch(Exception e){try{aiReply(id,new JSONObject().put("endpoint",base).put("model",model).put("models",new JSONArray()).put("error","Could not reach the model. Check Ollama and your server address. "+e.getMessage()));}catch(Exception ignored){}}}).start();}
+ private void act(String action,Object value)throws JSONException{String arg=value==null?"":value.toString();if(action.equals("ai-status")||action.equals("ai-config")||action.equals("ask")){aiAction(action,value instanceof JSONObject?(JSONObject)value:new JSONObject());return;}switch(action){
+  case "ai-panel":aiPanel=Boolean.TRUE.equals(value);layout();break;
+  case "init":push();break;
+  case "new":add(arg);break;
+  case "navigate":if(active!=null)navigate(active,arg);break;
+  case "select":for(Tab t:tabs)if(t.id.equals(arg)){active=t;overlay=false;}layout();push();break;
+  case "closeTab":for(int i=0;i<tabs.size();i++)if(tabs.get(i).id.equals(arg)){Tab t=tabs.remove(i);if(t.web!=null){root.removeView(t.web);t.web.destroy();}if(t==active)active=tabs.isEmpty()?null:tabs.get(Math.min(i,tabs.size()-1));break;}if(tabs.isEmpty())add("");layout();push();break;
+  case "back":if(active!=null&&active.web!=null&&active.web.canGoBack())active.web.goBack();break;
+  case "forward":if(active!=null&&active.web!=null&&active.web.canGoForward())active.web.goForward();break;
+  case "reload":if(active!=null&&active.web!=null)active.web.reload();break;
+  case "stop":if(active!=null&&active.web!=null)active.web.stopLoading();break;
+  case "private":startActivity(new Intent(this,PrivateActivity.class));break;
+  case "blocking":blocking=!blocking;push();break;
+  case "overlay":overlay=Boolean.TRUE.equals(value);layout();break;
+  case "bookmark":if(!isPrivate()&&active!=null&&!active.url.isEmpty()){JSONArray updated=new JSONArray();boolean found=false;for(int i=0;i<bookmarks.length();i++){JSONObject b=bookmarks.getJSONObject(i);if(b.getString("url").equals(active.url))found=true;else updated.put(b);}if(!found)updated.put(new JSONObject().put("title",active.title).put("url",active.url));bookmarks=updated;getPreferences(0).edit().putString("bookmarks",bookmarks.toString()).apply();push();}break;
+  case "clear":CookieManager.getInstance().removeAllCookies(null);CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData();shell.clearCache(true);blockedCount=0;push();break;
+  case "close":finish();break;
+ }}
+ @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);layout();}
+ @Override public void onBackPressed(){if(overlay){overlay=false;shell.evaluateJavascript("document.getElementById('modal-close').click()",null);layout();}else if(active!=null&&active.web!=null&&active.web.canGoBack())active.web.goBack();else if(active!=null&&!active.url.isEmpty())add("");else super.onBackPressed();}
+ @Override protected void onDestroy(){for(Tab t:tabs)if(t.web!=null){root.removeView(t.web);t.web.destroy();}if(isPrivate()){CookieManager.getInstance().removeAllCookies(null);WebStorage.getInstance().deleteAllData();shell.clearCache(true);}shell.removeJavascriptInterface("LoomAndroid");shell.destroy();super.onDestroy();if(isPrivate())android.os.Process.killProcess(android.os.Process.myPid());}
+}
