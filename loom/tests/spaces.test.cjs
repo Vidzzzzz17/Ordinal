@@ -114,3 +114,35 @@ test("Space capture rejects stale pages, no selections, and oversized selections
   assert.throws(() => spaces.confirmOpenTabPages([], active), /at least one/);
   assert.throws(() => spaces.confirmOpenTabPages(Array(51).fill(review[0]), active), /up to 50/);
 });
+
+test("append to an existing Space skips duplicate links without renaming or overwriting", () => {
+  const prior = { name: "Work", links: [{ url: "https://example.test/a", title: "Original title" }] };
+  const other = { name: "Other", links: [] };
+  const result = spaces.appendToSpace([prior, other], "Work", [
+    { url: "https://example.test/a", title: "Changed title" },
+    { url: "https://example.test/b", title: "New page" },
+  ]);
+  assert.deepEqual(result, [
+    { name: "Work", links: [...prior.links, { url: "https://example.test/b", title: "New page" }] },
+    other,
+  ]);
+  assert.equal(prior.links.length, 1);
+  assert.throws(() => spaces.appendToSpace([prior], "Missing", []), /no longer exists/);
+  const full = { name: "Full", links: Array.from({length: 50}, (_, i) => ({url: "https://example.test/" + i, title: "Page " + i})) };
+  assert.throws(() => spaces.appendToSpace([full], "Full", [{url: "https://example.test/extra"}]), /50 pages/);
+});
+
+test("opening saved pages reuses open tabs and never opens stale or unsupported links", () => {
+  const collection = { name: "Work", links: [
+    { url: "https://example.test/new", title: "New" },
+    { url: "https://example.test/", title: "Open" },
+    { url: "file:///local", title: "Private" },
+  ] };
+  assert.deepEqual(spaces.planSpaceOpen(collection, ["https://example.test", "https://example.test/new"], [
+    { id: "open", url: "https://example.test" },
+    { id: "duplicate", url: "https://example.test/" },
+  ]), { newUrls: ["https://example.test/new"], existingIds: ["open"] });
+  assert.throws(() => spaces.planSpaceOpen(collection, ["https://example.test/stale"], []), /changed/);
+  assert.throws(() => spaces.planSpaceOpen(collection, ["file:///local"], []), /changed/);
+  assert.throws(() => spaces.planSpaceOpen(collection, Array(9).fill("https://example.test"), []), /Choose 1 to 8/);
+});

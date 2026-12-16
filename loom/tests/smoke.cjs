@@ -298,8 +298,46 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(await privateSpaces.webContents.executeJavaScript("OrdinalSpaces.read(localStorage).length"), 0);
   assert.match((await privateSpaces.loomAction("spaces-open")).error, /private browsing/);
   assert.equal(await shell("OrdinalSpaces.read(localStorage).length"), 1);
-  await shell("localStorage.removeItem('ordinal-spaces-v1')");
   privateSpaces.close();
+
+  const livePages = (await win.loomAction("init")).tabs.map(tab => tab.url);
+  await shell(`(() => {
+    const click = (name) => [...document.querySelectorAll('#modal-body button')]
+      .find((node) => node.textContent.trim() === name).click();
+    $('spaces').click();
+    click('Save open tabs');
+    const dest = document.querySelector('[aria-label="Save tabs to"]');
+    dest.value = 'Reference';
+    dest.dispatchEvent(new Event('change'));
+    click('Select all pages');
+    click('Save selected pages');
+    click('Open saved pages');
+  })()`);
+  assert.equal(await shell("OrdinalSpaces.read(localStorage).length"), 1);
+  assert.equal(await shell("OrdinalSpaces.read(localStorage)[0].links.length"), 3);
+  assert.equal((await win.loomAction("init")).tabs.length, 2);
+  assert.equal(await shell(`document.querySelector('#modal-body input[type=checkbox]').checked`), false);
+  await shell(`(() => {
+    for (const field of document.querySelectorAll('#modal-body input[type=checkbox]')) field.click();
+    [...document.querySelectorAll('#modal-body button')].find(node => node.textContent.trim() === 'Open selected pages').click();
+  })()`);
+  await until(async () => (await win.loomAction("init")).tabs.length === 3);
+  const restored = (await win.loomAction("init")).tabs;
+  for (const href of livePages) assert.equal(restored.filter(tab => tab.url === href).length, 1);
+  const restoredTab = restored.find(tab => tab.url === fixture);
+  assert.ok(restoredTab);
+  await win.loomAction("closeTab", restoredTab.id);
+  await win.loomAction("select", secondId);
+  await shell("localStorage.removeItem('ordinal-spaces-v1')");
+  const focusedPage = win.contentView.children.find(view =>
+    view.webContents && view.webContents !== win.webContents && view.getVisible());
+  assert.ok(focusedPage);
+  win.focus();
+  focusedPage.webContents.focus();
+  focusedPage.webContents.sendInputEvent({type: "keyDown", keyCode: "A", modifiers: ["control", "shift"]});
+  await until(async () => await shell("$('modal-title').textContent") === "Tab Library");
+  await shell("closeModal()");
+  report.push("Updating a Space keeps existing links; restoring skips already-open tabs and waits for confirmation.");
   report.push("Arc import previews, saves local links without opening them, and is absent in private windows.");
   await shell(`openAI().then(() => {
     $('attach-tabs').click();

@@ -3,6 +3,7 @@
   "use strict";
   const MAX_SPACES = 24;
   const MAX_LINKS = 50;
+  const MAX_OPEN_SELECTION = 8;
   const MAX_MARKDOWN = 256_000;
   const MAX_BACKUP = 6_000_000;
   const backupName = "Ordinal Spaces.md";
@@ -151,7 +152,33 @@
       throw new Error("A selected page changed or closed. Go back and review your open tabs again.");
     return cleanLinks(picked);
   }
-  const api = { openTabPages, confirmOpenTabPages, MAX_LINKS, MAX_MARKDOWN, MAX_BACKUP, backupName, safePage, cleanLinks, label, read, write, arcMarkdown, addGroups, backupMarkdown, searchLinks, renameGroup };
+  function appendToSpace(groups, name, links) {
+    if (!groups.some((group) => group.name === name))
+      throw new Error("That Space no longer exists. Choose another destination.");
+    return groups.map((group) => {
+      if (group.name !== name) return group;
+      const byUrl = new Map(group.links.map((link) => [link.url, link]));
+      for (const link of cleanLinks(links))
+        if (!byUrl.has(link.url)) byUrl.set(link.url, link);
+      if (byUrl.size > MAX_LINKS) throw new Error("That Space only holds 50 pages. Select fewer pages.");
+      return { ...group, links: [...byUrl.values()] };
+    });
+  }
+  function planSpaceOpen(space, selected, currentTabs) {
+    if (!space) throw new Error("That Space no longer exists.");
+    if (!selected.length || selected.length > MAX_OPEN_SELECTION)
+      throw new Error("Choose 1 to " + MAX_OPEN_SELECTION + " saved pages.");
+    const wanted = new Set(selected.map(safePage));
+    const links = cleanLinks(space.links).filter((link) => wanted.has(link.url));
+    if (links.length !== wanted.size)
+      throw new Error("Your saved pages changed. Go back and review the Space again.");
+    const open = new Map(openTabPages(currentTabs).map((tab) => [tab.url, tab.id]));
+    return {
+      newUrls: links.filter((link) => !open.has(link.url)).map((link) => link.url),
+      existingIds: links.filter((link) => open.has(link.url)).map((link) => open.get(link.url)),
+    };
+  }
+  const api = { appendToSpace, planSpaceOpen, MAX_OPEN_SELECTION, openTabPages, confirmOpenTabPages, MAX_LINKS, MAX_MARKDOWN, MAX_BACKUP, backupName, safePage, cleanLinks, label, read, write, arcMarkdown, addGroups, backupMarkdown, searchLinks, renameGroup };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.OrdinalSpaces = api;
 })(globalThis);

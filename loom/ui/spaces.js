@@ -43,8 +43,10 @@ function showSpaces() {
   }
   function openLink(url) {
     if (state.privateMode) return;
+    const alreadyOpen = state.tabs.find((tab) => api.safePage(tab.url) === url);
     closeModal();
-    call("new", url);
+    if (alreadyOpen) call("select", alreadyOpen.id);
+    else call("new", url);
   }
   async function exportBackup() {
     try {
@@ -105,8 +107,24 @@ function showSpaces() {
     name.maxLength = 64;
     name.placeholder = "Space name";
     name.setAttribute("aria-label", "Space name");
+    let groups;
+    try { groups = read(); }
+    catch { return toast("Saved Spaces could not be opened."); }
+    const destination = element("select", null, "config-input");
+    destination.setAttribute("aria-label", "Save tabs to");
+    const addOption = (text, value) => {
+      const option = element("option", text);
+      option.value = value;
+      destination.append(option);
+    };
+    addOption("New Space", "");
+    for (const group of groups) addOption(group.name, group.name);
+    destination.onchange = () => {
+      name.hidden = name.disabled = !!destination.value;
+    };
     const body = toolbar("Save open tabs", [
-      element("p", "Choose pages for a new Space. Only links and titles are saved on this device. No tabs will close or open."),
+      element("p", "Choose a new or existing Space, then select pages. Only links and titles are saved on this device."),
+      destination,
       name,
     ]);
     const fields = tabs.map((tab) => {
@@ -123,7 +141,12 @@ function showSpaces() {
       }),
       action("Save selected pages", () => {
         const picked = tabs.filter((_, i) => fields[i].checked);
-        save((groups) => api.addGroups(groups, [{ name: name.value, links: api.confirmOpenTabPages(picked, state.tabs) }]), list);
+        const target = destination.value;
+        save((groups) => {
+          const links = api.confirmOpenTabPages(picked, state.tabs);
+          return target ? api.appendToSpace(groups, target, links)
+            : api.addGroups(groups, [{ name: name.value, links }]);
+        }, target ? () => detail(target) : list);
       }),
       action("Back to Spaces", list),
     );
@@ -153,6 +176,57 @@ function showSpaces() {
     field.select();
     field.focus();
   }
+  function reviewOpen(name, links) {
+    if (state.privateMode) return;
+    const limit = api.MAX_OPEN_SELECTION;
+    const currentUrls = new Set(api.openTabPages(state.tabs).map((t) => t.url));
+    const body = toolbar("Open saved pages", [
+      element("p", "Choose up to " + limit + " pages. Ordinal won’t duplicate tabs already open in this window."),
+    ]);
+    const status = element("p");
+    status.setAttribute("role", "status");
+    body.append(status);
+    let submit;
+    function update() {
+      const count = fields.filter((field) => field.checked).length;
+      status.textContent = count + " of " + limit + " selected";
+      submit.disabled = !count || count > limit;
+      for (const field of fields)
+        field.disabled = !field.checked && count >= limit;
+    }
+    const fields = links.map((link) => {
+      const row = element("label", null, "bookmark-link");
+      const field = element("input");
+      field.type = "checkbox";
+      field.onchange = update;
+      row.append(field, document.createTextNode(" " + link.title),
+        element("small", link.url + (currentUrls.has(link.url) ? " · Already open" : "")));
+      body.append(row);
+      return field;
+    });
+    submit = action("Open selected pages", async () => {
+      if (state.privateMode || submit.disabled) return;
+      let plan;
+      try {
+        const current = read().find((group) => group.name === name);
+        plan = api.planSpaceOpen(current, links.filter((_, i) => fields[i].checked).map((link) => link.url), state.tabs);
+      } catch (error) { return toast(error.message); }
+      submit.disabled = true;
+      closeModal();
+      try {
+        if (plan.newUrls.length) {
+          for (const url of plan.newUrls) await call("new", url);
+        } else if (plan.existingIds.length) {
+          await call("select", plan.existingIds[0]);
+        }
+      } catch {
+        toast("Couldn’t open every selected page.");
+      }
+    });
+    body.append(submit, action("Back to Space", () => detail(name)));
+    update();
+    fields[0]?.focus();
+  }
   function detail(name) {
     const group = read().find((g) => g.name === name);
     if (!group) return list();
@@ -177,6 +251,7 @@ function showSpaces() {
       body.append(capture);
     }
     if (!group.links.length) body.append(element("p", "No saved pages yet."));
+    else body.append(action("Open saved pages", () => reviewOpen(name, group.links)));
     for (const link of group.links) {
       const row = element("div", null, "prompt-row");
       const open = button(link.title, () => openLink(link.url), "bookmark-link");

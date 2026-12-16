@@ -563,6 +563,7 @@ document.querySelectorAll("[data-url]").forEach((b) => {
 function shortcut(key) {
   if (!$("modal-backdrop").hidden) return;
   if (key === "k") palette();
+  if (key === "tab-library") showTabLibrary();
   if (key === "reopen") reopen();
   if (key === "l") {
     $("address").focus();
@@ -580,6 +581,11 @@ document.addEventListener("keydown", (e) => {
     else if (aiOpen) closeAI();
     return;
   }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
+    e.preventDefault();
+    shortcut("tab-library");
+    return;
+  }
   if (
     (e.ctrlKey || e.metaKey) &&
     ["l", "t", "w", "j", "s", "k"].includes(e.key.toLowerCase())
@@ -593,7 +599,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Tab" && !$("modal-backdrop").hidden) {
     const els = $("modal-backdrop").querySelectorAll(
-      "button:not(:disabled),input,textarea",
+      "button:not(:disabled),input:not(:disabled):not([hidden]),textarea,select",
     );
     const first = els[0],
       last = els[els.length - 1];

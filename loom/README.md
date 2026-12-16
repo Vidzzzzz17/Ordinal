@@ -106,3 +106,5 @@ Settings → VPN setup can now open device VPN settings on Windows and Android.
 The operating system or a separate provider app owns the connection; Ordinal does not proxy traffic or show a VPN status indicator.
 
 Use **Spaces → Save open tabs** to review and save links from this window as a new Space. Use **Ask → Saved prompts** to save a draft or edit a custom prompt without sending it. Both stay on this device and are unavailable in private windows.
+
+**Restore or update a Space:** Save open tabs to a new or existing Space (duplicates are skipped), then use **Open saved pages** inside a Space to review and open up to eight URLs together. Already-open tabs in the same window aren’t duplicated. No pages open until you confirm. On Windows, **Ctrl+Shift+A** opens Tab Library even when a website has focus; on Android it remains in More options.

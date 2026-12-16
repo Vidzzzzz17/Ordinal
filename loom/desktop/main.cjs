@@ -275,16 +275,17 @@ function createWindow(privateMode = false) {
       });
       wc.on("before-input-event", (e, input) => {
         const key = input.key.toLowerCase();
+        const library = key === "a" && input.shift && !input.alt;
         if (
           input.type === "keyDown" &&
           (input.control || input.meta) &&
-          ["t", "l", "j", "w", "s", "k"].includes(key)
+          (library || ["t", "l", "j", "w", "s", "k"].includes(key))
         ) {
           e.preventDefault();
           win.webContents.focus();
           win.webContents.send(
             "focus-address",
-            key === "t" && input.shift ? "reopen" : key,
+            library ? "tab-library" : key === "t" && input.shift ? "reopen" : key,
           );
         }
       });

@@ -117,6 +117,9 @@ textarea {
   margin-top: 12px;
   font-size: 13px;
 }
+.config-input[hidden] {
+  display: none;
+}
 .config-input {
   display: block;
   margin-top: 5px;
