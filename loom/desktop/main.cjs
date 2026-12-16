@@ -19,6 +19,12 @@ const {
   ruleCount,
 } = require("../shared/protection.cjs");
 const ai = require("../shared/ai.cjs");
+const { routeTabRequests } = require("./request-router.cjs");
+const { loadExperimentalMatcher } = require("./brave-network.cjs");
+const experimentalFilter = loadExperimentalMatcher({
+  packaged: app.isPackaged,
+  directory: process.env.ORDINAL_BRAVE_LIST_DIR,
+});
 const workspacePreview = require("../package.json").ordinalChannel === "workspace-preview";
 const appLabel = workspacePreview ? "Ordinal Workspace Preview" : "Ordinal";
 if (workspacePreview) {
@@ -68,12 +74,17 @@ function createWindow(privateMode = false) {
   let refresh;
   function resetPage(t, url) {
     t.site = host(url);
+    t.requestPage = url;
     t.hits = 0;
     t.domains = new Map();
   }
-  function intercept(t, url) {
-    const site = t?.site || "";
-    const domain = deniedHost(url, site, prefs.get(site));
+  function intercept(t, details) {
+    const site = t.site || "";
+    const mode = prefs.get(site);
+    const blocked = experimentalFilter?.(details, t.requestPage, mode);
+    const domain = blocked == null
+      ? deniedHost(details.url, site, mode)
+      : blocked ? host(details.url) : "";
     if (!domain) return false;
     count++;
     if (t) {
@@ -95,15 +106,6 @@ function createWindow(privateMode = false) {
   } catch {}
   ses.setPermissionRequestHandler((wc, permission, cb) => cb(false));
   ses.setPermissionCheckHandler(() => false);
-  ses.webRequest.onBeforeRequest((details, cb) => {
-    const id = details.webContentsId ?? details.webContents?.id;
-    const tab = tabs.find((t) => t.view && t.view.webContents.id === id);
-    if (details.resourceType === "mainFrame") {
-      if (tab) resetPage(tab, details.url);
-      return cb({});
-    }
-    cb({ cancel: intercept(tab, details.url) });
-  });
   ses.on("will-download", (event, item) => {
     if (privateMode) {
       event.preventDefault();
@@ -137,6 +139,7 @@ function createWindow(privateMode = false) {
         hits: t?.hits || 0,
         domains: [...(t?.domains || [])],
         ruleCount,
+        engine: experimentalFilter ? "experimental-brave" : "built-in",
       },
       count,
       active,
@@ -225,6 +228,10 @@ function createWindow(privateMode = false) {
       });
       win.contentView.addChildView(t.view);
       const wc = t.view.webContents;
+      routeTabRequests(ses, wc, {
+        onPage: url => resetPage(t, url),
+        shouldBlock: details => intercept(t, details),
+      });
       wc.on("focus", () => {
         if (!overlay && panes.includes(t.id) && active !== t.id) {
           active = t.id;
