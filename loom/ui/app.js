@@ -281,7 +281,9 @@ function privacy() {
   list.id = "blocked-domains";
   stats.append(summary, list);
   body.append(identity, stats);
-  if (p.engine === "experimental-brave")
+  if (p.engine === "experimental-brave-catalog")
+    body.append(element("p", "Brave engine with an upstream list snapshot: network rules and standard cosmetic selectors only."));
+  else if (p.engine === "experimental-brave")
     body.append(element("p", "Brave network engine experiment. This is not Brave Shields; the test build does not use Brave’s complete set of lists and protections."));
   updateProtectionStats();
   const choices = element("div", null, "shield-modes");

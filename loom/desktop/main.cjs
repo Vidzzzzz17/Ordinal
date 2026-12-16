@@ -139,7 +139,8 @@ function createWindow(privateMode = false) {
         hits: t?.hits || 0,
         domains: [...(t?.domains || [])],
         ruleCount,
-        engine: experimentalFilter ? "experimental-brave" : "built-in",
+        engine: experimentalFilter?.profile === "catalog-snapshot" ? "experimental-brave-catalog"
+          : experimentalFilter ? "experimental-brave" : "built-in",
       },
       count,
       active,
@@ -260,7 +261,11 @@ function createWindow(privateMode = false) {
       wc.on("did-navigate", location);
       wc.on("dom-ready", () => {
         t.site = host(wc.getURL());
-        const css = cosmeticStyles(prefs.get(t.site), t.site);
+        const mode = prefs.get(t.site);
+        const css = [
+          cosmeticStyles(mode, t.site),
+          experimentalFilter?.styles(wc.getURL(), mode),
+        ].filter(Boolean).join("\n");
         if (css && t.site)
           wc.insertCSS(css, { cssOrigin: "user" }).catch(() => {});
       });

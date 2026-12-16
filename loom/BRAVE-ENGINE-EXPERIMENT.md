@@ -11,13 +11,18 @@ npm ci
 npm install --no-save --package-lock=false adblock-rs@0.13.7
 $env:ORDINAL_TEST_BRAVE_ENGINE = "1"
 npm test
-$env:ORDINAL_BRAVE_LIST_DIR = "C:\\full\\path\\to\\local-filter-snapshots"
+$env:ORDINAL_BRAVE_LIST_DIR = Join-Path $PWD ("brave-snapshot-" + (Get-Date -Format yyyyMMdd-HHmmss))
+node scripts/prepare-brave-snapshot.cjs $env:ORDINAL_BRAVE_LIST_DIR
 npm start
 ```
 
-Place locally saved copies of [EasyList](https://easylist.to/easylist/easylist.txt) and [EasyPrivacy](https://easylist.to/easylist/easyprivacy.txt) there, named `easylist.txt` and `easyprivacy.txt`. Each must be a nonempty file under 4 MiB. Their [licenses and attribution](https://easylist.to/pages/licence.html) apply. No upstream binary or lists are committed or redistributed here. Confirm the experiment is active in Ordinal's Ads & trackers panel. Unset the variable or use the ordinary build to return to the built-in matcher.
+The explicit preparation step fetches 24 desktop text sources from the ad, privacy, and first-party entries in [Brave’s upstream catalog](https://github.com/brave/adblock-resources/blob/b5bca2ff2c8f1ab34ca2c173a8f2ba44a5058b68/filter_lists/list_catalog.json). It includes [EasyList and EasyPrivacy](https://easylist.to/pages/licence.html), [uBlock Origin assets](https://github.com/uBlockOrigin/uAssets), and [Brave’s site-specific lists and exceptions](https://github.com/brave/adblock-lists). URLhaus and the Android-only list are excluded. GitHub sources are commit-pinned; EasyList and EasyPrivacy are recorded with hashes from the time the snapshot is made. Runtime verifies the manifest, source names, sizes, and SHA-256 digests before using it. This checks integrity, not a Brave signature. The source lists retain their respective licenses and are not redistributed here.
 
-Standard consults the Brave engine on third-party requests; Aggressive also consults it for first-party requests. The existing focused YouTube rules remain in Standard. Site-level Off stays Off. Direct navigations are not filtered by the experiment. The engine evaluates request types and exceptions locally; this experiment does not execute scriptlets, process redirects, subscribe to dynamic lists, or import browser-level tracking/fingerprinting features.
+Confirm “Brave engine with an upstream list snapshot” in Ads & trackers. The earlier two-file EasyList/EasyPrivacy setup is still supported for fixtures. Unset the variable or use the ordinary build to return to the built-in matcher.
+
+Standard uses the default network rules for third-party requests and the designated first-party lists for first-party requests. Aggressive checks both; Off bypasses them. The engine also uses site-specific, ordinary cosmetic selectors (including their exceptions); it does not run scriptlets or procedural actions, redirect requests, use Brave’s signed component updates, or import broader tracking and fingerprinting protections. The app does not download filters while browsing.
+
+Fixture coverage checks that ad and analytics requests can be blocked while the YouTube player endpoint and an ordinary video media URL remain reachable. This does **not** prove that live YouTube pre-roll or mid-roll ads are removed.
 
 ## Release gates
 
