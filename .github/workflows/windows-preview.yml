@@ -1,0 +1,82 @@
+name: Loom Windows preview
+on:
+  push:
+    branches: ['release/windows-preview']
+permissions:
+  contents: read
+jobs:
+  windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/*.test.mjs
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Package portable x64 preview
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') { throw 'Expected a Windows x64 runner.' }
+          $temp = Join-Path $env:RUNNER_TEMP "loom-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $root = Join-Path $temp 'Loom'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          Copy-Item -Path 'node_modules/electron/dist/*' -Destination $root -Recurse
+          Rename-Item -LiteralPath (Join-Path $root 'electron.exe') -NewName 'Loom.exe'
+          $app = Join-Path $root 'resources/app'
+          New-Item -ItemType Directory -Path $app | Out-Null
+          Copy-Item -Path 'package.json','package-lock.json','electron','dist' -Destination $app -Recurse
+          if (Test-Path 'build/icon.png') {
+            New-Item -ItemType Directory -Path (Join-Path $app 'build') | Out-Null
+            Copy-Item -LiteralPath 'build/icon.png' -Destination (Join-Path $app 'build')
+          }
+          npm ci --prefix $app --omit=dev --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime dependencies failed to install.' }
+          @'
+          Loom 0.2.0 Windows x64 portable test build
+          Extract the whole ZIP into a folder, then run Loom.exe. This is not an installer.
+          The app is not signed as Loom. Only use CI artifacts from the Loom repository you trust.
+          Website camera, microphone, notifications and location are disabled in this preview.
+          Start with non-sensitive browsing. AI setup is optional and was not tested by this build.
+          Private windows isolate cookies from regular browsing and do not add entries to Loom history.
+          '@ | Set-Content -Path (Join-Path $root 'START-HERE.txt') -Encoding utf8
+          New-Item -ItemType Directory -Path 'preview-output' | Out-Null
+          Compress-Archive -LiteralPath $root -DestinationPath 'preview-output/Loom-0.2.0-Windows-x64.zip'
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath 'preview-output/Loom-0.2.0-Windows-x64.zip').Hash.ToLowerInvariant()
+          "$hash  Loom-0.2.0-Windows-x64.zip" | Set-Content -Path 'preview-output/SHA256SUMS.txt' -Encoding ascii
+      - name: Smoke test the extracted ZIP on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $temp = Join-Path $env:RUNNER_TEMP "loom-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $clean = Join-Path $temp 'extracted'
+          Expand-Archive -LiteralPath 'preview-output/Loom-0.2.0-Windows-x64.zip' -DestinationPath $clean
+          $root = Join-Path $clean 'Loom'
+          $env:LOOM_USER_DATA = Join-Path $temp 'test-profile'
+          Remove-Item Env:VITE_DEV_SERVER_URL -ErrorAction SilentlyContinue
+          $env:LOOM_SMOKE = '1'
+          $env:LOOM_SMOKE_PRIVATE = '1'
+          $stdout = Join-Path $temp 'smoke.out'
+          $stderr = Join-Path $temp 'smoke.err'
+          $p = Start-Process -FilePath (Join-Path $root 'Loom.exe') -WorkingDirectory $root -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+          if (-not $p.WaitForExit(120000)) {
+            Stop-Process -Id $p.Id -Force
+            throw 'Packaged smoke test timed out.'
+          }
+          Get-Content -Path $stdout,$stderr
+          if ($p.ExitCode -ne 0 -or -not (Select-String -Quiet -SimpleMatch -Path $stdout -Pattern 'Loom private-window checks passed.')) {
+            throw "The extracted Windows build did not pass: $($p.ExitCode)"
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Loom-0.2.0-Windows-x64-preview
+          path: preview-output/
+          if-no-files-found: error
+          retention-days: 14
