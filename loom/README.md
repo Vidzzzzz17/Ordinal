@@ -75,3 +75,20 @@ The Android build copies the shared interface and blocklist into assets. Only th
 
 Technical references: [Electron WebContentsView](https://www.electronjs.org/docs/latest/api/web-contents-view), [Electron sessions](https://www.electronjs.org/docs/latest/api/session), and [Android WebView](https://developer.android.com/reference/android/webkit/WebView).
 
+
+### Spaces and tab context
+
+**Spaces** (sidebar or Find or run) keeps named collections of saved web
+pages on this device. To bring links over from Arc, copy the contents of its
+`Arc Data Export.md`, choose **Spaces → Import Arc links**, review, and save.
+Supported web links are grouped by Space; nested folders are flattened.
+Nothing opens or uploads on import. Spaces are not profiles or tab
+sessions: they share regular cookies, do not sync, and are unavailable in
+private browsing.
+
+In **Ask Ordinal**, selected tabs appear as removable chips. With at least
+two pages selected, **Compare tabs** drafts a question for review; only Send
+submits it to the configured Ollama server. The attachments apply to that
+submission only and are dropped when the selected page changes. Follow-up
+replies may still see the earlier chat turns; **Clear chat** starts fresh.
+Questions asked from the address bar do not include panel attachments.

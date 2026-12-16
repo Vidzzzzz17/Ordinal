@@ -1,0 +1,50 @@
+name: Ordinal workspace preview
+on:
+  pull_request:
+    paths:
+      - 'loom/**'
+      - '.github/workflows/ordinal-workspace-preview.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: loom
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm test
+      - name: Exercise the actual Windows browser and a local AI fixture
+        run: npm start -- --smoke-test
+      - run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ordinal-workspaces-windows-unsigned
+          path: loom/release/*.exe
+          if-no-files-found: error
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK
+        working-directory: loom/android
+        run: gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ordinal-workspaces-android-debug
+          path: loom/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

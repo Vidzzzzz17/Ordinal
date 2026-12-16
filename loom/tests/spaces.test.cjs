@@ -1,0 +1,56 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const spaces = require("../ui/spaces-data.js");
+
+test("Arc headings become separate collections; nested folder links retain their Space", () => {
+  const input = [
+    "# Arc Data Export",
+    "## Work",
+    "### Favorites",
+    "- [Docs](https://example.test/docs)",
+    "### Project folder",
+    "  - [Nested](https://example.test/item_(2))",
+    "  - [Duplicate](https://example.test/docs)",
+    "## Personal",
+    "- [Reference](<https://example.test/a%20b> \"title\")",
+  ].join("\r\n");
+  assert.deepEqual(spaces.arcMarkdown(input), {
+    groups: [
+      { name: "Work", links: [{ url: "https://example.test/docs", title: "Docs" }, { url: "https://example.test/item_(2)", title: "Nested" }] },
+      { name: "Personal", links: [{ url: "https://example.test/a%20b", title: "Reference" }] },
+    ],
+    omitted: 0,
+  });
+});
+
+test("only literal HTTP(S) destinations are allowed; fenced notes are ignored", () => {
+  for (const source of [
+    "javascript:alert(1)", "file:///Contact.md", "data:text/html,fake",
+    "https://user:secret@example.test/", "https://good.test\\ambiguous.test", " https://example.test",
+  ]) assert.equal(spaces.safePage(source), "");
+  const notes = "~~~md\n- [Fake](https://code.test)\n~~~\n- [Bad](file:///Contact.md)\n- [Real](https://example.test)";
+  assert.deepEqual(spaces.arcMarkdown(notes), {
+    groups: [{name: "Arc links", links: [{title: "Real", url: "https://example.test/"}]}],
+    omitted: 1,
+  });
+});
+
+test("import limits and same-name imports do not replace existing data", () => {
+  const original = [{name: "Work", links: []}];
+  const plan = spaces.arcMarkdown("## work\n" + Array.from({length: 55}, (_, i) => `- [Item ${i}](https://example.test/${i})`).join("\n"));
+  assert.equal(plan.omitted, 5);
+  assert.equal(plan.groups[0].links.length, 50);
+  const next = spaces.addGroups(original, plan.groups);
+  assert.equal(next[1].name, "work (2)");
+  assert.equal(original.length, 1);
+  assert.throws(() => spaces.addGroups(Array.from({length: 24}, (_, i) => ({name: "Space " + i, links: []})), plan.groups), /full/);
+  assert.throws(() => spaces.arcMarkdown("x".repeat(spaces.MAX_MARKDOWN + 1)), /under/);
+});
+
+test("device-local state can be reloaded without persisting unrelated values", () => {
+  const data = new Map();
+  const storage = {getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v)};
+  assert.deepEqual(spaces.read(storage), []);
+  spaces.write(storage, [{name: "Work", links: [{title: "Docs", url: "https://example.test/docs", unrelated: "ignored"}]}]);
+  assert.deepEqual(spaces.read(storage), [{name: "Work", links: [{url: "https://example.test/docs", title: "Docs"}]}]);
+});

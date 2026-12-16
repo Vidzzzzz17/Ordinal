@@ -81,6 +81,7 @@ function render(s) {
   if (s.privateMode) document.body.dataset.art = "meadow";
   document.body.dataset.platform = s.platform || "preview";
   document.body.classList.toggle("private", s.privateMode);
+  $("spaces").hidden = s.privateMode;
   $("tab-count").textContent = s.tabs.length;
   $("mobile-tabs").textContent = s.tabs.length;
   $("shield").classList.toggle("paused", !s.blockEnabled);
@@ -181,12 +182,7 @@ function render(s) {
     String($("star").classList.contains("saved")),
   );
   $("quick-summary").hidden = $("ai-context").parentElement.hidden = !t?.url;
-  if (window.loomContextTabs) {
-    window.loomContextTabs = window.loomContextTabs.filter((id) =>
-      s.tabs.some((tab) => tab.id === id),
-    );
-    $("context-count").textContent = window.loomContextTabs.length || "";
-  }
+  if (typeof updateAIContext === "function") updateAIContext();
   if (
     changed &&
     !t?.url &&
@@ -559,7 +555,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Tab" && !$("modal-backdrop").hidden) {
     const els = $("modal-backdrop").querySelectorAll(
-      "button:not(:disabled),input",
+      "button:not(:disabled),input,textarea",
     );
     const first = els[0],
       last = els[els.length - 1];

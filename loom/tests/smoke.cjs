@@ -239,6 +239,45 @@ module.exports = async ({ app, win, createWindow }) => {
   });
   assert.match(aiBody.messages[1].content, /\/compare/);
   assert.equal((aiBody.messages[1].content.match(/PAGE:/g) || []).length, 2);
+  const fixtureExport = "# Arc data\n## Work\n- [Guide](" + fixture + ")";
+  await shell(`(() => {
+    const click = (name) => [...document.querySelectorAll('#modal-body button')]
+      .find((node) => node.textContent.trim() === name).click();
+    $('spaces').click();
+    click('Import Arc links');
+    document.querySelector('#modal-body textarea').value = ${JSON.stringify(fixtureExport)};
+    click('Preview import');
+  })()`);
+  assert.match(await shell("$('modal-body').innerText"), /Work · 1 page/);
+  assert.equal((await win.loomAction("init")).tabs.length, 2);
+  await shell(`[...document.querySelectorAll('#modal-body button')]
+    .find((node) => node.textContent.trim() === 'Save imported Spaces').click();
+    closeModal();`);
+  assert.equal(await shell("OrdinalSpaces.read(localStorage)[0].links[0].url"), fixture);
+  assert.equal((await win.loomAction("init")).tabs.length, 2);
+  await shell("localStorage.removeItem('ordinal-spaces-v1')");
+  const privateSpaces = createWindow(true);
+  await until(() => privateSpaces.webContents.executeJavaScript("document.body.classList.contains('private')"));
+  assert.equal(await privateSpaces.webContents.executeJavaScript("$('spaces').hidden"), true);
+  assert.equal(await privateSpaces.webContents.executeJavaScript("OrdinalSpaces.read(localStorage).length"), 0);
+  privateSpaces.close();
+  report.push("Arc import previews, saves local links without opening them, and is absent in private windows.");
+  await shell(`openAI().then(() => {
+    $('attach-tabs').click();
+    document.querySelectorAll('#modal-body input[type="checkbox"]').forEach(input => input.click());
+    document.querySelector('#modal-body .secondary').click();
+    $('compare-tabs').click();
+  })`);
+  assert.equal(await shell("$('ai-attachments').children.length"), 2);
+  assert.match(await shell("$('ai-question').value"), /compare/i);
+  assert.equal(aiBody.messages.at(-1).content, "Compare");
+  await shell("askQuestion($('ai-question').value)");
+  assert.equal((aiBody.messages[1].content.match(/PAGE:/g) || []).length, 2);
+  assert.equal(await shell("$('ai-attachments').children.length"), 0);
+  await shell("askQuestion('Continue without reattaching')");
+  assert.equal(aiBody.messages.some((message) => message.content.includes("PAGE:")), false);
+  await shell("$('ai-reset').click(); closeAI()");
+  report.push("Compare drafts without sending; submitted attachments are one-shot.");
   await shell(
     "$('split').click();document.querySelector('#modal-body .bookmark-link').click()",
   );

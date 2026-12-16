@@ -133,6 +133,7 @@ function palette() {
       ? [
           ["Ask Ordinal", () => openAI(), "message-circle", "Ctrl J"],
           ["Saved prompts", prompts, "panels-top-left"],
+          ["Spaces", showSpaces, "panels-top-left"],
           ["Reopen closed tab", reopen, "clock-3", "Ctrl Shift T"],
           ["Private window", openPrivate, "glasses"],
           ["Wallpaper", appearance, "image"],
@@ -311,6 +312,7 @@ function prompts() {
 }
 function setupWorkspace() {
   $("commands").onclick = palette;
+  $("spaces").onclick = showSpaces;
   $("split").onclick = splitPicker;
   $("swap").onclick = () => call("swap");
   $("unsplit").onclick = () => call("split", "");

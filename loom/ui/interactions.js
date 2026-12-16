@@ -31,7 +31,7 @@ $("search-form").onsubmit = async (e) => {
     $("ai-question").value = text;
     const connected = await openAI();
     if (connected && aiOpen && $("ai-question").value === text)
-      askQuestion(text);
+      askQuestion(text, false);
   } else call("navigate", text);
   $("search").value = "";
   $("search").blur();
@@ -40,7 +40,7 @@ $("search-form").onsubmit = async (e) => {
 $("toolbar-ai").onclick = () => (aiOpen ? closeAI() : openAI());
 $("quick-summary").onclick = () => {
   if (!activeTab()?.url) return;
-  $("ai-context").checked = true;
+  attachCurrentPage();
   $("ai-question").value = "Summarize this page in three bullet points.";
   $("ai-question").focus();
 };
@@ -52,7 +52,7 @@ $("attach-tabs").onclick = () => {
     element(
       "p",
       options.length
-        ? "Share the text of up to three tabs with your model on each question until you detach them."
+        ? "Share the text of up to three tabs with your model for your next question."
         : "Open a website to attach its text.",
     ),
   );
@@ -77,12 +77,12 @@ $("attach-tabs").onclick = () => {
         "Done",
         () => {
           window.loomContextTabs = [...ids];
-          $("context-count").textContent = ids.size || "";
-          $("ai-context").checked = false;
+          aiAttachmentUrls.clear();
+          for (const tab of options)
+            if (ids.has(tab.id)) aiAttachmentUrls.set(tab.id, tab.url);
+          aiCurrentPage = null;
+          updateAIContext();
           closeModal();
-          if (ids.size > 1 && !$("ai-question").value)
-            $("ai-question").value =
-              "Compare these tabs. What are the main differences?";
           $("ai-question").focus();
         },
         "secondary",
