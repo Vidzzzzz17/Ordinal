@@ -3,6 +3,7 @@ const fs = require("node:fs"),
   path = require("node:path");
 const out = path.join(__dirname, "dist");
 const routes = new Set();
+const appLogos = require("./app-logos.cjs");
 const siteName = "Ordinal Browser";
 const workspace = process.env.ORDINAL_WORKSPACE_STAGE === "1";
 const repo = "https://github.com/vidit5791/loom";
@@ -303,7 +304,7 @@ const apps = [
     "Return to a conversation",
     "Open a channel in the web app beside its linked document. Use Find or run to get back to that channel later.",
     "slack.com",
-    "S",
+    "Slack",
   ],
   [
     "linkedin",
@@ -312,7 +313,7 @@ const apps = [
     "Prepare for a conversation",
     "Read a public profile beside a company page. Compare the most recent work with the position you are researching.",
     "www.linkedin.com",
-    "in",
+    "LinkedIn",
   ],
   [
     "granola",
@@ -321,7 +322,7 @@ const apps = [
     "Turn meeting notes into a plan",
     "Open a shared meeting note beside the project brief. Review any permissions before you attach the page to a question.",
     "www.granola.ai",
-    "G",
+    "Granola",
   ],
   [
     "github",
@@ -378,16 +379,17 @@ const apps = [
     "Googledrive",
   ],
 ];
-const badge = ([id, name, , , , , glyph]) =>
-  '<span aria-hidden="true" class="badge ' +
-  id +
-  '" ' +
-  (glyph.length > 2 ? 'data-icon="' + glyph + '">' : ">" + glyph) +
-  "</span>";
+const badge = ([id, , , , , , glyph]) => {
+  const artwork = id === "granola"
+    ? '<img src="/app-marks/granola.png" alt="" width="32" height="32">'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + appLogos[glyph] + "</svg>";
+  if (id !== "granola" && !appLogos[glyph]) throw new Error("Missing app mark: " + id);
+  return '<span aria-hidden="true" class="badge ' + id + '">' + artwork + "</span>";
+};
 const appsHeader =
   '<div class="fade"></div><section class="lead floating">' +
   apps.slice(0, 8).map(badge).join("") +
-  "<h1>Bring your apps<br>side by side.</h1><p>Open web apps in tabs, pair them in a split and choose what to share with Ask.</p>" +
+  "<h1>Bring your apps<br>side by side.</h1><p>Review a design next to the live site. Keep a brief beside meeting notes. Open the tools you already use without leaving your browser.</p>" +
   cta +
   "</section>";
 page(
@@ -421,7 +423,11 @@ page(
         ),
       )
       .join("") +
-    '</div><p id="empty" hidden>No apps match your search.</p><p class="muted">These are web workflows. Ordinal has no account connectors. Sign-in and embedded content depend on each provider.</p></section>' +
+    '</div><p id="empty" hidden>No apps match your search.</p><p class="muted">These are links to web apps, not Ordinal integrations. Sign-in and available features depend on each service.</p></section>' +
+    '<section class="article"><h2>Keep the source in sight</h2><p>Open the app and its reference in two tabs. Use Split view to put them side by side, then keep the pane you are editing in focus. On Android, look under the three-dot menu.</p><h2>Compare tabs without sending your whole session</h2><p>In Workspace Preview, Ask lets you attach up to three tabs to a question. Review the list before sending. A follow-up does not automatically attach those tabs again.</p>' +
+    link(workspace ? "/workspace-preview/" : "/download/", workspace ? "See the Workspace Preview →" : "See browser downloads →") +
+    '<h2>Save a project setup</h2><p>Use Spaces in Workspace Preview to save a collection of links on this device. For example, put a pull request, its issue and the design reference in one Space. Export a Markdown backup when you want to keep a portable copy.</p>' +
+    link("/vpn/", "Set up a free VPN →") + "</section>" +
     end,
 );
 for (const a of apps) {
@@ -678,6 +684,11 @@ function doc(route, title, sections) {
   );
 }
 doc("security", "Security", [
+  [
+    "VPN setup",
+    "Ordinal does not include a built-in VPN. You can use a separate free VPN app on your device. " +
+      link("/vpn/", "See free VPN setup →"),
+  ],
   [
     "Browser boundaries",
     "Websites open in separate browsing views. The Windows app turns off Node access for websites. Android exposes the app controls only to its bundled interface. Camera, microphone, location and notification permissions are disabled in this preview.",
@@ -1002,6 +1013,16 @@ page(
     link("#top", "↑ Index") +
     "</article>",
   "field",
+);
+page(
+  "vpn",
+  "Free VPN setup",
+  '<div class="fade"></div><section class="lead"><h1>Use Ordinal with a VPN.</h1><p>A free, device-level option for Windows and Android.</p></section>' +
+    '<section class="article"><h2>Connect with Proton VPN Free</h2><p>Ordinal does not have a built-in VPN. Proton’s separate app sets up the connection, and the VPN applies to Ordinal when your device routes the browser through it. Ordinal never connects or shows VPN status on your behalf.</p><ol><li>Download the free app from Proton for your device.</li><li>Open Proton VPN, choose the free option and connect. Approve the operating-system VPN prompt if it appears.</li><li>Check that Proton shows Connected, then open Ordinal. If you enable split tunneling, make sure Ordinal is not excluded.</li></ol><p>' +
+    link("https://protonvpn.com/free-vpn/windows", "Proton VPN Free for Windows ↗") +
+    " · " + link("https://protonvpn.com/free-vpn/android", "Proton VPN Free for Android ↗") +
+    '</p><h2>What changes and what doesn’t</h2><p>Private browsing is separate from a VPN. A VPN changes the network route; it does not hide you from a site you sign into or stop Ask from sending information you choose to share with your model.</p>' +
+    link("/privacy/", "Read Ordinal’s privacy guide →") + "</section>",
 );
 page(
   "404",

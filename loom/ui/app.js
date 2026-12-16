@@ -386,6 +386,32 @@ function about() {
     ),
   );
 }
+function vpnSetup() {
+  const body = modal("VPN setup");
+  const platform = isAndroid ? "Android" : "Windows";
+  const guide =
+    "https://protonvpn.com/free-vpn/" + (isAndroid ? "android" : "windows");
+  body.append(
+    element(
+      "p",
+      isAndroid
+        ? "Ordinal does not include a VPN. Proton VPN Free is a separate app; on Android you can continue as a guest."
+        : "Ordinal does not include a VPN. Proton VPN Free is a separate app; on Windows it requires a free Proton account.",
+    ),
+    element(
+      "p",
+      "Install and connect in Proton VPN. It protects the traffic your device routes through the VPN. Ordinal cannot start the tunnel or verify that it is active.",
+    ),
+    button(
+      "Open Proton VPN Free setup for " + platform,
+      () => {
+        closeModal();
+        call("new", guide);
+      },
+      "secondary",
+    ),
+  );
+}
 function settings() {
   const body = modal("Settings");
   if (!state.privateMode)
@@ -395,6 +421,7 @@ function settings() {
     );
   body.append(
     button("Privacy and blocking", privacy, "side-link", "shield-check"),
+    button("VPN setup", vpnSetup, "side-link", "shield-check"),
     button("About Ordinal", about, "side-link", "circle-help"),
     element(
       "p",
@@ -483,6 +510,7 @@ $("mobile-tools").onclick = () => {
   const m = modal("Ordinal");
   m.append(
     button("Find or run", palette, "side-link", "search"),
+    button("Tab Library", showTabLibrary, "side-link", "globe"),
     button("Split view", splitPicker, "side-link", "panel-left"),
   );
   if (!state.privateMode)

@@ -643,19 +643,12 @@ footer {
   background: white;
   color: #252617;
 }
-.badge svg {
+.badge svg,
+.badge img {
   width: 64%;
   height: 64%;
-}
-.badge.slack {
-  color: #8e2355;
-}
-.badge.linkedin {
-  background: #0969ad;
-  color: white;
-}
-.badge.granola {
-  background: #acc646;
+  display: block;
+  object-fit: contain;
 }
 .floating .badge {
   position: absolute;
@@ -1276,3 +1269,5 @@ nav a:first-child {
   border-radius: 12px;
   margin-bottom: 7px;
 }
+
+.app-list a[hidden] { display: none; }

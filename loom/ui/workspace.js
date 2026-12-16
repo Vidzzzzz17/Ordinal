@@ -128,6 +128,7 @@ function palette() {
       t.url,
     ]),
     ["New tab", newTab, "plus", "Ctrl T"],
+    ["Tab Library", showTabLibrary, "globe"],
     ["Split view", splitPicker, "panel-left"],
     ...(!state.privateMode
       ? [

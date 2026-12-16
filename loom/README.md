@@ -95,3 +95,9 @@ submits it to the configured Ollama server. The attachments apply to that
 submission only and are dropped when the selected page changes. Follow-up
 replies may still see the earlier chat turns; **Clear chat** starts fresh.
 Questions asked from the address bar do not include panel attachments.
+
+### Tab Library and VPN setup
+
+Open **Tab Library** from **Find or run** on Windows or the **Tools** menu on Android. Search the current window’s tabs by title or address, see their site groups and exact duplicate addresses, and switch without reopening a page.
+
+**Settings → VPN setup** links to Proton VPN Free’s official Windows or Android instructions. Proton VPN is a separate app; Ordinal does not provide, start, or verify the tunnel. The guide is only opened when you choose its link.
