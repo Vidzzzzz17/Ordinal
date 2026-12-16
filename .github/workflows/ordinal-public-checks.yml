@@ -22,16 +22,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
-      - name: Verify and open the public Windows build
+      - name: Verify exact public Windows EXE
+        run: python loom/tests/check-public-download.py windows
+      - name: Launch the verified executable
         shell: pwsh
         run: |
-          python loom/tests/check-public-download.py windows
-          if ($LASTEXITCODE -ne 0) { throw 'Public Windows download did not verify.' }
-          $name = 'ORDINAL_VERIFIED_PACKAGE='
-          $envFile = Get-Content -LiteralPath $env:GITHUB_ENV
-          $entry = ($envFile | Where-Object { $_.StartsWith($name) } | Select-Object -Last 1)
-          if (-not $entry) { throw 'Missing verified package path.' }
-          $package = $entry.Substring($name.Length)
+          $package = $env:ORDINAL_VERIFIED_PACKAGE
+          if (-not $package -or -not (Test-Path -LiteralPath $package -PathType Leaf)) { throw 'Missing verified package.' }
           $start = Get-Date
           $launcher = Start-Process -FilePath $package -PassThru
           try {
@@ -61,6 +58,7 @@ jobs:
       - name: Verify browser workflows on source
         working-directory: loom
         run: |
+          Remove-Item -LiteralPath test-results.json -ErrorAction SilentlyContinue
           npm start -- --smoke-test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $report = Get-Content -Raw -LiteralPath test-results.json | ConvertFrom-Json
