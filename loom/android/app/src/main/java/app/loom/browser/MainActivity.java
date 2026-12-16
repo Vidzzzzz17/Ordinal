@@ -3,6 +3,8 @@ package app.loom.browser;
 import android.app.*;
 import android.os.*;
 import android.content.*;
+import android.content.pm.PackageManager;
+import android.provider.Settings;
 import android.graphics.Color;
 import android.net.Uri;
 import android.view.*;
@@ -116,7 +118,7 @@ public class MainActivity extends Activity {
      if(!u.equals(v.getUrl()))return;
      t.loading=false;t.url=u;
      if(!t.page.site.equals(Protection.normalize(Uri.parse(u).getHost())))t.page=new Page(u);
-     String css=filters.css(mode(t.page.site));
+     String css=filters.css(mode(t.page.site),t.page.site);
      if(!css.isEmpty())v.evaluateJavascript("(()=>{const s=document.createElement('style');s.textContent="+JSONObject.quote(css)+";document.documentElement.appendChild(s)})()",null);
      push();
     }
@@ -152,19 +154,115 @@ public class MainActivity extends Activity {
    t.web.setLayoutParams(p);t.web.setVisibility((t==active||t==left||t==right)&&!overlay&&!(aiPanel&&narrow)?View.VISIBLE:View.GONE);
   }
  }
- private JSONObject state()throws JSONException{JSONObject s=new JSONObject();s.put("platform","android");JSONArray panes=new JSONArray();if(left!=null){panes.put(left.id);panes.put(right.id);}s.put("panes",panes);s.put("privateMode",isPrivate());JSONObject p=protectionState();s.put("protection",p);s.put("blockEnabled",!"off".equals(p.getString("mode")));s.put("count",blockedCount);s.put("active",active==null?"":active.id);s.put("bookmarks",bookmarks);JSONArray list=new JSONArray();for(Tab t:tabs){JSONObject j=new JSONObject();j.put("id",t.id);j.put("title",t.title);j.put("url",t.url);j.put("error",t.error);j.put("loading",t.loading);j.put("canBack",t.web!=null&&t.web.canGoBack());j.put("canForward",t.web!=null&&t.web.canGoForward());list.put(j);}s.put("tabs",list);return s;}
+ private JSONObject state()throws JSONException{JSONObject s=new JSONObject();s.put("platform","android");s.put("appLabel",getApplicationInfo().loadLabel(getPackageManager()).toString());s.put("appVersion",BuildConfig.VERSION_NAME);s.put("workspacePreview",BuildConfig.APPLICATION_ID.equals("app.loom.browser.workspacepreview"));JSONArray panes=new JSONArray();if(left!=null){panes.put(left.id);panes.put(right.id);}s.put("panes",panes);s.put("privateMode",isPrivate());JSONObject p=protectionState();s.put("protection",p);s.put("blockEnabled",!"off".equals(p.getString("mode")));s.put("count",blockedCount);s.put("active",active==null?"":active.id);s.put("bookmarks",bookmarks);JSONArray list=new JSONArray();for(Tab t:tabs){JSONObject j=new JSONObject();j.put("id",t.id);j.put("title",t.title);j.put("url",t.url);j.put("error",t.error);j.put("loading",t.loading);j.put("canBack",t.web!=null&&t.web.canGoBack());j.put("canForward",t.web!=null&&t.web.canGoForward());list.put(j);}s.put("tabs",list);return s;}
  private void push(){if(!ready)return;try{shell.evaluateJavascript("window.loomReceive("+state()+")",null);}catch(Exception ignored){}}
  private void aiReply(int id,JSONObject result){try{result.put("requestId",id);runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())shell.evaluateJavascript("window.loomAIReceive("+result+")",null);});}catch(Exception ignored){}}
  private void aiAction(String action,JSONObject payload){int id=payload.optInt("requestId");if(action.equals("ai-config")){try{aiEndpoint=LoomAI.endpoint(payload.optString("endpoint"));aiModel=payload.optString("model");if(!isPrivate())getPreferences(0).edit().putString("aiEndpoint",aiEndpoint).putString("aiModel",aiModel).apply();aiReply(id,new JSONObject().put("ok",true));}catch(Exception e){try{aiReply(id,new JSONObject().put("error",e.getMessage()));}catch(Exception ignored){}}return;}
   if(action.equals("ask")&&isPrivate()){try{aiReply(id,new JSONObject().put("error","AI is disabled in private sessions in this preview."));}catch(Exception ignored){}return;}
   if(action.equals("ask")){Set<String> ids=new HashSet<>();JSONArray selected=payload.optJSONArray("contextTabIds");if(selected!=null)for(int i=0;i<Math.min(3,selected.length());i++)ids.add(selected.optString(i));if(payload.optBoolean("includePage")&&active!=null)ids.add(active.id);ArrayList<Tab> attached=new ArrayList<>();for(Tab t:tabs)if(ids.contains(t.id)&&t.web!=null&&attached.size()<3)attached.add(t);collectContext(attached,0,new StringBuilder(),payload,id);}else aiRun(action,payload,id,"");
  }
- private void collectContext(ArrayList<Tab> attached,int index,StringBuilder text,JSONObject payload,int id){if(index>=attached.size()){aiRun("ask",payload,id,text.toString());return;}Tab tab=attached.get(index);tab.web.evaluateJavascript("document.body.innerText.slice(0,5500)",raw->{try{Object parsed=new JSONTokener(raw).nextValue();if(parsed instanceof String)text.append("\nPAGE: ").append(tab.url).append("\n").append((String)parsed).append("\n");}catch(Exception ignored){}collectContext(attached,index+1,text,payload,id);});}
+ private void attachmentChanged(int id) {
+  JSONObject result = new JSONObject();
+  try { result.put("error", "An attached page changed or is still loading. Attach it again."); } catch (JSONException ignored) {}
+  aiReply(id, result);
+ }
+ private void collectContext(ArrayList<Tab> attached,int index,StringBuilder text,JSONObject payload,int id) {
+  if(index>=attached.size()){aiRun("ask",payload,id,text.toString());return;}
+  Tab tab=attached.get(index);
+  JSONObject urls=payload.optJSONObject("contextTabUrls");
+  String expected=urls==null ? tab.url : urls.optString(tab.id,tab.url);
+  Page page=tab.page;
+  if(tab.loading || !tab.url.equals(expected) || !tabs.contains(tab)){attachmentChanged(id);return;}
+  tab.web.evaluateJavascript("({url: location.href, text: document.body ? document.body.innerText.slice(0,5500) : ''})",raw->{
+   try {
+    JSONObject snapshot = new JSONObject(raw);
+    if(tab.page!=page || !tabs.contains(tab) || tab.loading || !tab.url.equals(expected) || !snapshot.getString("url").equals(expected)){attachmentChanged(id);return;}
+    text.append("\nPAGE: ").append(expected).append("\n").append(snapshot.getString("text")).append("\n");
+   } catch(Exception ignored){attachmentChanged(id);return;}
+   collectContext(attached,index+1,text,payload,id);
+  });
+ }
  private void aiRun(String action,JSONObject payload,int id,String context){final String base=aiEndpoint,model=aiModel;new Thread(()->{try{JSONObject result=action.equals("ai-status")?LoomAI.status(base,model):LoomAI.ask(base,model,payload,context);if(action.equals("ai-status"))runOnUiThread(()->aiModel=result.optString("model"));aiReply(id,result);}catch(Exception e){try{aiReply(id,new JSONObject().put("endpoint",base).put("model",model).put("models",new JSONArray()).put("error","Could not reach the model. Check Ollama and your server address. "+e.getMessage()));}catch(Exception ignored){}}}).start();}
- private void act(String action,Object value)throws JSONException{String arg=value==null?"":value.toString();if(action.equals("ai-status")||action.equals("ai-config")||action.equals("ask")){aiAction(action,value instanceof JSONObject?(JSONObject)value:new JSONObject());return;}switch(action){
+ private static final int SPACE_OPEN=6720, SPACE_SAVE=6721, SPACE_LIMIT=6_000_000;
+ private boolean spacesFilePending=false;
+ private byte[] pendingSpacesExport;
+ private void spacesResult(String key,Object value){
+  JSONObject result=new JSONObject();
+  try {result.put(key,value);} catch(JSONException ignored){return;}
+  runOnUiThread(()->{
+   spacesFilePending=false;
+   if(!isFinishing()&&!isDestroyed()&&shell!=null)
+    shell.evaluateJavascript("window.loomSpacesFile("+result+")",null);
+  });
+ }
+ private void pickSpaces(String action,Object value){
+  if(isPrivate()){spacesResult("error","Spaces is unavailable in private browsing.");return;}
+  if(spacesFilePending)return;
+  boolean save=action.equals("spaces-save");
+  Intent picker=new Intent(save?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
+  picker.addCategory(Intent.CATEGORY_OPENABLE);
+  if(save){
+   if(!(value instanceof String)||!((String)value).startsWith("# Ordinal Spaces Backup v1\n")||((String)value).length()>SPACE_LIMIT){
+    spacesResult("error","The Spaces backup is invalid or over 6 MB.");return;
+   }
+   byte[] exported=((String)value).getBytes(StandardCharsets.UTF_8);
+   if(exported.length>SPACE_LIMIT){spacesResult("error","The Spaces backup is over 6 MB.");return;}
+   pendingSpacesExport=exported;
+   picker.setType("text/markdown");
+   picker.putExtra(Intent.EXTRA_TITLE,"Ordinal Spaces.md");
+  }else{
+   picker.setType("*/*");
+  }
+  spacesFilePending=true;
+  try {startActivityForResult(picker,save?SPACE_SAVE:SPACE_OPEN);}
+  catch(ActivityNotFoundException e){pendingSpacesExport=null;spacesResult("error","No file picker is available.");}
+ }
+ @Override protected void onActivityResult(int request,int result,Intent data){
+  super.onActivityResult(request,result,data);
+  if(request!=SPACE_OPEN&&request!=SPACE_SAVE)return;
+  byte[] backup=pendingSpacesExport;
+  pendingSpacesExport=null;
+  Uri uri=data==null?null:data.getData();
+  if(result!=RESULT_OK||uri==null){spacesResult("canceled",true);return;}
+  if(isPrivate()||!spacesFilePending||!"content".equals(uri.getScheme())){
+   spacesResult("error","No supported file was selected.");return;
+  }
+  new Thread(()->{
+   if(request==SPACE_SAVE){
+    if(backup==null){spacesResult("error","Reopen Spaces and try again.");return;}
+    try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+     if(out==null)throw new IOException();
+     out.write(backup);
+    }catch(Exception error){spacesResult("error","Could not save Spaces backup.");return;}
+    spacesResult("ok",true);
+   }else try(InputStream in=getContentResolver().openInputStream(uri)){
+    if(in==null)throw new IOException();
+    ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+    byte[] chunk=new byte[8192];
+    for(int n;(n=in.read(chunk))!=-1;){
+     if(bytes.size()+n>SPACE_LIMIT){spacesResult("error","Choose a Markdown file under 6 MB.");return;}
+     bytes.write(chunk,0,n);
+    }
+    String text=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes.toByteArray())).toString();
+    spacesResult("text",text);
+   }catch(Exception error){spacesResult("error","Could not open a UTF-8 Markdown file.");}
+  }).start();
+ }
+ private void openVpnSettings(){
+  for(String action:new String[]{"android.net.vpn.SETTINGS", Settings.ACTION_WIRELESS_SETTINGS, Settings.ACTION_SETTINGS}){
+   Intent intent=new Intent(action);
+   android.content.pm.ResolveInfo target=getPackageManager().resolveActivity(intent,PackageManager.MATCH_SYSTEM_ONLY|PackageManager.MATCH_DEFAULT_ONLY);
+   if(target==null || target.activityInfo==null)continue;
+   intent.setClassName(target.activityInfo.packageName,target.activityInfo.name);
+   try{startActivity(intent);return;}catch(ActivityNotFoundException|SecurityException ignored){}
+  }
+  Toast.makeText(this,"Open Android Settings and search for VPN.",Toast.LENGTH_LONG).show();
+ }
+ private void act(String action,Object value)throws JSONException{if(action.equals("spaces-save")||action.equals("spaces-open")){pickSpaces(action,value);return;}String arg=value==null?"":value.toString();if(action.equals("ai-status")||action.equals("ai-config")||action.equals("ask")){aiAction(action,value instanceof JSONObject?(JSONObject)value:new JSONObject());return;}switch(action){
   case "collapse":collapsed=Boolean.TRUE.equals(value);layout();break;
   case "ai-panel":aiPanel=Boolean.TRUE.equals(value);layout();break;
   case "init":push();break;
+  case "vpn-settings":if(value==null)openVpnSettings();break;
   case "new":add(arg);break;
   case "navigate":if(active!=null)navigate(active,arg);break;
   case "split":

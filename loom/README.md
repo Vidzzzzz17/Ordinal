@@ -28,7 +28,7 @@ Android: install `release/Ordinal-Android-0.6.0.apk` when available. This is a d
 
 Open the shield on a new tab to change the default. On a website, choose a mode and apply it to reload the page. Other open pages get updated cosmetic styles on their next load. Use default removes a site exception.
 
-- Standard blocks known third-party advertising and tracking requests and hides common ad frames. Aggressive also checks first-party domains and common ad paths and hides more ad slots. Off disables these filters. Direct navigation remains available.
+- Standard blocks known third-party advertising and tracking requests and hides common ad frames. Standard and Aggressive both block selected first-party YouTube ad requests; sponsored video playback is not guaranteed to be ad-free. Aggressive also checks first-party domains and common ad paths and hides more ad slots. Off disables these filters. Direct navigation remains available.
 - Regular choices store exact hostnames on the device until reset. Private windows start on Standard and discard choices when closed. Per-page totals and the first 30 blocked domains stay in memory. Counts measure blocked requests, not the number of ads.
 - The browser reads the lists locally. New versions ship with the app. To refresh before a build, run `node scripts/refresh-filters.cjs` and re-run tests. Review new data and terms before distribution.
 - [HaGeZi Multi Light](https://github.com/hagezi/dns-blocklists) is bundled unmodified as shared/filters/light.txt under GPL v3, with the license in LICENSE-HaGeZi.txt. Ordinal reads hostname rules only. The [Public Suffix List](https://publicsuffix.org/list/public_suffix_list.dat) is bundled unchanged under MPL 2.0. These datasets retain their own licenses.
@@ -75,3 +75,36 @@ The Android build copies the shared interface and blocklist into assets. Only th
 
 Technical references: [Electron WebContentsView](https://www.electronjs.org/docs/latest/api/web-contents-view), [Electron sessions](https://www.electronjs.org/docs/latest/api/session), and [Android WebView](https://developer.android.com/reference/android/webkit/WebView).
 
+
+### Spaces and tab context
+
+**Spaces** (sidebar or Find or run) keeps named collections of saved web
+pages on this device. Search by title, address, or Space name, and rename
+Spaces without changing their links. **Export Spaces** saves a readable
+Markdown backup through the system file picker. Use **Import Arc links**
+to select or paste an Ordinal backup or Arc's Markdown export, review,
+then explicitly save. Arc import groups supported web links by Space and
+flattens folders; only the Ordinal backup format is round-trip tested.
+Nothing opens or uploads on import. Spaces are not profiles or tab
+sessions: they share regular cookies, do not sync, and are unavailable in
+private browsing.
+
+In **Ask Ordinal**, selected tabs appear as removable chips. With at least
+two pages selected, **Compare tabs** drafts a question for review; only Send
+submits it to the configured Ollama server. The attachments apply to that
+submission only and are dropped when the selected page changes. Follow-up
+replies may still see the earlier chat turns; **Clear chat** starts fresh.
+Questions asked from the address bar do not include panel attachments.
+
+### Tab Library and VPN setup
+
+Open **Tab Library** from **Find or run** on Windows or the **Tools** menu on Android. Search the current window’s tabs by title or address, see their site groups and exact duplicate addresses, and switch without reopening a page.
+
+**Settings → VPN setup** links to Proton VPN Free’s official Windows or Android instructions. Proton VPN is a separate app; Ordinal does not provide, start, or verify the tunnel. The guide is only opened when you choose its link.
+
+Settings → VPN setup can now open device VPN settings on Windows and Android.
+The operating system or a separate provider app owns the connection; Ordinal does not proxy traffic or show a VPN status indicator.
+
+Use **Spaces → Save open tabs** to review and save links from this window as a new Space. Use **Ask → Saved prompts** to save a draft or edit a custom prompt without sending it. Both stay on this device and are unavailable in private windows.
+
+**Restore or update a Space:** Save open tabs to a new or existing Space (duplicates are skipped), then use **Open saved pages** inside a Space to review and open up to eight URLs together. Already-open tabs in the same window aren’t duplicated. No pages open until you confirm. On Windows, **Ctrl+Shift+A** opens Tab Library even when a website has focus; on Android it remains in More options.

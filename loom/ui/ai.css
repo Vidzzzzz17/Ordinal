@@ -117,6 +117,9 @@ textarea {
   margin-top: 12px;
   font-size: 13px;
 }
+.config-input[hidden] {
+  display: none;
+}
 .config-input {
   display: block;
   margin-top: 5px;
@@ -135,4 +138,20 @@ textarea {
     box-shadow: -18px 0 60px #0002;
     animation: pop 0.2s var(--ease);
   }
+}
+
+#ai-attachments:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 12px;
+}
+#ai-attachments button {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  padding: 3px 8px;
 }

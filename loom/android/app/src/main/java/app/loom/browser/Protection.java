@@ -10,8 +10,8 @@ final class Protection {
     interface Assets { InputStream open(String name) throws IOException; }
     private final Set<String> hosts = new HashSet<>(130000);
     private final Set<String> suffixes = new HashSet<>();
-    private final Pattern paths;
-    private final String standard, aggressive;
+    private final Pattern paths, youtubeAdPaths;
+    private final String standard, aggressive, youtubeCards;
 
     Protection(Assets assets, Collection<String> extra) throws IOException {
         hosts.addAll(extra);
@@ -31,7 +31,9 @@ final class Protection {
         }
         standard = text(assets, "standard.css");
         aggressive = standard + text(assets, "aggressive.css");
+        youtubeCards = text(assets, "youtube-cards.css");
         paths = Pattern.compile(text(assets, "paths.txt").trim(), Pattern.CASE_INSENSITIVE);
+        youtubeAdPaths = Pattern.compile(text(assets, "youtube-ad-paths.txt").trim());
     }
     private static BufferedReader reader(Assets assets, String name) throws IOException {
         return new BufferedReader(new InputStreamReader(assets.open(name), StandardCharsets.UTF_8));
@@ -61,9 +63,15 @@ final class Protection {
         }
         return parent;
     }
+    private static boolean youtubeHost(String host) {
+        return "youtube.com".equals(host) || "www.youtube.com".equals(host) || "m.youtube.com".equals(host);
+    }
     boolean blocks(String host, String path, String site, String mode) {
         if ("off".equals(mode) || host.isEmpty()) return false;
         boolean strict = "aggressive".equals(mode);
+        // Block only named ad endpoints during a top-level YouTube visit.
+        if (path != null && youtubeHost(site) && youtubeHost(host) && youtubeAdPaths.matcher(path).matches())
+            return true;
         if (strict && path != null && paths.matcher(path).find()) return true;
         for (String tail = host; ; tail = tail.substring(tail.indexOf('.')+1)) {
             if (hosts.contains(tail)) return strict || site.isEmpty() || !key(host).equals(key(site));
@@ -71,6 +79,10 @@ final class Protection {
         }
     }
     int size() { return hosts.size(); }
+    String css(String mode, String site) {
+        String base = css(mode);
+        return base.isEmpty() || !youtubeHost(site) ? base : base + "\n" + youtubeCards;
+    }
     String css(String mode) {
         return "off".equals(mode) ? "" : "aggressive".equals(mode) ? aggressive : standard;
     }

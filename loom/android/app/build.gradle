@@ -1,8 +1,18 @@
 plugins { id 'com.android.application' }
+// Only the explicitly requested draft build gets a separate installation identity.
+def workspacePreview = providers.gradleProperty('ordinalWorkspacePreview').orElse('false').get() == 'true'
 android {
     namespace 'app.loom.browser'
     compileSdk 35
-    defaultConfig { applicationId 'app.loom.browser'; minSdk 28; targetSdk 34; versionCode 6; versionName '0.6.0' }
+    defaultConfig {
+        applicationId(workspacePreview ? 'app.loom.browser.workspacepreview' : 'app.loom.browser')
+        minSdk 28
+        targetSdk 34
+        versionCode(workspacePreview ? 7 : 6)
+        versionName(workspacePreview ? '0.6.1-preview' : '0.6.0')
+        manifestPlaceholders = [ordinalLabel: workspacePreview ? 'Ordinal Workspace Preview' : 'Ordinal']
+    }
+    buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 tasks.register('copyOrdinalAssets', Sync) {

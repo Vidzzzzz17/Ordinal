@@ -147,6 +147,9 @@ if (one("#download-progress")) {
   const progress = document.getElementById("progress"),
     label = document.getElementById("download-label"),
     statusBox = document.getElementById("download-progress");
+  const base = statusBox.dataset.release === "workspace"
+    ? "/workspace-preview/files/"
+    : "/downloads/";
   document.getElementById("cancel-download").onclick = () =>
     controller?.abort();
   async function download(platform) {
@@ -162,7 +165,7 @@ if (one("#download-progress")) {
       .querySelectorAll("[data-download]")
       .forEach((b) => (b.disabled = true));
     try {
-      const response = await fetch("/downloads/manifest.json", { signal });
+      const response = await fetch(base + "manifest.json", { signal, cache: "no-store" });
       if (!response.ok)
         throw Error("Download information is unavailable. Please try again.");
       const manifest = await response.json(),
@@ -170,7 +173,7 @@ if (one("#download-progress")) {
         parts = [];
       let loaded = 0;
       for (const part of file.parts) {
-        const res = await fetch("/downloads/" + part, { signal });
+        const res = await fetch(base + part, { signal });
         if (!res.ok)
           throw Error("A download was interrupted. Please try again.");
         const data = await res.arrayBuffer();

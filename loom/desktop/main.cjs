@@ -6,6 +6,7 @@ const {
   session,
   Menu,
   dialog,
+  shell,
 } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -14,16 +15,27 @@ const {
   Preferences,
   host,
   deniedHost,
-  styles,
+  cosmeticStyles,
   ruleCount,
 } = require("../shared/protection.cjs");
 const ai = require("../shared/ai.cjs");
+const workspacePreview = require("../package.json").ordinalChannel === "workspace-preview";
+const appLabel = workspacePreview ? "Ordinal Workspace Preview" : "Ordinal";
+if (workspacePreview) {
+  const profile = path.join(app.getPath("appData"), appLabel);
+  fs.mkdirSync(profile, { recursive: true });
+  app.setName(appLabel);
+  app.setPath("userData", profile);
+  app.setPath("sessionData", profile);
+}
 if (process.argv.includes("--smoke-test"))
   app.setPath("userData", path.join(__dirname, "../tools/test-profile"));
 let windows = new Set();
 let bookmarks = [];
 const bookmarkPath = () => path.join(app.getPath("userData"), "bookmarks.json");
 function createWindow(privateMode = false) {
+  const privatePartition = privateMode ? "private-" + require("node:crypto").randomUUID() : "";
+  const shellSession = privatePartition ? session.fromPartition(privatePartition + "-shell") : session.defaultSession;
   const win = new BrowserWindow({
     width: 1440,
     height: 940,
@@ -33,6 +45,7 @@ function createWindow(privateMode = false) {
     icon: path.join(__dirname, "../ui/ordinal.png"),
     backgroundColor: "#f4f3ee",
     webPreferences: {
+      session: shellSession,
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
@@ -40,11 +53,7 @@ function createWindow(privateMode = false) {
     },
   });
   windows.add(win);
-  const ses = session.fromPartition(
-    privateMode
-      ? "private-" + require("node:crypto").randomUUID()
-      : "persist:loom",
-  );
+  const ses = session.fromPartition(privatePartition || "persist:loom");
   let tabs = [],
     active = "",
     count = 0,
@@ -52,6 +61,7 @@ function createWindow(privateMode = false) {
     aiPanel = false,
     collapsed = false;
   let panes = [];
+  let spacesDialogOpen = false;
   const prefs = new Preferences(
     privateMode ? null : path.join(app.getPath("userData"), "protection.json"),
   );
@@ -114,6 +124,9 @@ function createWindow(privateMode = false) {
     const mode = prefs.get(site);
     return {
       platform: "windows",
+      appLabel,
+      appVersion: app.getVersion(),
+      workspacePreview,
       privateMode,
       blockEnabled: mode !== "off",
       protection: {
@@ -240,7 +253,7 @@ function createWindow(privateMode = false) {
       wc.on("did-navigate", location);
       wc.on("dom-ready", () => {
         t.site = host(wc.getURL());
-        const css = styles[prefs.get(t.site)];
+        const css = cosmeticStyles(prefs.get(t.site), t.site);
         if (css && t.site)
           wc.insertCSS(css, { cssOrigin: "user" }).catch(() => {});
       });
@@ -262,16 +275,17 @@ function createWindow(privateMode = false) {
       });
       wc.on("before-input-event", (e, input) => {
         const key = input.key.toLowerCase();
+        const library = key === "a" && input.shift && !input.alt;
         if (
           input.type === "keyDown" &&
           (input.control || input.meta) &&
-          ["t", "l", "j", "w", "s", "k"].includes(key)
+          (library || ["t", "l", "j", "w", "s", "k"].includes(key))
         ) {
           e.preventDefault();
           win.webContents.focus();
           win.webContents.send(
             "focus-address",
-            key === "t" && input.shift ? "reopen" : key,
+            library ? "tab-library" : key === "t" && input.shift ? "reopen" : key,
           );
         }
       });
@@ -361,14 +375,15 @@ function createWindow(privateMode = false) {
           for (const tab of tabs
             .filter((tab) => ids.has(tab.id) && tab.view)
             .slice(0, 3)) {
-            context +=
-              "\nPAGE: " +
-              tab.url +
-              "\n" +
-              (await tab.view.webContents.executeJavaScript(
-                "document.body.innerText.slice(0,5500)",
-              )) +
-              "\n";
+            const expected = payload.contextTabUrls?.[tab.id] ?? tab.url;
+            if (tab.loading || tab.url !== expected)
+              return { error: "An attached page changed or is still loading. Attach it again." };
+            const snapshot = await tab.view.webContents.executeJavaScript(
+              "({url: location.href, text: document.body?.innerText.slice(0,5500) || ''})",
+            );
+            if (snapshot.url !== expected || tab.url !== expected || tab.loading)
+              return { error: "An attached page changed. Attach it again." };
+            context += "\nPAGE: " + expected + "\n" + snapshot.text + "\n";
           }
           return await ai.ask(aiConfig, payload, context);
         } catch (error) {
@@ -377,6 +392,14 @@ function createWindow(privateMode = false) {
               ? "Cannot reach Ollama. Check that it is running and the model is installed."
               : error.message,
           };
+        }
+      case "vpn-settings":
+        if (process.platform !== "win32" || payload != null) return { opened: false };
+        try {
+          await shell.openExternal("ms-settings:network-vpn");
+          return { opened: true };
+        } catch {
+          return { opened: false };
         }
       case "new":
         add(payload || "");
@@ -446,6 +469,45 @@ function createWindow(privateMode = false) {
           push();
         }
         break;
+      case "spaces-save":
+      case "spaces-open":
+        if (privateMode) return { error: "Spaces is unavailable in private browsing." };
+        if (spacesDialogOpen) return { error: "Finish the open file picker first." };
+        spacesDialogOpen = true;
+        try {
+          const limit = 6_000_000;
+          const filters = [{ name: "Markdown", extensions: ["md", "markdown", "txt"] }];
+          if (name === "spaces-save") {
+            if (typeof payload !== "string" || !payload.startsWith("# Ordinal Spaces Backup v1\n") || Buffer.byteLength(payload) > limit)
+              return { error: "The Spaces backup is invalid or over 6 MB." };
+            const choice = await dialog.showSaveDialog(win, {
+              title: "Export Spaces", defaultPath: "Ordinal Spaces.md", filters,
+            });
+            if (choice.canceled || !choice.filePath) return { canceled: true };
+            await fs.promises.writeFile(choice.filePath, payload, "utf8");
+            return { ok: true };
+          }
+          const choice = await dialog.showOpenDialog(win, {
+            title: "Open a Spaces backup or Arc export", properties: ["openFile"], filters,
+          });
+          if (choice.canceled || !choice.filePaths[0]) return { canceled: true };
+          const handle = await fs.promises.open(choice.filePaths[0], "r");
+          try {
+            const info = await handle.stat();
+            if (!info.isFile() || info.size > limit) return { error: "Choose a Markdown file under 6 MB." };
+            const buffer = Buffer.alloc(info.size + 1);
+            let used = 0;
+            while (used < buffer.length) {
+              const { bytesRead } = await handle.read(buffer, used, buffer.length - used, used);
+              if (!bytesRead) break;
+              used += bytesRead;
+            }
+            if (used !== info.size) return { error: "The file changed while opening it. Try again." };
+            return { text: new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, used)) };
+          } finally { await handle.close(); }
+        } catch {
+          return { error: name === "spaces-save" ? "Could not save Spaces backup." : "Could not open a UTF-8 Markdown file." };
+        } finally { spacesDialogOpen = false; }
       case "clear":
         await ses.clearStorageData();
         await ses.clearCache();
@@ -473,6 +535,7 @@ function createWindow(privateMode = false) {
         t.view.webContents.close();
     windows.delete(win);
     if (privateMode) {
+      shellSession.clearStorageData().catch(() => {});
       ses.clearStorageData().catch(() => {});
       ses.clearCache().catch(() => {});
     }
@@ -490,6 +553,8 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   ipcMain.handle("loom", (event, name, payload) => {
     const win = BrowserWindow.fromWebContents(event.sender);
+    if (name === "vpn-settings" && event.senderFrame !== win?.webContents.mainFrame)
+      return { opened: false };
     if (win && event.sender === win.webContents)
       return win.loomAction(name, payload);
   });

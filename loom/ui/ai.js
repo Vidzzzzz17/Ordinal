@@ -3,6 +3,50 @@ let aiOpen = false,
   aiMessages = [],
   aiSequence = 0;
 const aiPending = new Map();
+let aiCurrentPage = null;
+const aiAttachmentUrls = new Map();
+function updateAIContext() {
+  const current = activeTab();
+  if (aiCurrentPage?.id !== current?.id || aiCurrentPage?.url !== current?.url)
+    aiCurrentPage = null;
+  $("ai-context").checked = !!aiCurrentPage;
+  window.loomContextTabs = (window.loomContextTabs || []).filter((id) =>
+    state.tabs.some((tab) => tab.id === id && aiAttachmentUrls.get(id) === tab.url)
+  );
+  $("context-count").textContent = window.loomContextTabs.length || "";
+  const ids = [...new Set([...window.loomContextTabs, ...(aiCurrentPage ? [aiCurrentPage.id] : [])])];
+  const chips = $("ai-attachments");
+  chips.replaceChildren();
+  chips.hidden = !ids.length;
+  for (const id of ids) {
+    const tab = state.tabs.find((tab) => tab.id === id);
+    if (!tab?.url) continue;
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.textContent = (tab.title || tab.url) + " ×";
+    chip.title = tab.url;
+    chip.setAttribute("aria-label", "Remove " + (tab.title || tab.url));
+    chip.onclick = () => {
+      aiAttachmentUrls.delete(id);
+      if (aiCurrentPage?.id === id) aiCurrentPage = null;
+      updateAIContext();
+      $("ai-question").focus();
+    };
+    chips.append(chip);
+  }
+  $("compare-tabs").hidden = ids.length < 2 || ids.length > 3;
+  return ids;
+}
+function attachCurrentPage() {
+  const current = activeTab();
+  aiCurrentPage = current?.url ? { id: current.id, url: current.url } : null;
+  updateAIContext();
+}
+function clearAIContext() {
+  aiCurrentPage = null;
+  aiAttachmentUrls.clear();
+  updateAIContext();
+}
 window.loomAIReceive = (result) => {
   const resolve = aiPending.get(result.requestId);
   if (resolve) {
@@ -85,7 +129,7 @@ async function aiSettings() {
   save.textContent = "Save & check connection";
   const hint = document.createElement("p");
   hint.textContent =
-    "No API key needed. Page text is attached only when you attach tabs or include the current page. Replies can be inaccurate. Chats stay in this window’s memory until cleared or closed.";
+    "No API key needed. Page text is attached to the next panel question only, when you attach tabs or include the current page. Replies can be inaccurate. Chats stay in this window’s memory until cleared or closed.";
   body.append(intro, note, endpointLabel, modelLabel, save, hint);
   const status = await aiNative("ai-status");
   endpointInput.value = status.endpoint || endpointInput.value;
@@ -124,15 +168,17 @@ function message(role, text) {
   item.scrollIntoView({ block: "end" });
   return item;
 }
-async function askQuestion(text) {
-  if (aiBusy || !text.trim()) return;
-  if (
-    $("ai-context").checked &&
-    new Set([...window.loomContextTabs, state.active]).size > 3
-  ) {
+async function askQuestion(text, useAttachments = true) {
+  if (state.privateMode || aiBusy || !text.trim()) return;
+  const ids = useAttachments ? updateAIContext() : [];
+  if (ids.length > 3) {
     toast("Choose up to three tabs, including this page.");
     return;
   }
+  const contextTabUrls = Object.fromEntries(
+    state.tabs.filter((tab) => ids.includes(tab.id)).map((tab) => [tab.id, tab.url]),
+  );
+  if (useAttachments) clearAIContext();
   if (!aiMessages.length) $("ai-messages").replaceChildren();
   aiBusy = true;
   $("ai-send").disabled = true;
@@ -145,8 +191,9 @@ async function askQuestion(text) {
   try {
     result = await aiNative("ask", {
       messages: aiMessages,
-      includePage: $("ai-context").checked,
-      contextTabIds: window.loomContextTabs || [],
+      includePage: false,
+      contextTabIds: ids,
+      contextTabUrls,
     });
   } catch {
     result = {
@@ -182,7 +229,19 @@ $("ai-reset").onclick = () => {
   aiMessages = [];
   $("ai-messages").replaceChildren();
   $("ai-messages").append(emptyChat);
-  window.loomContextTabs = [];
-  $("context-count").textContent = "";
-  $("ai-context").checked = false;
+  clearAIContext();
+};
+
+$("ai-context").onchange = () => {
+  if ($("ai-context").checked) attachCurrentPage();
+  else {
+    aiCurrentPage = null;
+    updateAIContext();
+  }
+};
+$("compare-tabs").onclick = () => {
+  const count = updateAIContext().length;
+  if (count < 2 || count > 3) return;
+  $("ai-question").value = "Compare these pages. What do they agree and disagree on? Name the source for each key point.";
+  $("ai-question").focus();
 };

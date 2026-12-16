@@ -1,0 +1,8 @@
+/* Hide sponsored cards without modifying playback or the video player. */
+ytd-ad-slot-renderer,
+ytd-in-feed-ad-layout-renderer,
+ytd-promoted-sparkles-web-renderer,
+ytm-ad-slot-renderer,
+ytm-rich-item-renderer > ad-slot-renderer {
+  display: none !important;
+}

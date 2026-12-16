@@ -78,9 +78,11 @@ function updateIcon(el, name) {
 }
 function render(s) {
   state = s;
+  document.title = s.appLabel || "Ordinal";
   if (s.privateMode) document.body.dataset.art = "meadow";
   document.body.dataset.platform = s.platform || "preview";
   document.body.classList.toggle("private", s.privateMode);
+  $("spaces").hidden = s.privateMode;
   $("tab-count").textContent = s.tabs.length;
   $("mobile-tabs").textContent = s.tabs.length;
   $("shield").classList.toggle("paused", !s.blockEnabled);
@@ -181,12 +183,7 @@ function render(s) {
     String($("star").classList.contains("saved")),
   );
   $("quick-summary").hidden = $("ai-context").parentElement.hidden = !t?.url;
-  if (window.loomContextTabs) {
-    window.loomContextTabs = window.loomContextTabs.filter((id) =>
-      s.tabs.some((tab) => tab.id === id),
-    );
-    $("context-count").textContent = window.loomContextTabs.length || "";
-  }
+  if (typeof updateAIContext === "function") updateAIContext();
   if (
     changed &&
     !t?.url &&
@@ -371,7 +368,7 @@ function companion(name, alt) {
   return img;
 }
 function about() {
-  const body = modal("Ordinal");
+  const body = modal(state.appLabel || "Ordinal");
   const group = element("div", null, "companions");
   group.append(
     companion("pip", "Pip the dog"),
@@ -380,12 +377,47 @@ function about() {
   );
   body.append(
     group,
-    element("p", "Version 0.6.0 · Preview for Windows and Android."),
+    element("p", state.workspacePreview
+      ? "Version " + state.appVersion + " · Test build with separate browsing data."
+      : "Version " + (state.appVersion || "0.6.0") + " · Preview for Windows and Android."),
     element(
       "p",
       "Search uses DuckDuckGo. Ask uses a model you connect through Ollama.",
     ),
   );
+}
+function vpnSetup() {
+  const body = modal("VPN setup");
+  const platform = isAndroid ? "Android" : "Windows";
+  const guide =
+    "https://protonvpn.com/free-vpn/" + (isAndroid ? "android" : "windows");
+  body.append(
+    element(
+      "p",
+      isAndroid
+        ? "Ordinal does not include a VPN. Proton VPN Free is a separate app; on Android you can continue as a guest."
+        : "Ordinal does not include a VPN. Proton VPN Free is a separate app; on Windows it requires a free Proton account.",
+    ),
+    element(
+      "p",
+      "Install and connect in Proton VPN. If you already have a VPN, open your device’s settings to manage it. Ordinal cannot start a tunnel or verify it is active.",
+    ),
+    button(
+      "Open Proton VPN Free setup for " + platform,
+      () => {
+        closeModal();
+        call("new", guide);
+      },
+      "secondary",
+    ),
+  );
+  if (isAndroid || window.loom) {
+    body.append(button("Open device VPN settings", async () => {
+      const result = await call("vpn-settings", null).catch(() => ({ opened: false }));
+      if (!isAndroid && !result?.opened)
+        toast("Open Windows Settings → Network & internet → VPN.");
+    }, "secondary"));
+  }
 }
 function settings() {
   const body = modal("Settings");
@@ -396,6 +428,7 @@ function settings() {
     );
   body.append(
     button("Privacy and blocking", privacy, "side-link", "shield-check"),
+    button("VPN setup", vpnSetup, "side-link", "shield-check"),
     button("About Ordinal", about, "side-link", "circle-help"),
     element(
       "p",
@@ -484,6 +517,7 @@ $("mobile-tools").onclick = () => {
   const m = modal("Ordinal");
   m.append(
     button("Find or run", palette, "side-link", "search"),
+    button("Tab Library", showTabLibrary, "side-link", "globe"),
     button("Split view", splitPicker, "side-link", "panel-left"),
   );
   if (!state.privateMode)
@@ -529,6 +563,7 @@ document.querySelectorAll("[data-url]").forEach((b) => {
 function shortcut(key) {
   if (!$("modal-backdrop").hidden) return;
   if (key === "k") palette();
+  if (key === "tab-library") showTabLibrary();
   if (key === "reopen") reopen();
   if (key === "l") {
     $("address").focus();
@@ -546,6 +581,11 @@ document.addEventListener("keydown", (e) => {
     else if (aiOpen) closeAI();
     return;
   }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
+    e.preventDefault();
+    shortcut("tab-library");
+    return;
+  }
   if (
     (e.ctrlKey || e.metaKey) &&
     ["l", "t", "w", "j", "s", "k"].includes(e.key.toLowerCase())
@@ -559,7 +599,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Tab" && !$("modal-backdrop").hidden) {
     const els = $("modal-backdrop").querySelectorAll(
-      "button:not(:disabled),input",
+      "button:not(:disabled),input:not(:disabled):not([hidden]),textarea,select",
     );
     const first = els[0],
       last = els[els.length - 1];

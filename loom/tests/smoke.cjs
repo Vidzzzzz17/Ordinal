@@ -239,6 +239,122 @@ module.exports = async ({ app, win, createWindow }) => {
   });
   assert.match(aiBody.messages[1].content, /\/compare/);
   assert.equal((aiBody.messages[1].content.match(/PAGE:/g) || []).length, 2);
+  const fixtureExport = "# Arc data\n## Work\n- [Guide](" + fixture + ")";
+  await shell(`(() => {
+    const click = (name) => [...document.querySelectorAll('#modal-body button')]
+      .find((node) => node.textContent.trim() === name).click();
+    $('spaces').click();
+    click('Import Arc links');
+    document.querySelector('#modal-body textarea').value = ${JSON.stringify(fixtureExport)};
+    click('Preview import');
+  })()`);
+  assert.match(await shell("$('modal-body').innerText"), /Work · 1 page/);
+  assert.equal((await win.loomAction("init")).tabs.length, 2);
+  await shell(`[...document.querySelectorAll('#modal-body button')]
+    .find((node) => node.textContent.trim() === 'Save imported Spaces').click();
+    closeModal();`);
+  assert.equal(await shell("OrdinalSpaces.read(localStorage)[0].links[0].url"), fixture);
+  assert.equal((await win.loomAction("init")).tabs.length, 2);
+  await shell(`(() => {
+    const click = (name) => [...document.querySelectorAll('#modal-body button')]
+      .find((node) => node.textContent.trim() === name).click();
+    $('spaces').click();
+    document.querySelector('#modal-body .bookmark-link').click();
+    click('Rename Space');
+    document.querySelector('#modal-body input').value = 'Reference';
+    click('Save name');
+    click('Back to Spaces');
+    click('Search saved pages');
+    const field = document.querySelector('#modal-body input');
+    field.value = 'guide';
+    field.dispatchEvent(new Event('input'));
+  })()`);
+  assert.match(await shell("$('modal-body').innerText"), /Guide\s+Reference/);
+  await shell("closeModal()");
+  const folder = fs.mkdtempSync(path.join(app.getPath("temp"), "ordinal-spaces-"));
+  const backupPath = path.join(folder, "Ordinal Spaces.md");
+  const { dialog } = require("electron");
+  const originalSaveDialog = dialog.showSaveDialog;
+  const originalOpenDialog = dialog.showOpenDialog;
+  try {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: backupPath });
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [backupPath] });
+    const exported = await shell("OrdinalSpaces.backupMarkdown(OrdinalSpaces.read(localStorage))");
+    assert.equal((await win.loomAction("spaces-save", exported)).ok, true);
+    assert.equal(fs.readFileSync(backupPath, "utf8"), exported);
+    assert.equal((await win.loomAction("spaces-open")).text, exported);
+    const decoded = await shell("OrdinalSpaces.arcMarkdown(" + JSON.stringify(exported) + ")");
+    assert.deepEqual(decoded.groups, [{name:"Reference", links:[{title:"Guide",url:fixture}]}]);
+  } finally {
+    dialog.showSaveDialog = originalSaveDialog;
+    dialog.showOpenDialog = originalOpenDialog;
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+  assert.equal((await win.loomAction("init")).tabs.length, 2);
+  report.push("Rename, saved-page search, and local Markdown save/open round-trip pass.");
+  const privateSpaces = createWindow(true);
+  await until(() => privateSpaces.webContents.executeJavaScript("document.body.classList.contains('private')"));
+  assert.equal(await privateSpaces.webContents.executeJavaScript("$('spaces').hidden"), true);
+  assert.equal(await privateSpaces.webContents.executeJavaScript("OrdinalSpaces.read(localStorage).length"), 0);
+  assert.match((await privateSpaces.loomAction("spaces-open")).error, /private browsing/);
+  assert.equal(await shell("OrdinalSpaces.read(localStorage).length"), 1);
+  privateSpaces.close();
+
+  const livePages = (await win.loomAction("init")).tabs.map(tab => tab.url);
+  await shell(`(() => {
+    const click = (name) => [...document.querySelectorAll('#modal-body button')]
+      .find((node) => node.textContent.trim() === name).click();
+    $('spaces').click();
+    click('Save open tabs');
+    const dest = document.querySelector('[aria-label="Save tabs to"]');
+    dest.value = 'Reference';
+    dest.dispatchEvent(new Event('change'));
+    click('Select all pages');
+    click('Save selected pages');
+    click('Open saved pages');
+  })()`);
+  assert.equal(await shell("OrdinalSpaces.read(localStorage).length"), 1);
+  assert.equal(await shell("OrdinalSpaces.read(localStorage)[0].links.length"), 3);
+  assert.equal((await win.loomAction("init")).tabs.length, 2);
+  assert.equal(await shell(`document.querySelector('#modal-body input[type=checkbox]').checked`), false);
+  await shell(`(() => {
+    for (const field of document.querySelectorAll('#modal-body input[type=checkbox]')) field.click();
+    [...document.querySelectorAll('#modal-body button')].find(node => node.textContent.trim() === 'Open selected pages').click();
+  })()`);
+  await until(async () => (await win.loomAction("init")).tabs.length === 3);
+  const restored = (await win.loomAction("init")).tabs;
+  for (const href of livePages) assert.equal(restored.filter(tab => tab.url === href).length, 1);
+  const restoredTab = restored.find(tab => tab.url === fixture);
+  assert.ok(restoredTab);
+  await win.loomAction("closeTab", restoredTab.id);
+  await win.loomAction("select", secondId);
+  await shell("localStorage.removeItem('ordinal-spaces-v1')");
+  const focusedPage = win.contentView.children.find(view =>
+    view.webContents && view.webContents !== win.webContents && view.getVisible());
+  assert.ok(focusedPage);
+  win.focus();
+  focusedPage.webContents.focus();
+  focusedPage.webContents.sendInputEvent({type: "keyDown", keyCode: "A", modifiers: ["control", "shift"]});
+  await until(async () => await shell("$('modal-title').textContent") === "Tab Library");
+  await shell("closeModal()");
+  report.push("Updating a Space keeps existing links; restoring skips already-open tabs and waits for confirmation.");
+  report.push("Arc import previews, saves local links without opening them, and is absent in private windows.");
+  await shell(`openAI().then(() => {
+    $('attach-tabs').click();
+    document.querySelectorAll('#modal-body input[type="checkbox"]').forEach(input => input.click());
+    document.querySelector('#modal-body .secondary').click();
+    $('compare-tabs').click();
+  })`);
+  assert.equal(await shell("$('ai-attachments').children.length"), 2);
+  assert.match(await shell("$('ai-question').value"), /compare/i);
+  assert.equal(aiBody.messages.at(-1).content, "Compare");
+  await shell("askQuestion($('ai-question').value)");
+  assert.equal((aiBody.messages[1].content.match(/PAGE:/g) || []).length, 2);
+  assert.equal(await shell("$('ai-attachments').children.length"), 0);
+  await shell("askQuestion('Continue without reattaching')");
+  assert.equal(aiBody.messages.some((message) => message.content.includes("PAGE:")), false);
+  await shell("$('ai-reset').click(); closeAI()");
+  report.push("Compare drafts without sending; submitted attachments are one-shot.");
   await shell(
     "$('split').click();document.querySelector('#modal-body .bookmark-link').click()",
   );
