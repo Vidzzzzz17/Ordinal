@@ -3,6 +3,7 @@ const fs = require("node:fs"),
   path = require("node:path");
 const out = path.join(__dirname, "dist");
 const routes = new Set();
+const siteName = "Ordinal Browser";
 const workspace = process.env.ORDINAL_WORKSPACE_STAGE === "1";
 const repo = "https://github.com/vidit5791/loom";
 const branch = repo + "/tree/loom/windows-android-0.2.0";
@@ -19,9 +20,9 @@ const bird = '<img class="pip" src="/fig.svg" alt="Fig carrying a sprig">';
 const mark = '<img src="/mark.svg" alt="">';
 const nav =
   '<nav aria-label="Main navigation">' +
-  '<a href="/" aria-label="Ordinal home">' +
+  '<a href="/" aria-label="' + siteName + ' home">' +
   mark +
-  "<span>Ordinal</span></a>" +
+  "<span>" + siteName + "</span></a>" +
   link("/release-notes/latest/", "What’s New") +
   link("/apps/", "Apps") +
   link("/security/", "Security") +
@@ -75,7 +76,7 @@ const footer =
     )
     .join("") +
   '</div><div class="sign">' +
-  link("/", mark + "Ordinal", "brand") +
+  link("/", mark + siteName, "brand") +
   '<div class="companions">' +
   dog +
   cat +
@@ -93,8 +94,8 @@ function page(route, title, content, cls = "") {
   routes.add("/" + route + (route ? "/" : ""));
   const html =
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
-    title +
-    ' — Ordinal</title><meta name="description" content="Ordinal for Windows and Android. Split two websites, search open tabs and ask a model you choose."><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/site.css"></head><body id="top" class="' +
+    (route ? title + " — " + siteName : siteName) +
+    '</title><meta property="og:site_name" content="' + siteName + '"><meta name="description" content="Ordinal Browser for Windows and Android. Split two websites, search open tabs and ask a model you choose."><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/site.css"></head><body id="top" class="' +
     cls +
     '">' +
     nav +
@@ -259,7 +260,7 @@ page(
   "A browser for Windows and Android",
   '<section class="splash"><h1>Two pages. One train of thought.</h1><button id="tour" aria-label="Play the Ordinal tour"><img src="/ordinal.jpg" alt="Ordinal on Coral Reef"><span>▶ &nbsp; Watch the tour</span></button><div class="arc">' +
     cta +
-    "<small>Available for Windows and Android</small></div></section>" +
+    "<small>Ordinal Browser for Windows and Android</small></div></section>" +
     '<dialog id="film" aria-label="Ordinal tour"><button id="dismiss" data-icon="x" aria-label="Close tour"></button><img id="frame" src="/ordinal.jpg" alt="Ordinal browser"><div><button id="prev" data-icon="arrow-left" aria-label="Previous slide"></button><span id="subtitle"></span><button id="play" aria-label="Pause tour">Pause</button><button id="next" data-icon="arrow-right" aria-label="Next slide"></button></div></dialog>' +
     walk +
     rail +

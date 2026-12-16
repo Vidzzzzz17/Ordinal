@@ -6,7 +6,9 @@ const routes = require("./dist/routes.json");
 let checked = 0;
 for (const route of routes) {
   const html = fs.readFileSync(path.join(root, route, "index.html"), "utf8");
-  assert.match(html, /<title>[^<]+Ordinal<\/title>/);
+  assert.match(html, route === "/" ? /<title>Ordinal Browser<\/title>/ : /<title>[^<]+ — Ordinal Browser<\/title>/);
+  assert.match(html, /<meta property="og:site_name" content="Ordinal Browser">/);
+  assert.match(html, /aria-label="Ordinal Browser home"/);
   assert.match(html, /<h1[ >]/);
   for (const [, href] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
     const url = new URL(href, "https://ordinal.test" + route);
