@@ -1,0 +1,101 @@
+name: Ordinal public build checks
+on:
+  pull_request:
+    branches: ['loom/windows-android-0.2.0']
+    paths:
+      - 'loom/**'
+      - 'loom-landing/release-manifest.json'
+      - '.github/workflows/ordinal-public-checks.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ordinal-public-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Verify and open the public Windows build
+        shell: pwsh
+        run: |
+          python loom/tests/check-public-download.py windows
+          if ($LASTEXITCODE -ne 0) { throw 'Public Windows download did not verify.' }
+          $name = 'ORDINAL_VERIFIED_PACKAGE='
+          $envFile = Get-Content -LiteralPath $env:GITHUB_ENV
+          $entry = ($envFile | Where-Object { $_.StartsWith($name) } | Select-Object -Last 1)
+          if (-not $entry) { throw 'Missing verified package path.' }
+          $package = $entry.Substring($name.Length)
+          $start = Get-Date
+          $launcher = Start-Process -FilePath $package -PassThru
+          try {
+            $visible = $null
+            for ($i = 0; $i -lt 50 -and -not $visible; $i++) {
+              Start-Sleep -Seconds 1
+              $visible = Get-Process -Name 'Ordinal*' -ErrorAction SilentlyContinue |
+                Where-Object { $_.StartTime -ge $start -and $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -match 'Ordinal' } |
+                Select-Object -First 1
+            }
+            if (-not $visible) { throw 'The public Ordinal executable did not open its browser window.' }
+            Start-Sleep -Seconds 3
+            $visible.Refresh()
+            if ($visible.HasExited -or $visible.MainWindowHandle -eq 0) { throw 'Browser failed to stay open.' }
+            Write-Output "Public package opened: $($visible.MainWindowTitle)"
+          } finally {
+            Get-Process -Name 'Ordinal*' -ErrorAction SilentlyContinue |
+              Where-Object { $_.StartTime -ge $start } |
+              Stop-Process -Force -ErrorAction SilentlyContinue
+          }
+      - name: Run source unit checks
+        working-directory: loom
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm test
+      - name: Verify browser workflows on source
+        working-directory: loom
+        run: |
+          npm start -- --smoke-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $report = Get-Content -Raw -LiteralPath test-results.json | ConvertFrom-Json
+          if ($report.status -ne 'passed' -or $report.checks.Count -lt 5) { throw 'Incomplete browser smoke report.' }
+          $report.checks
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify exact public Android APK
+        run: python loom/tests/check-public-download.py android
+      - name: Install and open the verified APK in Android 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chown "$(id -u)" /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install "$image" 'build-tools;35.0.0'
+          sdk="$ANDROID_HOME"
+          "$sdk/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$ORDINAL_VERIFIED_PACKAGE"
+          echo no | avdmanager create avd --force --name ordinal-ci --package "$image"
+          "$sdk/emulator/emulator" -avd ordinal-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >"$RUNNER_TEMP/ordinal-emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill >/dev/null 2>&1 || kill "$emulator_pid" || true' EXIT
+          timeout 150 adb wait-for-device
+          timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb install "$ORDINAL_VERIFIED_PACKAGE"
+          adb shell am start -W -n app.loom.browser/.MainActivity | tee "$RUNNER_TEMP/ordinal-start.txt"
+          grep -F 'Status: ok' "$RUNNER_TEMP/ordinal-start.txt"
+          sleep 5
+          adb shell pidof app.loom.browser
+          adb shell dumpsys activity activities >"$RUNNER_TEMP/ordinal-activity.txt"
+          grep -E 'ResumedActivity.*app\.loom\.browser/\.MainActivity' "$RUNNER_TEMP/ordinal-activity.txt"
+          echo 'Verified public Android APK installed and stayed in the foreground.'
