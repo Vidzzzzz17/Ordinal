@@ -78,6 +78,7 @@ function updateIcon(el, name) {
 }
 function render(s) {
   state = s;
+  document.title = s.appLabel || "Ordinal";
   if (s.privateMode) document.body.dataset.art = "meadow";
   document.body.dataset.platform = s.platform || "preview";
   document.body.classList.toggle("private", s.privateMode);
@@ -367,7 +368,7 @@ function companion(name, alt) {
   return img;
 }
 function about() {
-  const body = modal("Ordinal");
+  const body = modal(state.appLabel || "Ordinal");
   const group = element("div", null, "companions");
   group.append(
     companion("pip", "Pip the dog"),
@@ -376,7 +377,9 @@ function about() {
   );
   body.append(
     group,
-    element("p", "Version 0.6.0 · Preview for Windows and Android."),
+    element("p", state.workspacePreview
+      ? "Version " + state.appVersion + " · Test build with separate browsing data."
+      : "Version " + (state.appVersion || "0.6.0") + " · Preview for Windows and Android."),
     element(
       "p",
       "Search uses DuckDuckGo. Ask uses a model you connect through Ollama.",

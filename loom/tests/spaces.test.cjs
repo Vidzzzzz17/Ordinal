@@ -54,3 +54,42 @@ test("device-local state can be reloaded without persisting unrelated values", (
   spaces.write(storage, [{name: "Work", links: [{title: "Docs", url: "https://example.test/docs", unrelated: "ignored"}]}]);
   assert.deepEqual(spaces.read(storage), [{name: "Work", links: [{url: "https://example.test/docs", title: "Docs"}]}]);
 });
+
+test("Ordinal Markdown round-trips escaped names, URL punctuation, and empty Spaces", () => {
+  const original = [
+    { name: "Work [Plan] #", links: [
+      { title: "日本語 [a] * _ # \\ <x> !", url: "https://example.test/chapter_(a)?doc=a%20b#next" },
+    ] },
+    { name: "Empty space", links: [] },
+  ];
+  const markdown = spaces.backupMarkdown(original);
+  assert.match(markdown, /^# Ordinal Spaces Backup v1\n/);
+  assert.deepEqual(spaces.arcMarkdown("\uFEFF" + markdown.replace(/\n/g, "\r\n")), { groups: original, omitted: 0 });
+});
+
+test("round-trip handles backups larger than the Arc importer limit", () => {
+  const groups = Array.from({length: 3}, (_, i) => ({
+    name: "Space " + i,
+    links: Array.from({length: 50}, (_, n) => ({
+      url: "https://example.test/" + n + "x".repeat(2300),
+      title: "Link " + n,
+    })),
+  }));
+  const backup = spaces.backupMarkdown(groups);
+  assert.ok(backup.length > spaces.MAX_MARKDOWN);
+  assert.deepEqual(spaces.arcMarkdown(backup).groups, groups);
+});
+
+test("search finds links by name, address, or Space; rename is non-destructive", () => {
+  const entries = [
+    { name: "Work", links: [{url: "https://tools.test/editor", title: "Guide"}] },
+    { name: "Study", links: [] },
+  ];
+  assert.deepEqual(spaces.searchLinks(entries, "  TOOLS "), [{space: "Work", url: "https://tools.test/editor", title: "Guide"}]);
+  assert.equal(spaces.searchLinks(entries, "guide").length, 1);
+  assert.equal(spaces.searchLinks(entries, "Work").length, 1);
+  assert.equal(spaces.searchLinks(entries, "").length, 0);
+  assert.throws(() => spaces.renameGroup(entries, "Work", "study"), /already exists/);
+  assert.deepEqual(spaces.renameGroup(entries, "Work", "Projects")[0], {...entries[0], name:"Projects"});
+  assert.equal(entries[0].name, "Work");
+});

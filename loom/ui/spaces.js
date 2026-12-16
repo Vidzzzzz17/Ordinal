@@ -1,3 +1,27 @@
+let receiveSpacesFile;
+window.loomSpacesFile = (result) => receiveSpacesFile?.(result);
+
+async function spacesFile(action, payload) {
+  if (state.privateMode) return { error: "Spaces is unavailable in private browsing." };
+  if (window.loom) return window.loom.call(action, payload);
+  if (window.LoomAndroid) {
+    if (receiveSpacesFile) return { error: "Finish the open file picker first." };
+    return new Promise((resolve) => {
+      receiveSpacesFile = (result) => {
+        receiveSpacesFile = undefined;
+        resolve(result);
+      };
+      try {
+        window.LoomAndroid.call(action, JSON.stringify(payload ?? null));
+      } catch {
+        receiveSpacesFile = undefined;
+        resolve({ error: "Could not open the file picker." });
+      }
+    });
+  }
+  return { error: "Use the installed Ordinal app to open or save files." };
+}
+
 function showSpaces() {
   if (state.privateMode) return;
   const api = window.OrdinalSpaces;
@@ -17,6 +41,45 @@ function showSpaces() {
       toast(error instanceof Error && !(error instanceof DOMException) ? error.message : "Could not save Spaces on this device.");
     }
   }
+  function openLink(url) {
+    if (state.privateMode) return;
+    closeModal();
+    call("new", url);
+  }
+  async function exportBackup() {
+    try {
+      const groups = read();
+      if (!groups.length) return toast("No Spaces to back up.");
+      const result = await spacesFile("spaces-save", api.backupMarkdown(groups));
+      if (result?.error) toast(result.error);
+      if (result?.ok) toast("Spaces backup saved.");
+    } catch { toast("Could not save Spaces backup."); }
+  }
+  function find() {
+    const query = element("input", null, "config-input");
+    query.type = "search";
+    query.placeholder = "Search saved titles, addresses, or Space names";
+    query.setAttribute("aria-label", "Search saved pages");
+    const matches = element("div");
+    matches.setAttribute("aria-live", "polite");
+    const body = toolbar("Search saved pages", [query, action("Back to Spaces", list), matches]);
+    query.oninput = () => {
+      const value = query.value.trim();
+      matches.replaceChildren();
+      if (!value) return;
+      let found;
+      try { found = api.searchLinks(read(), value); }
+      catch { return toast("Saved Spaces could not be opened."); }
+      if (!found.length) matches.append(element("p", "No saved pages match."));
+      for (const match of found.slice(0, 60)) {
+        const row = button(match.title, () => openLink(match.url), "bookmark-link");
+        row.append(element("small", match.space + " · " + match.url));
+        matches.append(row);
+      }
+      if (found.length > 60) matches.append(element("p", "Showing 60 results. Narrow the search to see more."));
+    };
+    body.querySelector("input").focus();
+  }
   function list() {
     if (state.privateMode) return;
     const body = toolbar("Spaces", [
@@ -32,6 +95,7 @@ function showSpaces() {
       body.append(row);
     }
     body.append(action("New Space", create), action("Import Arc links", importArc));
+    if (groups.length) body.append(action("Search saved pages", find), action("Export Spaces", exportBackup));
   }
   function create() {
     const name = element("input", null, "config-input");
@@ -43,10 +107,24 @@ function showSpaces() {
     toolbar("New Space", [name, action("Create Space", submit), action("Back to Spaces", list)]);
     name.focus();
   }
+  function rename(name) {
+    const field = element("input", null, "config-input");
+    field.value = name;
+    field.maxLength = 64;
+    field.setAttribute("aria-label", "New Space name");
+    const submit = () => {
+      const next = api.label(field.value, 64);
+      save((groups) => api.renameGroup(groups, name, next), () => detail(next));
+    };
+    field.onkeydown = (event) => { if (event.key === "Enter") submit(); };
+    toolbar("Rename Space", [field, action("Save name", submit), action("Cancel rename", () => detail(name))]);
+    field.select();
+    field.focus();
+  }
   function detail(name) {
     const group = read().find((g) => g.name === name);
     if (!group) return list();
-    const body = toolbar(group.name, [action("Back to Spaces", list)]);
+    const body = toolbar(group.name, [action("Back to Spaces", list), action("Rename Space", () => rename(name))]);
     function change(transform) {
       save((groups) => groups.map((entry) => entry.name === name ? { name, links: transform(entry.links) } : entry), () => detail(name));
     }
@@ -69,11 +147,7 @@ function showSpaces() {
     if (!group.links.length) body.append(element("p", "No saved pages yet."));
     for (const link of group.links) {
       const row = element("div", null, "prompt-row");
-      const open = button(link.title, () => {
-        if (state.privateMode) return;
-        closeModal();
-        call("new", link.url);
-      }, "bookmark-link");
+      const open = button(link.title, () => openLink(link.url), "bookmark-link");
       open.append(element("small", link.url));
       const remove = button("", () => change((links) => links.filter((l) => l.url !== link.url)), "", "x");
       remove.setAttribute("aria-label", "Remove " + link.title + " from Space");
@@ -89,12 +163,20 @@ function showSpaces() {
   function importArc() {
     const text = element("textarea", null, "config-input");
     text.rows = 5;
-    text.maxLength = api.MAX_MARKDOWN + 1;
+    text.maxLength = api.MAX_BACKUP + 1;
     text.placeholder = "Paste your Arc Data Export.md";
     text.setAttribute("aria-label", text.placeholder);
-    toolbar("Import Arc links", [
-      element("p", "In Arc, open Settings → Advanced → Export Spaces and tabs. Open the Markdown file and paste its contents here. Only web links are imported; nothing opens or uploads."),
+    const importer = toolbar("Import Arc links", [
+      element("p", "Choose an Arc export or Ordinal Spaces backup, or paste its contents. Only saved web links and their Spaces are imported. Nothing opens or uploads."),
       text,
+      action("Choose Markdown file", async () => {
+        try {
+          const result = await spacesFile("spaces-open");
+          if (!importer.contains(text)) return;
+          if (result?.error) return toast(result.error);
+          if (typeof result?.text === "string") text.value = result.text;
+        } catch { toast("Could not open Markdown file."); }
+      }),
       action("Preview import", () => {
         try {
           const parsed = api.arcMarkdown(text.value);
@@ -106,7 +188,7 @@ function showSpaces() {
             const sample = element("p", group.name + " · " + group.links.length + (group.links.length === 1 ? " page" : " pages"));
             preview.append(sample);
           }
-          if (parsed.omitted) preview.append(element("p", parsed.omitted + " links skipped (invalid or over the import limit)."));
+          if (parsed.omitted) preview.append(element("p", parsed.omitted + " entries skipped (unsupported, invalid, or over the import limit)."));
           preview.append(
             action("Save imported Spaces", () => save((groups) => api.addGroups(groups, parsed.groups), list)),
             action("Back to Spaces", list),

@@ -255,10 +255,48 @@ module.exports = async ({ app, win, createWindow }) => {
     closeModal();`);
   assert.equal(await shell("OrdinalSpaces.read(localStorage)[0].links[0].url"), fixture);
   assert.equal((await win.loomAction("init")).tabs.length, 2);
+  await shell(`(() => {
+    const click = (name) => [...document.querySelectorAll('#modal-body button')]
+      .find((node) => node.textContent.trim() === name).click();
+    $('spaces').click();
+    document.querySelector('#modal-body .bookmark-link').click();
+    click('Rename Space');
+    document.querySelector('#modal-body input').value = 'Reference';
+    click('Save name');
+    click('Back to Spaces');
+    click('Search saved pages');
+    const field = document.querySelector('#modal-body input');
+    field.value = 'guide';
+    field.dispatchEvent(new Event('input'));
+  })()`);
+  assert.match(await shell("$('modal-body').innerText"), /Guide\s+Reference/);
+  await shell("closeModal()");
+  const folder = fs.mkdtempSync(path.join(app.getPath("temp"), "ordinal-spaces-"));
+  const backupPath = path.join(folder, "Ordinal Spaces.md");
+  const { dialog } = require("electron");
+  const originalSaveDialog = dialog.showSaveDialog;
+  const originalOpenDialog = dialog.showOpenDialog;
+  try {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: backupPath });
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [backupPath] });
+    const exported = await shell("OrdinalSpaces.backupMarkdown(OrdinalSpaces.read(localStorage))");
+    assert.equal((await win.loomAction("spaces-save", exported)).ok, true);
+    assert.equal(fs.readFileSync(backupPath, "utf8"), exported);
+    assert.equal((await win.loomAction("spaces-open")).text, exported);
+    const decoded = await shell("OrdinalSpaces.arcMarkdown(" + JSON.stringify(exported) + ")");
+    assert.deepEqual(decoded.groups, [{name:"Reference", links:[{title:"Guide",url:fixture}]}]);
+  } finally {
+    dialog.showSaveDialog = originalSaveDialog;
+    dialog.showOpenDialog = originalOpenDialog;
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+  assert.equal((await win.loomAction("init")).tabs.length, 2);
+  report.push("Rename, saved-page search, and local Markdown save/open round-trip pass.");
   const privateSpaces = createWindow(true);
   await until(() => privateSpaces.webContents.executeJavaScript("document.body.classList.contains('private')"));
   assert.equal(await privateSpaces.webContents.executeJavaScript("$('spaces').hidden"), true);
   assert.equal(await privateSpaces.webContents.executeJavaScript("OrdinalSpaces.read(localStorage).length"), 0);
+  assert.match((await privateSpaces.loomAction("spaces-open")).error, /private browsing/);
   assert.equal(await shell("OrdinalSpaces.read(localStorage).length"), 1);
   await shell("localStorage.removeItem('ordinal-spaces-v1')");
   privateSpaces.close();

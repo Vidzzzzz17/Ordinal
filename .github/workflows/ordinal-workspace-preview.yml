@@ -1,38 +1,73 @@
 name: Ordinal workspace preview
 on:
   pull_request:
+    branches: ['loom/windows-android-0.2.0']
     paths:
       - 'loom/**'
       - '.github/workflows/ordinal-workspace-preview.yml'
 permissions:
   contents: read
+concurrency:
+  group: ordinal-workspace-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
   windows:
-    runs-on: windows-latest
-    timeout-minutes: 20
+    runs-on: windows-2025
+    timeout-minutes: 22
     defaults:
       run:
         working-directory: loom
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
       - run: npm ci
       - run: npm test
-      - name: Exercise the actual Windows browser and a local AI fixture
+      - name: Exercise source Windows workflows with a local AI fixture
         run: npm start -- --smoke-test
-      - run: npm run dist
+      - run: npm run dist:workspace-preview
+      - name: Launch the exact separate Windows preview EXE
+        shell: pwsh
+        run: |
+          $preview = 'Ordinal Workspace Preview'
+          $package = (Resolve-Path -LiteralPath 'release-workspace-preview/Ordinal-Workspace-Preview-Windows-0.6.1.exe').Path
+          Get-FileHash -Algorithm SHA256 -LiteralPath $package
+          $start = Get-Date
+          $launcher = Start-Process -FilePath $package -PassThru
+          try {
+            $visible = $null
+            for ($i = 0; $i -lt 65 -and -not $visible; $i++) {
+              Start-Sleep -Seconds 1
+              $visible = Get-Process -Name 'Ordinal*' -ErrorAction SilentlyContinue |
+                Where-Object { $_.StartTime -ge $start -and $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq $preview } |
+                Select-Object -First 1
+            }
+            if (-not $visible) { throw 'The exact test EXE did not open its distinct browser window.' }
+            Start-Sleep -Seconds 3
+            $visible.Refresh()
+            if ($visible.HasExited -or $visible.MainWindowHandle -eq 0) { throw 'The browser failed to stay open.' }
+            if (-not (Test-Path -LiteralPath (Join-Path $env:APPDATA $preview) -PathType Container)) { throw 'The separate preview profile was not created.' }
+            Write-Output "Packaged browser opened with a distinct title and profile: $($visible.MainWindowTitle)"
+          } finally {
+            Get-Process -Name 'Ordinal*' -ErrorAction SilentlyContinue |
+              Where-Object { $_.StartTime -ge $start } |
+              Stop-Process -Force -ErrorAction SilentlyContinue
+          }
       - uses: actions/upload-artifact@v4
         with:
-          name: ordinal-workspaces-windows-unsigned
-          path: loom/release/*.exe
+          name: ordinal-workspace-preview-windows-0.6.1-${{ github.run_id }}
+          path: loom/release-workspace-preview/Ordinal-Workspace-Preview-Windows-0.6.1.exe
           if-no-files-found: error
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -40,11 +75,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
+      - name: Build separately installable debug APK
         working-directory: loom/android
-        run: gradle --no-daemon assembleDebug
+        run: |
+          gradle --no-daemon -PordinalWorkspacePreview=true assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/Ordinal-Workspace-Preview-Android-0.6.1.apk"
+      - name: Launch the exact separate Android preview APK
+        shell: bash
+        run: bash loom/tests/verify-workspace-preview-android.sh "$RUNNER_TEMP/Ordinal-Workspace-Preview-Android-0.6.1.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: ordinal-workspaces-android-debug
-          path: loom/android/app/build/outputs/apk/debug/app-debug.apk
+          name: ordinal-workspace-preview-android-0.6.1-${{ github.run_id }}
+          path: ${{ runner.temp }}/Ordinal-Workspace-Preview-Android-0.6.1.apk
           if-no-files-found: error

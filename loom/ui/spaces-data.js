@@ -4,6 +4,9 @@
   const MAX_SPACES = 24;
   const MAX_LINKS = 50;
   const MAX_MARKDOWN = 256_000;
+  const MAX_BACKUP = 6_000_000;
+  const backupName = "Ordinal Spaces.md";
+  const backupHeader = "# Ordinal Spaces Backup v1";
   const storageKey = "ordinal-spaces-v1";
   function label(value, max) {
     return typeof value === "string"
@@ -45,9 +48,41 @@
   function write(storage, groups) {
     storage.setItem(storageKey, JSON.stringify(groups));
   }
+  const escapeMarkdown = (name) => name.replace(/([\\[\]*_#<>!])/g, "\\$1");
+  const unescapeMarkdown = (name) => name.replace(/\\([\\[\]*_#<>!])/g, "$1");
+  function backupMarkdown(groups) {
+    const lines = [backupHeader, ""];
+    for (const group of groups) {
+      lines.push("## " + escapeMarkdown(group.name));
+      for (const link of cleanLinks(group.links)) {
+        lines.push("- [" + escapeMarkdown(link.title) + "](<" + link.url + ">)");
+      }
+      lines.push("");
+    }
+    return lines.join("\n");
+  }
+  function searchLinks(groups, value) {
+    const query = label(value, 120).toLowerCase();
+    if (!query) return [];
+    return groups.flatMap(({ name, links }) => links.filter(({title, url}) =>
+      [name, title, url].some((field) => field.toLowerCase().includes(query)),
+    ).map((link) => ({ ...link, space: name })));
+  }
+  function renameGroup(groups, from, value) {
+    const name = label(value, 64);
+    if (!name) throw new Error("Enter a Space name.");
+    if (groups.some((g) => g.name !== from && g.name.toLowerCase() === name.toLowerCase()))
+      throw new Error("A Space with that name already exists.");
+    if (!groups.some((g) => g.name === from))
+      throw new Error("This Space no longer exists.");
+    return groups.map((g) => g.name === from ? { ...g, name } : g);
+  }
   function arcMarkdown(markdown) {
-    if (typeof markdown !== "string" || markdown.length > MAX_MARKDOWN)
-      throw new Error("Use a Markdown export under 250 KB.");
+    if (typeof markdown !== "string") throw new Error("Choose a Markdown document.");
+    markdown = markdown.replace(/^\uFEFF/, "");
+    const own = markdown.startsWith(backupHeader + "\n") || markdown.startsWith(backupHeader + "\r\n");
+    if (markdown.length > (own ? MAX_BACKUP : MAX_MARKDOWN))
+      throw new Error(own ? "Use an Ordinal backup under 6 MB." : "Use an Arc export under 250 KB.");
     const sections = [{ name: "Arc links", links: [] }];
     let current = sections[0], level = 0, fence = "", omitted = 0;
     for (const line of markdown.split(/\r?\n/)) {
@@ -57,10 +92,11 @@
         fence = ""; continue;
       }
       if (fence) continue;
-      const heading = /^\s{0,3}(#{2,6})\s+(.+?)\s*#*\s*$/.exec(line);
-      if (heading && (!level || heading[1].length <= level)) {
-        level = heading[1].length;
-        const name = label(heading[2], 64);
+      if (line.length > 5000) { if (line.trim()) omitted++; continue; }
+      const heading = own ? /^## (.+)$/.exec(line) : /^\s{0,3}(#{2,6})\s+(.+?)\s*#*\s*$/.exec(line);
+      if (heading && (own || !level || heading[1].length <= level)) {
+        level = own ? 2 : heading[1].length;
+        const name = label(own ? unescapeMarkdown(heading[1]) : heading[2], 64);
         if (name) {
           current = { name, links: [] };
           sections.push(current);
@@ -68,14 +104,17 @@
         continue;
       }
       const link = /^\s*(?:(?:[-*+]\s+|\d+[.)]\s+))?\[(.+)\]\(\s*(?:<([^<>]+)>|(\S+?))\s*(?:["'][^"']*["'])?\s*\)\s*$/.exec(line);
-      if (!link) continue;
+      if (!link) {
+        if (/^\s*(?:(?:[-*+]\s+|\d+[.)]\s+))?\[/.test(line)) omitted++;
+        continue;
+      }
       const url = safePage(link[2] || link[3]);
       if (!url) { omitted++; continue; }
       if (current.links.some((entry) => entry.url === url)) continue;
       if (current.links.length >= MAX_LINKS) { omitted++; continue; }
-      current.links.push({ url, title: label(link[1], 160) || new URL(url).hostname });
+      current.links.push({ url, title: label(own ? unescapeMarkdown(link[1]) : link[1], 160) || new URL(url).hostname });
     }
-    const nonEmpty = sections.filter((group) => group.links.length);
+    const nonEmpty = sections.filter((group, i) => group.links.length || (own && i > 0));
     for (const group of nonEmpty.slice(MAX_SPACES)) omitted += group.links.length;
     return { groups: nonEmpty.slice(0, MAX_SPACES), omitted };
   }
@@ -95,7 +134,7 @@
       return { name, links: cleanLinks(g.links) };
     }));
   }
-  const api = { MAX_LINKS, MAX_MARKDOWN, safePage, cleanLinks, label, read, write, arcMarkdown, addGroups };
+  const api = { MAX_LINKS, MAX_MARKDOWN, MAX_BACKUP, backupName, safePage, cleanLinks, label, read, write, arcMarkdown, addGroups, backupMarkdown, searchLinks, renameGroup };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.OrdinalSpaces = api;
 })(globalThis);

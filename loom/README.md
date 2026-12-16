@@ -79,9 +79,12 @@ Technical references: [Electron WebContentsView](https://www.electronjs.org/docs
 ### Spaces and tab context
 
 **Spaces** (sidebar or Find or run) keeps named collections of saved web
-pages on this device. To bring links over from Arc, copy the contents of its
-`Arc Data Export.md`, choose **Spaces → Import Arc links**, review, and save.
-Supported web links are grouped by Space; nested folders are flattened.
+pages on this device. Search by title, address, or Space name, and rename
+Spaces without changing their links. **Export Spaces** saves a readable
+Markdown backup through the system file picker. Use **Import Arc links**
+to select or paste an Ordinal backup or Arc's Markdown export, review,
+then explicitly save. Arc import groups supported web links by Space and
+flattens folders; only the Ordinal backup format is round-trip tested.
 Nothing opens or uploads on import. Spaces are not profiles or tab
 sessions: they share regular cookies, do not sync, and are unavailable in
 private browsing.
