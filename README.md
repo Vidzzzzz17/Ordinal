@@ -42,7 +42,32 @@ hosted model.
 - **Your Loom** — the avatar menu opens a profile with Activity, Memory, and
   Projects. Activity shows tasks, pages, agent actions, estimated tokens, a
   12-week heatmap, most-visited sites, and recent tasks. Memory is a searchable
-  notebook you can add to, edit, and prune. Everything stays local.
+  notebook you can add to, edit, and prune. This data is stored in the local Loom profile.
+
+## Windows x64 test build
+
+The **Loom Windows preview** Actions workflow builds a portable ZIP and verifies
+the extracted copy on Windows. Download the ZIP and SHA-256 file only from the
+Loom repository's successful workflow. Extract the whole ZIP, then launch
+`Loom.exe` from the extracted folder. This is an unsigned test build, not a
+public installer or an automatically updated browser.
+
+Camera, microphone, location and notifications are disabled for websites in this
+preview. Use a separate browser for sensitive or important work until Loom has
+a trusted release channel and a browser security-update process.
+
+## Data and model providers
+
+Loom stores regular history, task data, projects, and notes in its local profile.
+Browsing and search contact the websites and search provider you use. Private
+windows separate browsing data from regular windows and do not add entries to
+Loom's history; websites and network operators can still see your traffic.
+
+When you use the assistant, the selected provider receives your current task
+messages, page context attached to that task, and any active skill/project
+instructions. Loom does not add unrelated browsing history, saved notes, or other
+task titles. A loopback Ollama configuration keeps inference on the same
+computer; hosted or custom remote endpoints receive the request over the network.
 
 ## Run it
 
