@@ -28,6 +28,17 @@ export async function verifyPrivateWindow(normal, createWindow) {
     await waitFor(() => normalJs("Boolean(document.querySelector('.loom-shell') && window.__loomSmoke)"), "normal shell");
     await normalJs(`window.loom.history.add({url:${JSON.stringify(base + "/normal")},title:"Ordinary fixture"})`);
     await session.fromPartition(WEB_PARTITION).cookies.set({ url: base, name: "loom_fixture_ordinary", value: "1" });
+    await normalJs(`window.__loomSmoke.navigate(${JSON.stringify(base + "/normal")})`);
+    const normalGuest = await waitFor(() => webContents.getAllWebContents().find(wc =>
+      wc.getType() === "webview" && wc.hostWebContents === normal.webContents && wc.getURL() === base + "/normal" &&
+      !wc.isLoadingMainFrame()), "regular guest loading local page");
+    const assertSitePermissions = async (guest) => {
+      for (const permission of ["geolocation", "camera", "microphone", "notifications"]) {
+        assert.equal(await guest.executeJavaScript(`navigator.permissions.query({name:${JSON.stringify(permission)}}).then(p => p.state)`),
+          "denied", `${permission} permission should be denied`);
+      }
+    };
+    await assertSitePermissions(normalGuest);
 
     first = createWindow({ private: true });
     const privateJs = (code) => first.webContents.executeJavaScript(code);
@@ -41,6 +52,7 @@ export async function verifyPrivateWindow(normal, createWindow) {
       wc.getType() === "webview" && wc.hostWebContents === first.webContents && wc.getURL() === base + "/private" &&
       !wc.isLoadingMainFrame()), "private guest loading local page");
     assert.equal(guest.session, first.webContents.session);
+    await assertSitePermissions(guest);
     assert.equal((await guest.session.cookies.get({ url: base, name: "loom_fixture_ordinary" })).length, 0);
     await guest.session.cookies.set({ url: base, name: "loom_fixture_private", value: "1" });
     assert.equal((await session.fromPartition(WEB_PARTITION).cookies.get({ url: base, name: "loom_fixture_private" })).length, 0);
