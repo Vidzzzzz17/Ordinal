@@ -4,6 +4,8 @@ import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { session, webContents } from "electron";
 import { WEB_PARTITION } from "./window-policy.mjs";
+import { setPreference } from "./settings.mjs";
+import { chat } from "./ai.mjs";
 
 async function waitFor(check, label) {
   for (let i = 0; i < 130; i++) {
@@ -15,7 +17,17 @@ async function waitFor(check, label) {
 }
 
 export async function verifyPrivateWindow(normal, createWindow) {
+  let providerRequest = "";
   const server = createServer((req, res) => {
+    if (req.method === "POST" && req.url === "/api/chat") {
+      req.setEncoding("utf8");
+      req.on("data", (chunk) => { providerRequest += chunk; });
+      req.on("end", () => {
+        res.setHeader("Content-Type", "application/x-ndjson");
+        res.end(JSON.stringify({ message: { content: "Fixture response" }, done: true }) + "\n");
+      });
+      return;
+    }
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.end('<!doctype html><title>Loom fixture</title><p>Local Loom test page</p>');
   });
@@ -60,6 +72,26 @@ export async function verifyPrivateWindow(normal, createWindow) {
     const ordinary = await normalJs("window.loom.history.list(20)");
     assert(ordinary.some(row => row.url === base + "/normal"));
     assert(!ordinary.some(row => row.url === base + "/private"));
+
+    // Use an isolated fixture profile and loopback provider; no model account or user data.
+    await normalJs('window.loom.memory.add({ text: "Unrelated saved note fixture" })');
+    await normalJs('window.loom.threads.save({ id: "privacy-fixture", title: "Unrelated old task fixture" })');
+    setPreference({ ollamaUrl: base });
+    const result = await chat({
+      requestId: "privacy-fixture",
+      provider: "ollama",
+      model: "fixture-only",
+      messages: [{ role: "user", content: "Explain this attached sample." }],
+      context: [{ title: "Selected sample", url: base + "/selected", text: "Explicitly attached text fixture" }],
+    });
+    assert.equal(result.text, "Fixture response");
+    const outbound = JSON.parse(providerRequest).messages;
+    assert.equal(outbound[0].role, "system");
+    assert(outbound[0].content.includes("Explicitly attached text fixture"));
+    for (const excluded of ["Unrelated saved note fixture", "Unrelated old task fixture", base + "/normal"]) {
+      assert(!outbound.some(message => message.content.includes(excluded)), "Unrelated data must not reach the model");
+    }
+    console.log("Loom AI request privacy fixture passed.");
 
     const oldSession = first.webContents.session;
     const closed = once(first, "closed");
