@@ -93,3 +93,24 @@ test("search finds links by name, address, or Space; rename is non-destructive",
   assert.deepEqual(spaces.renameGroup(entries, "Work", "Projects")[0], {...entries[0], name:"Projects"});
   assert.equal(entries[0].name, "Work");
 });
+
+test("Space capture previews unique safe web URLs without storing tab IDs", () => {
+  const active = [
+    { id: "a", title: "Project\nDocs", url: "https://example.test" },
+    { id: "b", title: "Duplicate", url: "https://example.test/" },
+    { id: "c", title: "Credential URL", url: "https://user:secret@example.test/" },
+    { id: "d", title: "Local file", url: "file:///local" },
+  ];
+  const review = spaces.openTabPages(active);
+  assert.deepEqual(review, [{ id: "a", url: "https://example.test/", title: "Project Docs" }]);
+  assert.deepEqual(spaces.confirmOpenTabPages(review, active), [{ url: "https://example.test/", title: "Project Docs" }]);
+});
+
+test("Space capture rejects stale pages, no selections, and oversized selections", () => {
+  const active = [{ id: "a", title: "Docs", url: "https://example.test/a" }];
+  const review = spaces.openTabPages(active);
+  assert.throws(() => spaces.confirmOpenTabPages(review, []), /changed or closed/);
+  assert.throws(() => spaces.confirmOpenTabPages(review, [{ ...active[0], url: "https://example.test/b" }]), /changed or closed/);
+  assert.throws(() => spaces.confirmOpenTabPages([], active), /at least one/);
+  assert.throws(() => spaces.confirmOpenTabPages(Array(51).fill(review[0]), active), /up to 50/);
+});

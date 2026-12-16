@@ -134,7 +134,24 @@
       return { name, links: cleanLinks(g.links) };
     }));
   }
-  const api = { MAX_LINKS, MAX_MARKDOWN, MAX_BACKUP, backupName, safePage, cleanLinks, label, read, write, arcMarkdown, addGroups, backupMarkdown, searchLinks, renameGroup };
+  function openTabPages(tabs) {
+    const found = new Map();
+    for (const tab of tabs) {
+      const url = safePage(tab.url);
+      if (url && !found.has(url))
+        found.set(url, { id: tab.id, url, title: label(tab.title, 160) || new URL(url).hostname });
+    }
+    return [...found.values()];
+  }
+  function confirmOpenTabPages(picked, current) {
+    if (!picked.length) throw new Error("Choose at least one page.");
+    if (picked.length > MAX_LINKS) throw new Error("Choose up to 50 pages.");
+    const urls = new Map(current.map((tab) => [tab.id, safePage(tab.url)]));
+    if (picked.some((tab) => !tab.url || urls.get(tab.id) !== tab.url))
+      throw new Error("A selected page changed or closed. Go back and review your open tabs again.");
+    return cleanLinks(picked);
+  }
+  const api = { openTabPages, confirmOpenTabPages, MAX_LINKS, MAX_MARKDOWN, MAX_BACKUP, backupName, safePage, cleanLinks, label, read, write, arcMarkdown, addGroups, backupMarkdown, searchLinks, renameGroup };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.OrdinalSpaces = api;
 })(globalThis);

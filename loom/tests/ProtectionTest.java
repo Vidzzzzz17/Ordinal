@@ -21,6 +21,20 @@ public class ProtectionTest {
         assert !rules.blocks("example.org", "/ads/banner.js", "example.org", "standard");
         assert rules.blocks("example.org", "/ads/banner.js", "example.org", "aggressive");
         assert !rules.blocks("example.org", "/news/ads-today", "example.org", "aggressive");
+        for (String mode : new String[]{"standard", "aggressive"}) {
+            for (String path : new String[]{"/api/stats/ads", "/pagead/ads", "/pagead/adview", "/pagead/paralleladview/"})
+                assert rules.blocks("m.youtube.com", path, "www.youtube.com", mode) : path;
+            for (String path : new String[]{"/watch", "/youtubei/v1/player", "/api/stats/playback", "/api/stats/ads-note"})
+                assert !rules.blocks("www.youtube.com", path, "www.youtube.com", mode) : path;
+            assert !rules.blocks("r1.example.googlevideo.com", "/videoplayback", "www.youtube.com", mode);
+        }
+        assert !rules.blocks("www.youtube.com", "/api/stats/ads", "www.youtube.com", "off");
+        assert !rules.blocks("www.youtube.com", "/api/stats/ads", "", "standard");
+        assert !rules.blocks("www.youtube.com", "/api/stats/ads", "youtube.com.example.org", "standard");
+        assert !rules.blocks("youtube.com.example.org", "/api/stats/ads", "www.youtube.com", "standard");
+        assert rules.css("standard", "www.youtube.com").contains("ytd-ad-slot-renderer");
+        assert !rules.css("standard", "www.youtube.com.example.org").contains("ytd-ad-slot-renderer");
+        assert rules.css("off", "www.youtube.com").isEmpty();
         assert rules.css("off").isEmpty();
         assert rules.css("aggressive").contains(".ad-slot");
         System.out.println("Android rule, suffix, mode and CSS tests passed");

@@ -400,7 +400,7 @@ function vpnSetup() {
     ),
     element(
       "p",
-      "Install and connect in Proton VPN. It protects the traffic your device routes through the VPN. Ordinal cannot start the tunnel or verify that it is active.",
+      "Install and connect in Proton VPN. If you already have a VPN, open your device’s settings to manage it. Ordinal cannot start a tunnel or verify it is active.",
     ),
     button(
       "Open Proton VPN Free setup for " + platform,
@@ -411,6 +411,13 @@ function vpnSetup() {
       "secondary",
     ),
   );
+  if (isAndroid || window.loom) {
+    body.append(button("Open device VPN settings", async () => {
+      const result = await call("vpn-settings", null).catch(() => ({ opened: false }));
+      if (!isAndroid && !result?.opened)
+        toast("Open Windows Settings → Network & internet → VPN.");
+    }, "secondary"));
+  }
 }
 function settings() {
   const body = modal("Settings");

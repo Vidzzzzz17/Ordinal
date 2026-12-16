@@ -6,6 +6,7 @@ const {
   session,
   Menu,
   dialog,
+  shell,
 } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -14,7 +15,7 @@ const {
   Preferences,
   host,
   deniedHost,
-  styles,
+  cosmeticStyles,
   ruleCount,
 } = require("../shared/protection.cjs");
 const ai = require("../shared/ai.cjs");
@@ -252,7 +253,7 @@ function createWindow(privateMode = false) {
       wc.on("did-navigate", location);
       wc.on("dom-ready", () => {
         t.site = host(wc.getURL());
-        const css = styles[prefs.get(t.site)];
+        const css = cosmeticStyles(prefs.get(t.site), t.site);
         if (css && t.site)
           wc.insertCSS(css, { cssOrigin: "user" }).catch(() => {});
       });
@@ -390,6 +391,14 @@ function createWindow(privateMode = false) {
               ? "Cannot reach Ollama. Check that it is running and the model is installed."
               : error.message,
           };
+        }
+      case "vpn-settings":
+        if (process.platform !== "win32" || payload != null) return { opened: false };
+        try {
+          await shell.openExternal("ms-settings:network-vpn");
+          return { opened: true };
+        } catch {
+          return { opened: false };
         }
       case "new":
         add(payload || "");
@@ -543,6 +552,8 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   ipcMain.handle("loom", (event, name, payload) => {
     const win = BrowserWindow.fromWebContents(event.sender);
+    if (name === "vpn-settings" && event.senderFrame !== win?.webContents.mainFrame)
+      return { opened: false };
     if (win && event.sender === win.webContents)
       return win.loomAction(name, payload);
   });

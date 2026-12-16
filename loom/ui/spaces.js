@@ -94,8 +94,40 @@ function showSpaces() {
       row.append(element("small", group.links.length + (group.links.length === 1 ? " saved page" : " saved pages")));
       body.append(row);
     }
-    body.append(action("New Space", create), action("Import Arc links", importArc));
+    body.append(action("New Space", create), action("Save open tabs", saveOpenTabs), action("Import Arc links", importArc));
     if (groups.length) body.append(action("Search saved pages", find), action("Export Spaces", exportBackup));
+  }
+  function saveOpenTabs() {
+    if (state.privateMode) return;
+    const tabs = api.openTabPages(state.tabs);
+    if (!tabs.length) return toast("There are no web pages to save.");
+    const name = element("input", null, "config-input");
+    name.maxLength = 64;
+    name.placeholder = "Space name";
+    name.setAttribute("aria-label", "Space name");
+    const body = toolbar("Save open tabs", [
+      element("p", "Choose pages for a new Space. Only links and titles are saved on this device. No tabs will close or open."),
+      name,
+    ]);
+    const fields = tabs.map((tab) => {
+      const row = element("label", null, "bookmark-link");
+      const pick = element("input");
+      pick.type = "checkbox";
+      row.append(pick, document.createTextNode(" " + tab.title), element("small", tab.url));
+      body.append(row);
+      return pick;
+    });
+    body.append(
+      action(tabs.length > api.MAX_LINKS ? "Select first 50 pages" : "Select all pages", () => {
+        fields.forEach((field, i) => { field.checked = i < api.MAX_LINKS; });
+      }),
+      action("Save selected pages", () => {
+        const picked = tabs.filter((_, i) => fields[i].checked);
+        save((groups) => api.addGroups(groups, [{ name: name.value, links: api.confirmOpenTabPages(picked, state.tabs) }]), list);
+      }),
+      action("Back to Spaces", list),
+    );
+    name.focus();
   }
   function create() {
     const name = element("input", null, "config-input");

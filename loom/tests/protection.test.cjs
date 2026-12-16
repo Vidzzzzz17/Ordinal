@@ -60,6 +60,27 @@ test("aggressive uses the request path, ignoring the query", () => {
       "",
     );
 });
+test("selected YouTube ad requests are blocked without filtering video playback", () => {
+  const top = "www.youtube.com";
+  for (const mode of ["standard", "aggressive"]) {
+    for (const pathname of ["/api/stats/ads", "/pagead/ads", "/pagead/adview", "/pagead/paralleladview/"]) {
+      assert.equal(deniedHost("https://m.youtube.com" + pathname + "?p=fixture", top, mode), "m.youtube.com");
+    }
+    for (const url of [
+      "https://www.youtube.com/watch?v=fixture",
+      "https://www.youtube.com/youtubei/v1/player",
+      "https://www.youtube.com/api/stats/playback",
+      "https://www.youtube.com/api/stats/ads-note",
+      "https://r1.example.googlevideo.com/videoplayback?fixture=1",
+    ]) assert.equal(deniedHost(url, top, mode), "", url);
+  }
+  const ad = "https://www.youtube.com/api/stats/ads";
+  assert.equal(deniedHost(ad, top, "off"), "");
+  assert.equal(deniedHost(ad, "", "standard"), "");
+  assert.equal(deniedHost(ad, "youtube.com.example.net", "standard"), "");
+  assert.equal(deniedHost("https://youtube.com.example.net/api/stats/ads", top), "");
+  assert.equal(deniedHost("https://www.youtube.com/watch?q=/api/stats/ads", top), "");
+});
 test("remember only regular choices, and restore inheritance", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ordinal-test-"));
   const file = path.join(dir, "choices.json");
@@ -77,4 +98,13 @@ test("remember only regular choices, and restore inheritance", (t) => {
   regular.change("one.example", "default");
   assert.equal(new Preferences(file).get("one.example"), "aggressive");
   assert.ok(!fs.readFileSync(file, "utf8").includes("one.example"));
+});
+
+
+test("sponsored card hiding is confined to YouTube and respects Off", () => {
+  const { cosmeticStyles } = require("../shared/protection.cjs");
+  assert.match(cosmeticStyles("standard", "www.youtube.com"), /ytd-ad-slot-renderer/);
+  assert.match(cosmeticStyles("aggressive", "m.youtube.com"), /ytm-ad-slot-renderer/);
+  assert.doesNotMatch(cosmeticStyles("standard", "www.youtube.com.example.net"), /ytd-ad-slot-renderer/);
+  assert.equal(cosmeticStyles("off", "www.youtube.com"), "");
 });

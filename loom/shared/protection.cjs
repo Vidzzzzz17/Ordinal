@@ -16,7 +16,12 @@ for (const line of read("public_suffix_list.dat").split(/\r?\n/)) {
   suffixes.add(prefix + domainToASCII(line.slice(prefix.length)));
 }
 const paths = new RegExp(read("paths.txt"), "i");
+// Keep playback (including googlevideo and the player API) out of these rules.
+const youtubeAdPaths = new RegExp(read("youtube-ad-paths.txt"));
+const youtubeHost = (name) =>
+  name === "youtube.com" || name === "www.youtube.com" || name === "m.youtube.com";
 const standard = read("standard.css");
+const youtubeCards = read("youtube-cards.css");
 const styles = {
   standard,
   aggressive: standard + "\n" + read("aggressive.css"),
@@ -47,11 +52,21 @@ function siteKey(h) {
   }
   return labels.slice(-2).join(".");
 }
+function cosmeticStyles(mode, site) {
+  const css = styles[mode] || "";
+  return css && youtubeHost(site) ? css + "\n" + youtubeCards : css;
+}
+
 function deniedHost(raw, site = "", mode = "standard") {
   if (mode === "off") return "";
   const h = host(raw);
   if (!h) return "";
-  if (mode === "aggressive" && paths.test(new URL(raw).pathname)) return h;
+  const youtube = youtubeHost(site) && youtubeHost(h);
+  if (youtube || mode === "aggressive") {
+    const pathname = new URL(raw).pathname;
+    if (youtube && youtubeAdPaths.test(pathname)) return h;
+    if (mode === "aggressive" && paths.test(pathname)) return h;
+  }
   for (let d = h; d;) {
     if (list.has(d))
       return mode === "standard" && site && siteKey(h) === siteKey(site)
@@ -101,6 +116,6 @@ module.exports = {
   host,
   deniedHost,
   siteKey,
-  styles,
+  styles, cosmeticStyles,
   ruleCount: list.size,
 };

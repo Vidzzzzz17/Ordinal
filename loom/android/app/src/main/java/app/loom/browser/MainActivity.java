@@ -3,6 +3,8 @@ package app.loom.browser;
 import android.app.*;
 import android.os.*;
 import android.content.*;
+import android.content.pm.PackageManager;
+import android.provider.Settings;
 import android.graphics.Color;
 import android.net.Uri;
 import android.view.*;
@@ -116,7 +118,7 @@ public class MainActivity extends Activity {
      if(!u.equals(v.getUrl()))return;
      t.loading=false;t.url=u;
      if(!t.page.site.equals(Protection.normalize(Uri.parse(u).getHost())))t.page=new Page(u);
-     String css=filters.css(mode(t.page.site));
+     String css=filters.css(mode(t.page.site),t.page.site);
      if(!css.isEmpty())v.evaluateJavascript("(()=>{const s=document.createElement('style');s.textContent="+JSONObject.quote(css)+";document.documentElement.appendChild(s)})()",null);
      push();
     }
@@ -246,10 +248,21 @@ public class MainActivity extends Activity {
    }catch(Exception error){spacesResult("error","Could not open a UTF-8 Markdown file.");}
   }).start();
  }
+ private void openVpnSettings(){
+  for(String action:new String[]{"android.net.vpn.SETTINGS", Settings.ACTION_WIRELESS_SETTINGS, Settings.ACTION_SETTINGS}){
+   Intent intent=new Intent(action);
+   android.content.pm.ResolveInfo target=getPackageManager().resolveActivity(intent,PackageManager.MATCH_SYSTEM_ONLY|PackageManager.MATCH_DEFAULT_ONLY);
+   if(target==null || target.activityInfo==null)continue;
+   intent.setClassName(target.activityInfo.packageName,target.activityInfo.name);
+   try{startActivity(intent);return;}catch(ActivityNotFoundException|SecurityException ignored){}
+  }
+  Toast.makeText(this,"Open Android Settings and search for VPN.",Toast.LENGTH_LONG).show();
+ }
  private void act(String action,Object value)throws JSONException{if(action.equals("spaces-save")||action.equals("spaces-open")){pickSpaces(action,value);return;}String arg=value==null?"":value.toString();if(action.equals("ai-status")||action.equals("ai-config")||action.equals("ask")){aiAction(action,value instanceof JSONObject?(JSONObject)value:new JSONObject());return;}switch(action){
   case "collapse":collapsed=Boolean.TRUE.equals(value);layout();break;
   case "ai-panel":aiPanel=Boolean.TRUE.equals(value);layout();break;
   case "init":push();break;
+  case "vpn-settings":if(value==null)openVpnSettings();break;
   case "new":add(arg);break;
   case "navigate":if(active!=null)navigate(active,arg);break;
   case "split":

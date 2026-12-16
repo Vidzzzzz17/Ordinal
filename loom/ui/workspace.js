@@ -251,6 +251,35 @@ function prompts() {
       toast("Could not save prompts on this device.");
     }
   }
+  function editPrompt(index = -1, draft = "") {
+    const existing = index >= 0 ? custom[index] : null;
+    const editor = modal(existing ? "Edit prompt" : "New prompt");
+    const name = element("input", null, "config-input");
+    const text = element("textarea", null, "config-input");
+    name.placeholder = "Name";
+    name.maxLength = 48;
+    name.value = existing?.[0] || "";
+    text.placeholder = "Write your prompt";
+    text.rows = 5;
+    text.maxLength = 3000;
+    text.value = (existing?.[1] || draft).slice(0, 3000);
+    for (const field of [name, text]) field.setAttribute("aria-label", field.placeholder);
+    editor.append(
+      name,
+      text,
+      button("Save prompt", () => {
+        const label = name.value.trim().slice(0, 48);
+        const content = text.value.trim().slice(0, 3000);
+        if (!label || !content) return toast("Enter a name and a prompt.");
+        const items = [...custom];
+        if (index >= 0) items[index] = [label, content];
+        else items.push([label, content]);
+        save(items);
+      }, "secondary"),
+      button("Back to saved prompts", prompts, "secondary"),
+    );
+    name.focus();
+  }
   [...recipes, ...custom].forEach(([name, text], i) => {
     const row = element("div", null, "prompt-row");
     const use = button(
@@ -273,43 +302,17 @@ function prompts() {
         "x",
       );
       remove.setAttribute("aria-label", "Remove " + name);
-      row.append(remove);
+      const edit = button("Edit", () => editPrompt(i - recipes.length), "secondary");
+      edit.setAttribute("aria-label", "Edit " + name);
+      row.append(edit, remove);
     }
     body.append(row);
   });
-  body.append(
-    button(
-      "New prompt",
-      () => {
-        const editor = modal("New prompt");
-        const name = element("input", null, "config-input"),
-          text = element("textarea", null, "config-input");
-        name.placeholder = "Name";
-        name.maxLength = 48;
-        text.placeholder = "Write your prompt";
-        text.rows = 5;
-        text.maxLength = 3000;
-        for (const field of [name, text])
-          field.setAttribute("aria-label", field.placeholder);
-        editor.append(
-          name,
-          text,
-          button(
-            "Save prompt",
-            () => {
-              if (!name.value.trim() || !text.value.trim())
-                return toast("Enter a name and a prompt.");
-              save([...custom, [name.value.trim(), text.value.trim()]]);
-            },
-            "secondary",
-          ),
-        );
-        name.focus();
-      },
-      "secondary",
-      "plus",
-    ),
-  );
+  body.append(button("New prompt", () => editPrompt(), "secondary", "plus"));
+  const draft = $("ai-question").value.trim();
+  if (draft) {
+    body.append(button("Save current draft as a prompt", () => editPrompt(-1, draft), "secondary"));
+  }
 }
 function setupWorkspace() {
   $("commands").onclick = palette;

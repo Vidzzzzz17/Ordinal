@@ -28,7 +28,7 @@ Android: install `release/Ordinal-Android-0.6.0.apk` when available. This is a d
 
 Open the shield on a new tab to change the default. On a website, choose a mode and apply it to reload the page. Other open pages get updated cosmetic styles on their next load. Use default removes a site exception.
 
-- Standard blocks known third-party advertising and tracking requests and hides common ad frames. Aggressive also checks first-party domains and common ad paths and hides more ad slots. Off disables these filters. Direct navigation remains available.
+- Standard blocks known third-party advertising and tracking requests and hides common ad frames. Standard and Aggressive both block selected first-party YouTube ad requests; sponsored video playback is not guaranteed to be ad-free. Aggressive also checks first-party domains and common ad paths and hides more ad slots. Off disables these filters. Direct navigation remains available.
 - Regular choices store exact hostnames on the device until reset. Private windows start on Standard and discard choices when closed. Per-page totals and the first 30 blocked domains stay in memory. Counts measure blocked requests, not the number of ads.
 - The browser reads the lists locally. New versions ship with the app. To refresh before a build, run `node scripts/refresh-filters.cjs` and re-run tests. Review new data and terms before distribution.
 - [HaGeZi Multi Light](https://github.com/hagezi/dns-blocklists) is bundled unmodified as shared/filters/light.txt under GPL v3, with the license in LICENSE-HaGeZi.txt. Ordinal reads hostname rules only. The [Public Suffix List](https://publicsuffix.org/list/public_suffix_list.dat) is bundled unchanged under MPL 2.0. These datasets retain their own licenses.
@@ -101,3 +101,8 @@ Questions asked from the address bar do not include panel attachments.
 Open **Tab Library** from **Find or run** on Windows or the **Tools** menu on Android. Search the current window’s tabs by title or address, see their site groups and exact duplicate addresses, and switch without reopening a page.
 
 **Settings → VPN setup** links to Proton VPN Free’s official Windows or Android instructions. Proton VPN is a separate app; Ordinal does not provide, start, or verify the tunnel. The guide is only opened when you choose its link.
+
+Settings → VPN setup can now open device VPN settings on Windows and Android.
+The operating system or a separate provider app owns the connection; Ordinal does not proxy traffic or show a VPN status indicator.
+
+Use **Spaces → Save open tabs** to review and save links from this window as a new Space. Use **Ask → Saved prompts** to save a draft or edit a custom prompt without sending it. Both stay on this device and are unavailable in private windows.
