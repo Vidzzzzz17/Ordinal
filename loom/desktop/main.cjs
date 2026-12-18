@@ -54,9 +54,10 @@ if (workspacePreview) {
   app.setPath("userData", profile);
   app.setPath("sessionData", profile);
 }
-if (process.argv.includes("--smoke-test"))
+if (process.argv.includes("--smoke-test") || process.argv.includes("--local-model-smoke"))
   app.setPath("userData", path.join(__dirname, "../tools/test-profile"));
 let windows = new Set();
+let normalWindows = 0;
 let bookmarks = [];
 const bookmarkPath = () => path.join(app.getPath("userData"), "bookmarks.json");
 function createWindow(privateMode = false) {
@@ -79,6 +80,7 @@ function createWindow(privateMode = false) {
     },
   });
   windows.add(win);
+  if (!privateMode) normalWindows++;
   const ses = session.fromPartition(privatePartition || "persist:loom");
   let tabs = [],
     active = "",
@@ -587,7 +589,7 @@ function createWindow(privateMode = false) {
       if (t.view && !t.view.webContents.isDestroyed())
         t.view.webContents.close();
     windows.delete(win);
-    if (!windows.size) localEngine?.stop();
+    if (!privateMode && --normalWindows === 0) localEngine?.stop();
     if (privateMode) {
       shellSession.clearStorageData().catch(() => {});
       ses.clearStorageData().catch(() => {});
@@ -613,6 +615,11 @@ app.whenReady().then(() => {
       return win.loomAction(name, payload);
   });
   const win = createWindow();
+  if (process.argv.includes("--local-model-smoke"))
+    require("../tests/local-model-smoke.cjs")({ app, win, createWindow }).catch(error => {
+      console.error(error);
+      app.exit(1);
+    });
   if (process.argv.includes("--smoke-test"))
     require("../tests/smoke.cjs")({ app, win, createWindow }).catch((error) => {
       console.error(error);

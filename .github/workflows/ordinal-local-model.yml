@@ -21,5 +21,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm start -- --smoke-test
+      - name: Reset fixture-only app profile
+        shell: pwsh
+        run: Remove-Item -LiteralPath tools/test-profile -Recurse -Force -ErrorAction SilentlyContinue
       - name: Real CPU inference with verified pinned downloads
-        run: node tests/local-model-real.mjs
+        run: npm start -- --local-model-smoke
