@@ -1,5 +1,5 @@
 // Read only the tabs supplied by the current window; never store or transmit URLs.
-function tabLibraryGroups(tabs, query) {
+function tabLibraryGroups(tabs, query, duplicatesOnly = false) {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const counts = new Map();
   const groups = new Map();
@@ -7,6 +7,7 @@ function tabLibraryGroups(tabs, query) {
     if (tab.url) counts.set(tab.url, (counts.get(tab.url) || 0) + 1);
   }
   for (const tab of tabs) {
+    if (duplicatesOnly && (!tab.url || counts.get(tab.url) < 2)) continue;
     const haystack = [tab.title, tab.url].join(" ").toLowerCase();
     if (!terms.every((term) => haystack.includes(term))) continue;
     let host = "New tabs";
@@ -29,10 +30,17 @@ function showTabLibrary() {
   const status = element("p");
   status.setAttribute("role", "status");
   const results = element("div");
-  body.append(search, status, results);
+  let duplicatesOnly = false;
+  const duplicateFilter = button("Only duplicate addresses", () => {
+    duplicatesOnly = !duplicatesOnly;
+    duplicateFilter.setAttribute("aria-pressed", String(duplicatesOnly));
+    filter();
+  }, "side-link");
+  duplicateFilter.setAttribute("aria-pressed", "false");
+  body.append(search, duplicateFilter, element("p", "Use ↑ and ↓ to move between matches; Enter switches tabs."), status, results);
 
   function filter() {
-    const groups = tabLibraryGroups(state.tabs, search.value);
+    const groups = tabLibraryGroups(state.tabs, search.value, duplicatesOnly);
     results.replaceChildren();
     let matches = 0;
     for (const [host, entries] of groups) {
@@ -40,6 +48,11 @@ function showTabLibrary() {
       for (const { tab, copies } of entries) {
         matches++;
         const row = button(tab.title || "New tab", () => {
+          if (!state.tabs.some((current) => current.id === tab.id)) {
+            filter();
+            search.focus();
+            return;
+          }
           closeModal();
           call("select", tab.id);
         }, "bookmark-link");
@@ -54,14 +67,31 @@ function showTabLibrary() {
     }
     status.textContent = matches
       ? matches + (matches === 1 ? " open tab found" : " open tabs found")
-      : "No open tabs match.";
+      : duplicatesOnly ? "No duplicate addresses match." : "No open tabs match.";
   }
   search.oninput = filter;
   search.onkeydown = (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      const rows = [...results.querySelectorAll("button")];
+      if (rows.length) {
+        event.preventDefault();
+        rows[event.key === "ArrowDown" ? 0 : rows.length - 1].focus();
+      }
+    }
     if (event.key === "Enter" && results.querySelectorAll("button").length === 1) {
       event.preventDefault();
       results.querySelector("button").click();
     }
+  };
+  results.onkeydown = (event) => {
+    if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+    const rows = [...results.querySelectorAll("button")];
+    const index = rows.indexOf(document.activeElement);
+    if (index < 0) return;
+    event.preventDefault();
+    const next = index + (event.key === "ArrowDown" ? 1 : -1);
+    if (next >= 0 && next < rows.length) rows[next].focus();
+    else search.focus();
   };
   filter();
   search.focus();
