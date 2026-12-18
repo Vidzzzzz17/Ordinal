@@ -364,7 +364,7 @@ function createWindow(privateMode = false) {
         try{
           let file=bundledSearch();
           if(!fs.existsSync(file)){
-            const result=await dialog.showOpenDialog(win,{title:"Select verified Substrate Search 0.7 Windows EXE",properties:["openFile"],filters:[{name:"Windows application",extensions:["exe"]}]});
+            const result=await dialog.showOpenDialog(win,{title:"Select verified Substrate Search 0.8 Windows EXE",properties:["openFile"],filters:[{name:"Windows application",extensions:["exe"]}]});
             if(result.canceled)return {canceled:true};
             file=result.filePaths[0];
           }

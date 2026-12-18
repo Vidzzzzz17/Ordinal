@@ -4,10 +4,10 @@ const path=require("node:path");
 const os=require("node:os");
 const {createHash}=require("node:crypto");
 const {spawn,spawnSync}=require("node:child_process");
-const HASH="f981dbfb3ca1e740c6a5b51b5b19ccf83a4ad627d50dc87b065a3eba8892335a";
+const HASH="3387f489c4f9bc2fbd44c77bddccf46799db5ea1805bfd98694fac3f6d558dd7";
 async function digest(file){
  const info=await fsp.lstat(file);
- if(!info.isFile()||info.isSymbolicLink()||info.size>250_000_000) throw Error("Choose the verified Substrate Search 0.7 Windows EXE.");
+ if(!info.isFile()||info.isSymbolicLink()||info.size>250_000_000) throw Error("Choose the verified Substrate Search 0.8 Windows EXE.");
  const hash=createHash("sha256"); for await(const data of fs.createReadStream(file)) hash.update(data); return hash.digest("hex");
 }
 function localSearchUrl(raw,origin){
@@ -23,7 +23,7 @@ class Companion{
   this.starting=true; const gen=++this.generation;
   let dir,child;
   try{
-   if(await digest(file)!==HASH)throw Error("Search EXE checksum did not match the verified 0.7 build.");
+   if(await digest(file)!==HASH)throw Error("Search EXE checksum did not match the verified 0.8 build.");
    dir=await fsp.mkdtemp(path.join(os.tmpdir(),"ordinal-search-"));
    const exe=path.join(dir,"Substrate-Search.exe");
    await fsp.copyFile(file,exe,fs.constants.COPYFILE_EXCL);
@@ -38,7 +38,7 @@ class Companion{
     child.stdout.on("data",chunk=>{buf=(buf+chunk.toString("utf8")).slice(-8192);const match=buf.match(/(?:^|\r?\n)Search at (http:\/\/127\.0\.0\.1:\d{1,5})\r?\n/);if(match)done(null,match[1]);});
    });
    const response=await fetch(origin+"/",{redirect:"error",signal:AbortSignal.timeout(5000)});
-   if(!response.ok||!(await response.text()).includes("Substrate Search 0.7 · Searches this index"))throw Error("Unexpected local companion response.");
+   if(!response.ok||!(await response.text()).includes("Substrate Search 0.8 · Searches this index"))throw Error("Unexpected local companion response.");
    if(gen!==this.generation||child.exitCode!==null)throw Error("Search was stopped.");
    this.origin=origin;return origin;
   }catch(e){this.stop();if(dir&&!child)await fsp.rm(dir,{recursive:true,force:true}).catch(()=>{});throw e;}

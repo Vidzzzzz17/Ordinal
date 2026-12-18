@@ -108,3 +108,7 @@ The operating system or a separate provider app owns the connection; Ordinal doe
 Use **Spaces → Save open tabs** to review and save links from this window as a new Space. Use **Ask → Saved prompts** to save a draft or edit a custom prompt without sending it. Both stay on this device and are unavailable in private windows.
 
 **Restore or update a Space:** Save open tabs to a new or existing Space (duplicates are skipped), then use **Open saved pages** inside a Space to review and open up to eight URLs together. Already-open tabs in the same window aren’t duplicated. No pages open until you confirm. On Windows, **Ctrl+Shift+A** opens Tab Library even when a website has focus; on Android it remains in More options.
+
+### Local Substrate Search 0.8 (Windows preview)
+
+In Settings → Search provider, start the checksum-pinned Substrate Search 0.8 companion and select Use Substrate Search. The companion is optional and searches a local index (171 seeded entries on a fresh profile), not the whole web. Existing local indexes are preserved. Private windows cannot use the companion, and an unavailable local provider never silently forwards queries to web search. The verified owner-private integrated package will be staged in Substrate-Search only after test completion. Normal web search remains the default.

@@ -27,6 +27,6 @@ module.exports=async({app,win,createWindow})=>{
  assert.match((await win.loomAction("init")).tabs.at(-1).url,/^http:\/\/127\.0\.0\.1:\d+\//);
  await win.loomAction("search-stop");
  assert.match((await win.loomAction("navigate","secret after stop")).error,/not running/);
- console.log("Actual Search 0.7 companion: address and home search returned loopback results; private access and stopped service fail closed.");
+ console.log("Actual Search 0.8 companion: address and home search returned loopback results; private access and stopped service fail closed.");
  app.quit();
 };

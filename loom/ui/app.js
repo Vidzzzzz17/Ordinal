@@ -462,7 +462,7 @@ async function searchSettings(){
   body.append(note);
   const update=async()=>{
     const info=await call("search-status");
-    note.textContent=(info.provider==="substrate"?"Substrate Search selected":"Web search selected")+" · "+(info.running?"Local companion running":info.bundled?"Local companion bundled; start it below":"Select the verified standalone Substrate Search 0.7 EXE to start.");
+    note.textContent=(info.provider==="substrate"?"Substrate Search selected":"Web search selected")+" · "+(info.running?"Local companion running":info.bundled?"Local companion bundled; start it below":"Select the verified standalone Substrate Search 0.8 EXE to start.");
   };
   body.append(button("Use web search (DuckDuckGo)",async()=>{await call("search-provider","web");await update();},"secondary"),
   button("Use Substrate Search",async()=>{await call("search-provider","substrate");await update();},"secondary"),
