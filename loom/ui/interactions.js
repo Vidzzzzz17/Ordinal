@@ -9,7 +9,7 @@ function setMode(mode) {
   }
   $("search-form").classList.toggle("asking", mode === "ask");
   $("search").placeholder =
-    mode === "ask" ? "Ask Ordinal" : "Search the web or enter an address";
+    mode === "ask" ? "Ask Ordinal" : state.searchProvider === "substrate" ? "Search Substrate or enter an address" : "Search the web or enter an address";
   $("search").focus();
 }
 $("mode-web").onclick = () => setMode("web");

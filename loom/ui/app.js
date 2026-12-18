@@ -83,7 +83,10 @@ function render(s) {
   if (s.privateMode) document.body.dataset.art = "meadow";
   document.body.dataset.platform = s.platform || "preview";
   document.body.classList.toggle("private", s.privateMode);
-  if (window.loom) $("address").placeholder = s.searchProvider === "substrate" ? "Search Substrate or enter an address" : "Search the web or enter an address";
+  if (window.loom) {
+    $("address").placeholder = s.searchProvider === "substrate" ? "Search Substrate or enter an address" : "Search the web or enter an address";
+    $("search").placeholder = searchMode === "ask" ? "Ask Ordinal" : s.searchProvider === "substrate" ? "Search Substrate or enter an address" : "Search the web or enter an address";
+  }
   $("spaces").hidden = s.privateMode;
   $("tab-count").textContent = s.tabs.length;
   $("mobile-tabs").textContent = s.tabs.length;
@@ -427,7 +430,7 @@ function settings() {
     body.append(
       button("Wallpaper", appearance, "side-link", "image"),
       button("Model connection", aiSettings, "side-link", "settings-2"),
-      ...(window.loom ? [button("Search provider", searchSettings, "side-link", "search")] : []),
+      ...(window.loom && state.searchSupported ? [button("Search provider", searchSettings, "side-link", "search")] : []),
     );
   body.append(
     button("Privacy and blocking", privacy, "side-link", "shield-check"),

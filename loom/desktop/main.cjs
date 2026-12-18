@@ -21,6 +21,7 @@ const {
 const ai = require("../shared/ai.cjs");
 const { Companion, localSearchUrl } = require("./search-companion.cjs");
 const search = new Companion();
+const searchSupported=process.platform==="win32"&&process.arch==="x64";
 const searchPath = () => path.join(app.getPath("userData"),"search-provider.json");
 function selectedSearch(){
  try{return JSON.parse(fs.readFileSync(searchPath(),"utf8")).provider==="substrate"?"substrate":"web";}catch{return "web";}
@@ -164,7 +165,8 @@ function createWindow(privateMode = false) {
       appVersion: app.getVersion(),
       workspacePreview,
       privateMode,
-      searchProvider: privateMode ? "web" : selectedSearch(),
+      searchSupported,
+      searchProvider: privateMode || !searchSupported ? "web" : selectedSearch(),
       localSearchRunning: !privateMode && !!search.origin,
       blockEnabled: mode !== "off",
       protection: {
@@ -339,7 +341,7 @@ function createWindow(privateMode = false) {
   }
   async function action(name, payload) {
     const t = tabs.find((t) => t.id === active);
-    if (["navigate","new"].includes(name) && typeof payload==="string" && payload.trim() && !privateMode && selectedSearch()==="substrate") {
+    if (["navigate","new"].includes(name) && typeof payload==="string" && payload.trim() && !privateMode && searchSupported && selectedSearch()==="substrate") {
       const normal=destination(payload);
       // destination's query branch (not an explicitly typed DuckDuckGo URL).
       const isQuery=normal==="https://duckduckgo.com/?q="+encodeURIComponent(payload.trim()) && !/^https?:\/\//i.test(payload.trim());
@@ -350,15 +352,15 @@ function createWindow(privateMode = false) {
     }
     switch (name) {
       case "search-status":
-        if(privateMode)return {error:"Local Search is unavailable in private windows."};
+        if(privateMode||!searchSupported)return {error:"Local Search is unavailable in private windows or on unsupported platforms."};
         return {provider:selectedSearch(),running:!!search.origin,bundled:fs.existsSync(bundledSearch())};
       case "search-provider":
-        if(privateMode || !["web","substrate"].includes(payload))return {error:"Invalid search provider."};
+        if(privateMode || !searchSupported || !["web","substrate"].includes(payload))return {error:"Invalid search provider."};
         fs.writeFileSync(searchPath(),JSON.stringify({provider:payload}));
         for(const w of windows)if(!w.isDestroyed())w.loomAction("init");
         return {ok:true};
       case "search-start":
-        if(privateMode || payload!=="start")return {error:"Search start requires an explicit normal-window action."};
+        if(privateMode || !searchSupported || payload!=="start")return {error:"Search start requires an explicit normal-window action."};
         try{
           let file=bundledSearch();
           if(!fs.existsSync(file)){
