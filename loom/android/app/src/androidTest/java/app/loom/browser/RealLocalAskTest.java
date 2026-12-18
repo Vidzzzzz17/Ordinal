@@ -14,9 +14,10 @@ public final class RealLocalAskTest extends InstrumentationTestCase {
   if(node.getText()!=null&&label.equalsIgnoreCase(node.getText().toString()))return node;
   for(int i=0;i<node.getChildCount();i++){AccessibilityNodeInfo child=locate(node.getChild(i),label);if(child!=null)return child;}return null;
  }
+ private AccessibilityNodeInfo findScrollable(AccessibilityNodeInfo n){if(n==null)return null;if(n.isScrollable())return n;for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo found=findScrollable(n.getChild(i));if(found!=null)return found;}return null;}
  private AccessibilityNodeInfo find(String label,long ms)throws Exception{
   long until=System.currentTimeMillis()+ms;
-  while(System.currentTimeMillis()<until){AccessibilityNodeInfo n=locate(getInstrumentation().getUiAutomation().getRootInActiveWindow(),label);if(n!=null)return n;Thread.sleep(250);}
+  int attempts=0;while(System.currentTimeMillis()<until){AccessibilityNodeInfo root=getInstrumentation().getUiAutomation().getRootInActiveWindow();AccessibilityNodeInfo n=locate(root,label);if(n!=null)return n;if(++attempts%5==0){AccessibilityNodeInfo scroll=findScrollable(root);if(scroll!=null)scroll.performAction((attempts/5)%2==0?AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD:AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);}Thread.sleep(250);}
   throw new AssertionError("Missing production runtime UI: "+label);
  }
  public void testRealLocalModelRoundTrip()throws Exception{
