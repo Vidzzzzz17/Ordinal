@@ -165,37 +165,16 @@ if (one("#download-progress")) {
       .querySelectorAll("[data-download]")
       .forEach((b) => (b.disabled = true));
     try {
-      const response = await fetch(base + "manifest.json", { signal, cache: "no-store" });
-      if (!response.ok)
-        throw Error("Download information is unavailable. Please try again.");
-      const manifest = await response.json(),
-        file = manifest[platform],
-        parts = [];
-      let loaded = 0;
-      for (const part of file.parts) {
-        const res = await fetch(base + part, { signal });
-        if (!res.ok)
-          throw Error("A download was interrupted. Please try again.");
-        const data = await res.arrayBuffer();
-        parts.push(data);
-        loaded += data.byteLength;
-        progress.value = (loaded / file.size) * 100;
-        label.textContent =
-          "Downloading Ordinal… " + Math.round(progress.value) + "%";
-      }
-      const blob = new Blob(parts, { type: "application/octet-stream" });
-      if (blob.size !== file.size)
-        throw Error("The download was incomplete. Please retry.");
-      label.textContent = "Checking your download…";
-      const hash = Array.from(
-        new Uint8Array(
-          await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()),
-        ),
-      )
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join("");
-      if (hash !== file.sha256)
-        throw Error("The download could not be verified. Please retry.");
+      const {assembleDownload} = await import("/download-integrity.js");
+      const {file, blob} = await assembleDownload({
+        base, platform, signal,
+        onProgress(loaded, size) {
+          progress.value = (loaded / size) * 100;
+          label.textContent = "Downloading Ordinal… " + Math.round(progress.value) + "%";
+        },
+        onVerify() { label.textContent = "Checking your download…"; },
+      });
+      signal.throwIfAborted();
       const url = URL.createObjectURL(blob),
         a = document.createElement("a");
       a.href = url;
