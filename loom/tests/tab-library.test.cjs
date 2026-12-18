@@ -23,3 +23,11 @@ test("search matches all terms across title and address and counts exact duplica
   assert.equal(tabLibraryGroups(tabs, "matrix").get("developer.example")[0].copies, 1);
   assert.equal(tabLibraryGroups(tabs, "not found").size, 0);
 });
+
+test("duplicate-only mode keeps all exact-address copies, excludes new tabs and applies query", () => {
+  const result = tabLibraryGroups(tabs, "", true);
+  assert.deepEqual([...result.values()].flat().map(x=>x.tab.id), ["1","2"]);
+  assert.deepEqual([...tabLibraryGroups(tabs, "reference", true).values()].flat().map(x=>x.tab.id), ["2"]);
+  assert.equal(tabLibraryGroups(tabs, "matrix", true).size, 0);
+  assert.equal(tabLibraryGroups([...tabs,{id:"6",url:"",title:"New tab"}], "", true).size,1);
+});
