@@ -27,6 +27,10 @@ export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 # Keep Gradle and the isolated emulator's AVD/profile directories separate.
 echo no | "$tools/avdmanager" create avd --force --name ordinal-preview-ci --package "$image" --path "$ANDROID_AVD_HOME/ordinal-preview-ci.avd"
+# Keep the disposable QA profile small enough for hosted runners.
+config="$ANDROID_AVD_HOME/ordinal-preview-ci.avd/config.ini"
+sed -i '/^disk.dataPartition.size=/d' "$config"
+printf '\ndisk.dataPartition.size=3072M\n' >>"$config"
 emulator="$sdk/emulator/emulator"
 test -x "$emulator"
 "$emulator" -list-avds | grep -Fx 'ordinal-preview-ci'
