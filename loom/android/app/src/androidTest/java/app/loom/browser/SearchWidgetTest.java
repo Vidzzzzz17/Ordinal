@@ -29,25 +29,32 @@ public final class SearchWidgetTest extends InstrumentationTestCase {
   try{
    assertTrue("registered provider",manager.getInstalledProviders().stream().anyMatch(p->component.equals(p.provider)));
    // Disposable instrumentation only: the real launcher has its own system binding permission.
-   getInstrumentation().getUiAutomation().adoptShellPermissionIdentity("android.permission.BIND_APPWIDGET");
-   try { assertTrue("host binding",manager.bindAppWidgetIdIfAllowed(id,component)); }
-   finally { getInstrumentation().getUiAutomation().dropShellPermissionIdentity(); }
+   boolean bound=manager.bindAppWidgetIdIfAllowed(id,component);
+   if(!bound){
+    getInstrumentation().getUiAutomation().adoptShellPermissionIdentity("android.permission.BIND_APPWIDGET");
+    try { bound=manager.bindAppWidgetIdIfAllowed(id,component); }
+    finally { getInstrumentation().getUiAutomation().dropShellPermissionIdentity(); }
+   }
+   assertTrue("host binding",bound);
    AppWidgetProviderInfo info=manager.getAppWidgetInfo(id);
    assertNotNull(info);
-   new SearchWidgetProvider().onUpdate(ctx,manager,new int[]{id});
    getInstrumentation().runOnMainSync(()->{
     host.startListening();
     widget[0]=host.createView(activity,id,info);
     ((FrameLayout)activity.findViewById(android.R.id.content)).addView(widget[0],new FrameLayout.LayoutParams(500,120));
    });
+   new SearchWidgetProvider().onUpdate(ctx,manager,new int[]{id});
    int before=((List<?>)field(activity,"tabs")).size();
    final View[] button=new View[1];
    end=System.currentTimeMillis()+15000;
    while(button[0]==null&&System.currentTimeMillis()<end){
-    getInstrumentation().runOnMainSync(()->button[0]=widget[0].findViewById(R.id.widget_search));
+    getInstrumentation().runOnMainSync(()->{
+     View candidate=widget[0].findViewById(R.id.widget_search);
+     if(candidate!=null&&candidate.hasOnClickListeners())button[0]=candidate;
+    });
     if(button[0]==null)Thread.sleep(100);
    }
-   assertNotNull(button[0]);
+   assertNotNull("rendered widget with actual pending intent",button[0]);
    getInstrumentation().runOnMainSync(()->assertTrue(button[0].performClick()));
    end=System.currentTimeMillis()+15000;
    while(((List<?>)field(activity,"tabs")).size()==before&&System.currentTimeMillis()<end)Thread.sleep(100);

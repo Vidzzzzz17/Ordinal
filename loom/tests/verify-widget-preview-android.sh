@@ -59,7 +59,7 @@ grep -E 'ResumedActivity.*app\.loom\.browser\.workspacepreview/app\.loom\.browse
 echo 'Exact Ordinal Workspace Preview APK installed and stayed in the Android 15 foreground.'
 test -f "$2"
 adb install "$2"
-adb shell cmd appwidget grantbind --package "$package" --user 0
 adb shell am force-stop "$package"
+adb shell appwidget grantbind --package "$package"
 adb shell am instrument -w -r "$package.test/android.test.InstrumentationTestRunner" | tee "$RUNNER_TEMP/ordinal-widget-test.txt"
 grep -Eq 'OK \(1 test\)' "$RUNNER_TEMP/ordinal-widget-test.txt"
