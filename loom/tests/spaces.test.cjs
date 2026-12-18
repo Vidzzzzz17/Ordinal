@@ -146,3 +146,20 @@ test("opening saved pages reuses open tabs and never opens stale or unsupported 
   assert.throws(() => spaces.planSpaceOpen(collection, ["file:///local"], []), /changed/);
   assert.throws(() => spaces.planSpaceOpen(collection, Array(9).fill("https://example.test"), []), /Choose 1 to 8/);
 });
+
+test("copy saved page preserves source and other pages, rejects duplicate, stale and full destinations", () => {
+  const page = {url: "https://example.test/a", title: "Original"};
+  const from = {name: "Work", links: [page]};
+  const to = {name: "Research", links: [{url: "https://example.test/b", title: "Existing"}]};
+  const original = [from, to];
+  const next = spaces.copySavedPage(original, "Work", "Research", page.url);
+  assert.deepEqual(next, [from, {name: "Research", links: [...to.links, page]}]);
+  assert.equal(original[1].links.length, 1);
+  assert.throws(() => spaces.copySavedPage(next, "Work", "Research", page.url), /already saved/);
+  assert.throws(() => spaces.copySavedPage(original, "Work", "Work", page.url), /another Space/);
+  assert.throws(() => spaces.copySavedPage(original, "Work", "Research", "https://stale.test"), /changed/);
+  assert.throws(() => spaces.copySavedPage(original, "Work", "Missing", page.url), /changed/);
+  assert.throws(() => spaces.copySavedPage(original, "Work", "Research", "file:///private"), /changed/);
+  const full = {name: "Full", links: Array.from({length: 50}, (_, i) => ({url: "https://full.test/" + i, title: "Page " + i}))};
+  assert.throws(() => spaces.copySavedPage([from,full], "Work", "Full", page.url), /50 pages/);
+});

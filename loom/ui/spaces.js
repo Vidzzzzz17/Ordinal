@@ -227,6 +227,29 @@ function showSpaces() {
     update();
     fields[0]?.focus();
   }
+  function copyPage(from, link) {
+    if (state.privateMode) return;
+    let groups;
+    try { groups = read(); }
+    catch { return toast("Saved Spaces could not be opened."); }
+    const targets = groups.filter((group) => group.name !== from);
+    if (!targets.length) return toast("Create another Space first.");
+    const destination = element("select", null, "config-input");
+    destination.setAttribute("aria-label", "Copy page to");
+    for (const group of targets) {
+      const option = element("option", group.name);
+      option.value = group.name;
+      destination.append(option);
+    }
+    toolbar("Copy saved page", [
+      element("p", link.title + " · " + link.url),
+      element("p", "Choose another Space. The original stays saved; no pages open or upload."),
+      destination,
+      action("Copy page", () => save((current) => api.copySavedPage(current, from, destination.value, link.url), () => detail(from))),
+      action("Cancel copy", () => detail(from)),
+    ]);
+    destination.focus();
+  }
   function detail(name) {
     const group = read().find((g) => g.name === name);
     if (!group) return list();
@@ -258,7 +281,9 @@ function showSpaces() {
       open.append(element("small", link.url));
       const remove = button("", () => change((links) => links.filter((l) => l.url !== link.url)), "", "x");
       remove.setAttribute("aria-label", "Remove " + link.title + " from Space");
-      row.append(open, remove);
+      const copy = action("Copy", () => copyPage(name, link));
+      copy.setAttribute("aria-label", "Copy " + link.title + " to another Space");
+      row.append(open, copy, remove);
       body.append(row);
     }
     const removeSpace = action("Remove Space", () => {
