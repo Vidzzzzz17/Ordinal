@@ -63,24 +63,21 @@ async function verify(parts) {
     for (const term of ["0.6.1", 'data-release="workspace"', "Debug-signed", "not signed", "does not copy its data"])
       assert.ok(html.includes(term), "Missing release note: " + term);
     assert.match(await (await fetch(base + "/download/")).text(), /\/workspace-preview\//);
+    const { assembleDownload } = await import("./dist/download-integrity.js");
     for (const [prefix, expected] of [["/downloads/", oldFiles], ["/workspace-preview/files/", parts]]) {
       const published = await fetch(base + prefix + "manifest.json");
       assert.equal(published.status, 200);
       assert.deepEqual(await published.json(), expected);
+      // Exercise the same verification path as an actual browser download.
       for (const [platform, info] of Object.entries(expected)) {
-        const hash = crypto.createHash("sha256");
-        let received = 0;
-        for (const part of info.parts) {
-          const res = await fetch(base + prefix + part);
-          assert.equal(res.status, 200);
-          const bytes = Buffer.from(await res.arrayBuffer());
-          assert.ok(bytes.length <= limit);
-          received += bytes.length;
-          hash.update(bytes);
-        }
-        assert.equal(received, info.size);
-        assert.equal(hash.digest("hex"), info.sha256);
-        console.log("Served and verified " + prefix + platform + ": " + info.name + " (" + received + " bytes), SHA-256 " + info.sha256);
+        const { file, blob } = await assembleDownload({
+          base: prefix, platform,
+          signal: AbortSignal.timeout(120000),
+          fetcher: (route, options) => fetch(base + route, options),
+        });
+        assert.deepEqual(file, info);
+        assert.equal(blob.size, info.size);
+        console.log("Served and verified " + prefix + platform + ": " + info.name + " (" + blob.size + " bytes), SHA-256 " + info.sha256);
       }
     }
   } finally { server.kill(); }
