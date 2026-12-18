@@ -27,7 +27,11 @@ public final class SearchWidgetTest extends InstrumentationTestCase {
   int id=host.allocateAppWidgetId();
   final AppWidgetHostView[] widget=new AppWidgetHostView[1];
   try{
-   assertTrue(manager.bindAppWidgetIdIfAllowed(id,component));
+   assertTrue("registered provider",manager.getInstalledProviders().stream().anyMatch(p->component.equals(p.provider)));
+   // Disposable instrumentation only: the real launcher has its own system binding permission.
+   getInstrumentation().getUiAutomation().adoptShellPermissionIdentity("android.permission.BIND_APPWIDGET");
+   try { assertTrue("host binding",manager.bindAppWidgetIdIfAllowed(id,component)); }
+   finally { getInstrumentation().getUiAutomation().dropShellPermissionIdentity(); }
    AppWidgetProviderInfo info=manager.getAppWidgetInfo(id);
    assertNotNull(info);
    new SearchWidgetProvider().onUpdate(ctx,manager,new int[]{id});
