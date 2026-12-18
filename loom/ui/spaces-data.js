@@ -164,6 +164,16 @@
       return { ...group, links: [...byUrl.values()] };
     });
   }
+  function copySavedPage(groups, from, to, value) {
+    if (from === to) throw new Error("Choose another Space.");
+    const source = groups.find((g) => g.name === from);
+    const destination = groups.find((g) => g.name === to);
+    const url = safePage(value);
+    const link = source && url && cleanLinks(source.links).find((entry) => entry.url === url);
+    if (!link || !destination) throw new Error("A saved page or Space changed. Go back and review.");
+    if (destination.links.some((entry) => entry.url === url)) throw new Error("This page is already saved in that Space.");
+    return appendToSpace(groups, to, [link]);
+  }
   function planSpaceOpen(space, selected, currentTabs) {
     if (!space) throw new Error("That Space no longer exists.");
     if (!selected.length || selected.length > MAX_OPEN_SELECTION)
@@ -178,7 +188,7 @@
       existingIds: links.filter((link) => open.has(link.url)).map((link) => open.get(link.url)),
     };
   }
-  const api = { appendToSpace, planSpaceOpen, MAX_OPEN_SELECTION, openTabPages, confirmOpenTabPages, MAX_LINKS, MAX_MARKDOWN, MAX_BACKUP, backupName, safePage, cleanLinks, label, read, write, arcMarkdown, addGroups, backupMarkdown, searchLinks, renameGroup };
+  const api = { copySavedPage, appendToSpace, planSpaceOpen, MAX_OPEN_SELECTION, openTabPages, confirmOpenTabPages, MAX_LINKS, MAX_MARKDOWN, MAX_BACKUP, backupName, safePage, cleanLinks, label, read, write, arcMarkdown, addGroups, backupMarkdown, searchLinks, renameGroup };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.OrdinalSpaces = api;
 })(globalThis);
