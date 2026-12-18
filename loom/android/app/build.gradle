@@ -4,6 +4,8 @@ def workspacePreview = providers.gradleProperty('ordinalWorkspacePreview').orEls
 android {
     namespace 'app.loom.browser'
     compileSdk 35
+    useLibrary 'android.test.runner', false
+    useLibrary 'android.test.base', false
     defaultConfig {
         applicationId(workspacePreview ? 'app.loom.browser.workspacepreview' : 'app.loom.browser')
         testInstrumentationRunner 'android.test.InstrumentationTestRunner'
