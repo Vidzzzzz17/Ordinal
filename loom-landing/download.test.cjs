@@ -1,9 +1,9 @@
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const {createHash, webcrypto} = require("node:crypto");
-let validateReleaseFile, readExactPart, assembleDownload;
+let validateReleaseFile, readExactPart, assembleDownload, checkReleaseAvailability;
 require("node:test").before(async () => {
-  ({validateReleaseFile, readExactPart, assembleDownload} = await import("./dist/download-integrity.js"));
+  ({validateReleaseFile, readExactPart, assembleDownload, checkReleaseAvailability} = await import("./dist/download-integrity.js"));
 });
 const size = 8 * 1024 * 1024;
 const base = "/downloads/";
@@ -94,4 +94,72 @@ test("Cancel during checksum verification never returns a saveable file", async 
       return hash;
     },
   }), {name:"AbortError"});
+});
+
+test("transient CDN failure retries the same chunk exactly once and preserves checksum/progress", async () => {
+  const f = fixture(), attempts = [], progress = [], retried = [];
+  const fetcher = async (url, options) => {
+    attempts.push(url);
+    if (url.endsWith("windows-00.bin") && attempts.filter(u => u === url).length === 1)
+      return new Response("temporary failure", {status:503});
+    return f.fetcher(url, options);
+  };
+  const result = await assembleDownload({base, platform:"windows", signal:new AbortController().signal, fetcher, digest,
+    onRetry:name => retried.push(name), onProgress:loaded => progress.push(loaded)});
+  assert.equal(result.blob.size, f.data.length);
+  assert.deepEqual(attempts,[base+"manifest.json",base+"windows-00.bin",base+"windows-00.bin"]);
+  assert.deepEqual(retried,["windows-00.bin"]);
+  assert.deepEqual(progress,[f.data.length]);
+});
+test("stalled release request times out after one retry instead of leaving the page stuck", async () => {
+  let attempts = 0, retries = 0;
+  const stall = (_url, {signal}) => new Promise((resolve,reject) => {
+    attempts++;
+    signal.addEventListener("abort", () => reject(signal.reason), {once:true});
+  });
+  await assert.rejects(assembleDownload({base, platform:"windows", signal:new AbortController().signal, fetcher:stall, digest,
+    requestTimeoutMs:10, onRetry:() => retries++}), /download timed out/i);
+  assert.equal(attempts,2); assert.equal(retries,1);
+});
+test("user cancellation never retries a transient or in-progress request", async () => {
+  let attempts = 0, retries = 0;
+  const parent = new AbortController();
+  const fetcher = (_url, {signal}) => {
+    attempts++;
+    return new Promise((resolve,reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), {once:true});
+      parent.abort();
+    });
+  };
+  await assert.rejects(assembleDownload({base,platform:"windows",signal:parent.signal,fetcher,digest,onRetry:() => retries++}), {name:"AbortError"});
+  assert.equal(attempts,1); assert.equal(retries,0);
+});
+test("huge manifest and corrupt part are refused without retry or saving", async () => {
+  let calls = 0;
+  const options = {base,platform:"windows",signal:new AbortController().signal,digest};
+  await assert.rejects(assembleDownload({...options,fetcher:async () => {calls++;return new Response("x".repeat(33*1024));}}), /too large/);
+  assert.equal(calls,1);
+  const f = fixture();
+  calls=0;
+  await assert.rejects(assembleDownload({...options,fetcher:async (url,opts) => {
+    calls++;return url.endsWith(".json") ? f.fetcher(url,opts) : new Response(new Uint8Array(1023));
+  }}), /incomplete/);
+  assert.equal(calls,2);
+});
+test("status validates channel and exact named files, rejecting HTML fallbacks and wrong lengths", async () => {
+  const windows = fixture().file;
+  const android = {...windows,name:"Ordinal-Android-0.6.0.apk",parts:["android-00.bin"]};
+  const manifest = {windows,android};
+  const calls = [];
+  const fetcher = async (url,options) => {
+    calls.push([url,options.method,options.redirect]);
+    if (url.endsWith(".json")) return Response.json(manifest);
+    return new Response(null,{headers:{"content-type":url.includes("android")?"text/html":"application/octet-stream","content-length":String(windows.size)}});
+  };
+  assert.deepEqual(await checkReleaseAvailability({base, signal:new AbortController().signal,fetcher}),{total:2,reachable:1});
+  assert.ok(calls.every(c=>c[2]==="error"));
+  manifest.android = {...android,parts:["../bad"]};
+  calls.length=0;
+  await assert.rejects(checkReleaseAvailability({base,signal:new AbortController().signal,fetcher}),/invalid/);
+  assert.equal(calls.length,1);
 });

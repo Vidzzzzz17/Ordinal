@@ -1,0 +1,21 @@
+name: Ordinal live download and timeout audit
+on:
+  push:
+    branches: [fix/ordinal-download-recovery]
+permissions:
+  contents: read
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Unit regressions for bounded requests, integrity and cancellation
+        run: node --test loom-landing/download.test.cjs
+      - name: Read-only live verification of stable and workspace preview downloads
+        run: node loom-landing/audit-live-downloads.cjs

@@ -115,25 +115,14 @@ if (one("#check")) {
     one("#check").disabled = true;
     one("#health").textContent = "Checking release files…";
     try {
-      const manifest = await (
-        await fetch("/downloads/manifest.json", { cache: "no-store" })
-      ).json();
-      const parts = Object.values(manifest).flatMap((f) => f.parts);
-      const results = await Promise.all(
-        parts.map(
-          async (part) =>
-            (
-              await fetch("/downloads/" + part, {
-                method: "HEAD",
-                cache: "no-store",
-              })
-            ).ok,
-        ),
-      );
+      const {checkReleaseAvailability} = await import("/download-integrity.js");
+      const result = await checkReleaseAvailability({
+        base: "/downloads/", signal: AbortSignal.timeout(30000), requestTimeoutMs: 10000,
+      });
       one("#health").textContent =
-        results.length && results.every(Boolean)
-          ? "All " + parts.length + " release files are reachable."
-          : "Some release files are unavailable.";
+        result.total && result.reachable === result.total
+          ? "All " + result.total + " stable release files are reachable."
+          : result.reachable + " of " + result.total + " stable release files are reachable.";
     } catch {
       one("#health").textContent = "Could not reach the release files.";
     } finally {
@@ -172,6 +161,7 @@ if (one("#download-progress")) {
           progress.value = (loaded / size) * 100;
           label.textContent = "Downloading Ordinal… " + Math.round(progress.value) + "%";
         },
+        onRetry() { label.textContent = "Connection interrupted. Retrying once…"; },
         onVerify() { label.textContent = "Checking your download…"; },
       });
       signal.throwIfAborted();
