@@ -25,6 +25,7 @@ async function call(action, payload) {
   if (window.loom) {
     const result = await window.loom.call(action, payload);
     if (result?.tabs) render(result);
+    if (result?.error && ["navigate","new"].includes(action)) toast(result.error);
     return result;
   }
   if (isAndroid) {
@@ -82,6 +83,7 @@ function render(s) {
   if (s.privateMode) document.body.dataset.art = "meadow";
   document.body.dataset.platform = s.platform || "preview";
   document.body.classList.toggle("private", s.privateMode);
+  if (window.loom) $("address").placeholder = s.searchProvider === "substrate" ? "Search Substrate or enter an address" : "Search the web or enter an address";
   $("spaces").hidden = s.privateMode;
   $("tab-count").textContent = s.tabs.length;
   $("mobile-tabs").textContent = s.tabs.length;
@@ -382,7 +384,7 @@ function about() {
       : "Version " + (state.appVersion || "0.6.0") + " · Preview for Windows and Android."),
     element(
       "p",
-      "Search uses DuckDuckGo. Ask uses a model you connect through Ollama.",
+      window.loom ? "Search provider and Ask model can be selected in Settings. Substrate Search is local-only." : "Search uses DuckDuckGo. Ask uses a model you connect through Ollama.",
     ),
   );
 }
@@ -424,7 +426,8 @@ function settings() {
   if (!state.privateMode)
     body.append(
       button("Wallpaper", appearance, "side-link", "image"),
-      button("Ollama connection", aiSettings, "side-link", "settings-2"),
+      button("Model connection", aiSettings, "side-link", "settings-2"),
+      ...(window.loom ? [button("Search provider", searchSettings, "side-link", "search")] : []),
     );
   body.append(
     button("Privacy and blocking", privacy, "side-link", "shield-check"),
@@ -448,6 +451,21 @@ function settings() {
     "secondary",
   );
   body.append(clear);
+}
+async function searchSettings(){
+  const body=modal("Search provider");
+  body.append(element("p","DuckDuckGo searches the web. Substrate Search runs on this PC and searches its local indexed collection, not the entire internet. Queries stay local; no automatic web fallback. Private windows always use their ordinary web search."));
+  const note=element("p","Checking Search companion…");
+  body.append(note);
+  const update=async()=>{
+    const info=await call("search-status");
+    note.textContent=(info.provider==="substrate"?"Substrate Search selected":"Web search selected")+" · "+(info.running?"Local companion running":info.bundled?"Local companion bundled; start it below":"Select the verified standalone Substrate Search 0.7 EXE to start.");
+  };
+  body.append(button("Use web search (DuckDuckGo)",async()=>{await call("search-provider","web");await update();},"secondary"),
+  button("Use Substrate Search",async()=>{await call("search-provider","substrate");await update();},"secondary"),
+  button("Start local Search",async()=>{note.textContent="Starting verified companion…";const r=await call("search-start","start");if(r.error){note.textContent=r.error;return;}await update();},"secondary"),
+  button("Stop local Search",async()=>{await call("search-stop");await update();},"secondary"));
+  await update();
 }
 function appearance() {
   const body = modal("Wallpaper");

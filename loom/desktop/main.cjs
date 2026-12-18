@@ -19,6 +19,14 @@ const {
   ruleCount,
 } = require("../shared/protection.cjs");
 const ai = require("../shared/ai.cjs");
+const { Companion, localSearchUrl } = require("./search-companion.cjs");
+const search = new Companion();
+const searchPath = () => path.join(app.getPath("userData"),"search-provider.json");
+function selectedSearch(){
+ try{return JSON.parse(fs.readFileSync(searchPath(),"utf8")).provider==="substrate"?"substrate":"web";}catch{return "web";}
+}
+const bundledSearch=()=>path.join(process.resourcesPath,"Substrate-Search.exe");
+app.on("before-quit",()=>search.stop());
 let localEngine, localBusy = false;
 const localSupported = process.platform === "win32" && process.arch === "x64" && !!process.env.LOCALAPPDATA;
 async function getLocalEngine() {
@@ -156,6 +164,8 @@ function createWindow(privateMode = false) {
       appVersion: app.getVersion(),
       workspacePreview,
       privateMode,
+      searchProvider: privateMode ? "web" : selectedSearch(),
+      localSearchRunning: !privateMode && !!search.origin,
       blockEnabled: mode !== "off",
       protection: {
         site,
@@ -329,7 +339,39 @@ function createWindow(privateMode = false) {
   }
   async function action(name, payload) {
     const t = tabs.find((t) => t.id === active);
+    if (["navigate","new"].includes(name) && typeof payload==="string" && payload.trim() && !privateMode && selectedSearch()==="substrate") {
+      const normal=destination(payload);
+      // destination's query branch (not an explicitly typed DuckDuckGo URL).
+      const isQuery=normal==="https://duckduckgo.com/?q="+encodeURIComponent(payload.trim()) && !/^https?:\/\//i.test(payload.trim());
+      if (isQuery) {
+        if (!search.origin || search.child?.exitCode!==null) return {error:"Substrate Search is not running. Start it in Settings → Search provider, or choose web search. Your query was not sent elsewhere."};
+        payload=localSearchUrl(payload,search.origin);
+      }
+    }
     switch (name) {
+      case "search-status":
+        if(privateMode)return {error:"Local Search is unavailable in private windows."};
+        return {provider:selectedSearch(),running:!!search.origin,bundled:fs.existsSync(bundledSearch())};
+      case "search-provider":
+        if(privateMode || !["web","substrate"].includes(payload))return {error:"Invalid search provider."};
+        fs.writeFileSync(searchPath(),JSON.stringify({provider:payload}));
+        for(const w of windows)if(!w.isDestroyed())w.loomAction("init");
+        return {ok:true};
+      case "search-start":
+        if(privateMode || payload!=="start")return {error:"Search start requires an explicit normal-window action."};
+        try{
+          let file=bundledSearch();
+          if(!fs.existsSync(file)){
+            const result=await dialog.showOpenDialog(win,{title:"Select verified Substrate Search 0.7 Windows EXE",properties:["openFile"],filters:[{name:"Windows application",extensions:["exe"]}]});
+            if(result.canceled)return {canceled:true};
+            file=result.filePaths[0];
+          }
+          await search.start(file);
+          push();return {ok:true};
+        }catch(error){return {error:error.message};}
+      case "search-stop":
+        if(privateMode)return {error:"Local Search is unavailable in private windows."};
+        search.stop();push();return {ok:true};
       case "split":
         panes =
           t?.view &&
@@ -589,7 +631,7 @@ function createWindow(privateMode = false) {
       if (t.view && !t.view.webContents.isDestroyed())
         t.view.webContents.close();
     windows.delete(win);
-    if (!privateMode && --normalWindows === 0) localEngine?.stop();
+    if (!privateMode && --normalWindows === 0) { localEngine?.stop(); search.stop(); }
     if (privateMode) {
       shellSession.clearStorageData().catch(() => {});
       ses.clearStorageData().catch(() => {});
@@ -609,7 +651,7 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   ipcMain.handle("loom", (event, name, payload) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    if ((name === "vpn-settings" || (typeof name === "string" && name.startsWith("ai-")) || name === "ask") && event.senderFrame !== win?.webContents.mainFrame)
+    if ((name === "vpn-settings" || (typeof name === "string" && (name.startsWith("ai-") || name.startsWith("search-"))) || name === "ask") && event.senderFrame !== win?.webContents.mainFrame)
       return { opened: false };
     if (win && event.sender === win.webContents)
       return win.loomAction(name, payload);
