@@ -429,6 +429,7 @@ function settings() {
   if (!state.privateMode)
     body.append(
       button("Wallpaper", appearance, "side-link", "image"),
+      ...(window.loom?[button("Account",accountSettings,"side-link","settings")]:[]),
       button("Model connection", aiSettings, "side-link", "settings-2"),
       ...(window.loom && state.searchSupported ? [button("Search provider", searchSettings, "side-link", "search")] : []),
     );
@@ -454,6 +455,23 @@ function settings() {
     "secondary",
   );
   body.append(clear);
+}
+async function accountSettings(){
+ const body=modal("Account");
+ body.append(element("p","Optional GitHub identity for this session. No browser history, searches, private tabs, bookmarks, or account data are synchronized. Guest mode stays available."));
+ const note=element("p","Checking account…");body.append(note);
+ const refresh=async(action="account-status")=>{
+  const info=await call(action);if(info.error){note.textContent=info.error;return;}
+  note.textContent=!info.configured?"Not configured. Set ORDINAL_GITHUB_CLIENT_ID to your registered GitHub device-enabled OAuth App client ID before launch.":info.account?"Signed in as "+info.account.login+" (session only).":info.pending?"Enter code "+info.pending.code+" at GitHub. Wait "+info.pending.wait+" seconds before checking.":"Guest mode.";
+  start.disabled=!info.configured||!!info.pending||!!info.account;
+  open.disabled=check.disabled=cancel.disabled=!info.pending;signout.disabled=!info.account;
+ };
+ const start=button("Sign in with GitHub",()=>refresh("account-start"),"secondary"),
+ open=button("Open GitHub in system browser",()=>refresh("account-open"),"secondary"),
+ check=button("Check authorization",()=>refresh("account-poll"),"secondary"),
+ cancel=button("Cancel sign-in",()=>refresh("account-cancel"),"secondary"),
+ signout=button("Sign out locally",()=>refresh("account-signout"),"secondary");
+ body.append(start,open,check,cancel,signout);await refresh();
 }
 async function searchSettings(){
   const body=modal("Search provider");
