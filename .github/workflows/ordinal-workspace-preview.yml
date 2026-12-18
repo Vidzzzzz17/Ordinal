@@ -1,7 +1,7 @@
 name: Ordinal workspace preview
 on:
   pull_request:
-    branches: ['loom/windows-android-0.2.0']
+    branches: ['loom/windows-android-0.2.0', 'feature/ordinal-spaces-and-ask']
     paths:
       - 'loom/**'
       - 'loom-landing/**'
@@ -105,6 +105,8 @@ jobs:
           pattern: ordinal-workspace-preview-*-0.6.1-*
           path: verified-packages
           merge-multiple: true
+      - name: Test the public download verification and cancellation
+        run: node --test loom-landing/download.test.cjs
       - name: Build and check isolated website candidate
         env:
           ORDINAL_DOWNLOAD_BASE: https://loom-browser.vercel.app/downloads/
