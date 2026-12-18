@@ -62,7 +62,7 @@ if (workspacePreview) {
   app.setPath("userData", profile);
   app.setPath("sessionData", profile);
 }
-if (process.argv.includes("--smoke-test") || process.argv.includes("--local-model-smoke"))
+if (process.argv.includes("--smoke-test") || process.argv.includes("--local-model-smoke") || process.argv.includes("--search-smoke"))
   app.setPath("userData", path.join(__dirname, "../tools/test-profile"));
 let windows = new Set();
 let normalWindows = 0;
@@ -657,6 +657,8 @@ app.whenReady().then(() => {
       return win.loomAction(name, payload);
   });
   const win = createWindow();
+  if (process.argv.includes("--search-smoke"))
+    require("../tests/search-smoke.cjs")({app,win,createWindow}).catch(error=>{console.error(error);search.stop();app.exit(1);});
   if (process.argv.includes("--local-model-smoke"))
     require("../tests/local-model-smoke.cjs")({ app, win, createWindow }).catch(error => {
       console.error(error);
