@@ -21,6 +21,8 @@ const {
 const ai = require("../shared/ai.cjs");
 const { Companion, localSearchUrl } = require("./search-companion.cjs");
 const search = new Companion();
+const {DeviceAccount,VERIFY}=require("./device-account.cjs");
+const account=new DeviceAccount(process.env.ORDINAL_GITHUB_CLIENT_ID);
 const searchSupported=process.platform==="win32"&&process.arch==="x64";
 const searchPath = () => path.join(app.getPath("userData"),"search-provider.json");
 function selectedSearch(){
@@ -351,6 +353,9 @@ function createWindow(privateMode = false) {
       }
     }
     switch (name) {
+      case "account-status": case "account-start": case "account-poll": case "account-cancel": case "account-signout": case "account-open":
+        if(privateMode||payload!=null)return {error:"Accounts are unavailable in private windows."};
+        try{if(name==="account-start")return await account.start();if(name==="account-poll")return await account.poll();if(name==="account-cancel")return account.cancel();if(name==="account-signout")return account.signOut();if(name==="account-open"){if(!account.status().pending)return {error:"Start sign-in first."};await shell.openExternal(VERIFY);}return account.status();}catch{return {error:"Account request unsuccessful. Check configuration or try again."};}
       case "search-status":
         if(privateMode||!searchSupported)return {error:"Local Search is unavailable in private windows or on unsupported platforms."};
         return {provider:selectedSearch(),running:!!search.origin,bundled:fs.existsSync(bundledSearch())};
@@ -653,7 +658,7 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   ipcMain.handle("loom", (event, name, payload) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    if ((name === "vpn-settings" || (typeof name === "string" && (name.startsWith("ai-") || name.startsWith("search-"))) || name === "ask") && event.senderFrame !== win?.webContents.mainFrame)
+    if ((name === "vpn-settings" || (typeof name === "string" && (name.startsWith("ai-") || name.startsWith("search-") || name.startsWith("account-"))) || name === "ask") && event.senderFrame !== win?.webContents.mainFrame)
       return { opened: false };
     if (win && event.sender === win.webContents)
       return win.loomAction(name, payload);
