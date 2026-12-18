@@ -10,6 +10,7 @@ function updateAIContext() {
   if (aiCurrentPage?.id !== current?.id || aiCurrentPage?.url !== current?.url)
     aiCurrentPage = null;
   $("ai-context").checked = !!aiCurrentPage;
+  if(window.LoomAndroid){ $("ai-attachments").hidden=true; $("compare-tabs").hidden=true; return []; }
   window.loomContextTabs = (window.loomContextTabs || []).filter((id) =>
     state.tabs.some((tab) => tab.id === id && aiAttachmentUrls.get(id) === tab.url)
   );
@@ -72,7 +73,7 @@ function aiNative(action, payload = {}) {
               "The model took too long. Check your connection and try again.",
           });
         }
-      }, 130000);
+      }, action === "ai-local-prompt" ? 600000 : 130000);
     });
   }
   return Promise.resolve({
@@ -88,6 +89,11 @@ async function openAI() {
   document.body.classList.add("with-ai");
   call("ai-panel", true);
   $("ai-question").focus();
+  if (window.LoomAndroid) {
+    $("ai-model-name").textContent = "Substrate Local Model";
+    $("ai-question").maxLength = 1000;
+    return false; // never auto-send from address bar
+  }
   const status = await aiNative("ai-status");
   if (!aiOpen) return false;
   const connected = !status.error && status.models?.includes(status.model);
@@ -103,6 +109,13 @@ function closeAI() {
 }
 $("ai-model-name").onclick = () => aiSettings();
 async function aiSettings() {
+  if (window.LoomAndroid) {
+    const body = modal("Local model");
+    const info = document.createElement("p");
+    info.textContent = "Install Substrate Local Model for Android and import the verified model once. Ask opens its review screen; only your typed question is supplied. No pages, history, earlier messages or online fallback. Local inference can be slow and inaccurate.";
+    body.append(info);
+    return;
+  }
   const body = modal(window.loom ? "Ask model" : "Ollama connection");
   const intro = document.createElement("p");
   intro.textContent =
@@ -207,7 +220,8 @@ function message(role, text) {
 }
 async function askQuestion(text, useAttachments = true) {
   if (state.privateMode || aiBusy || !text.trim()) return;
-  const ids = useAttachments ? updateAIContext() : [];
+  if (window.LoomAndroid && text.trim().length > 1000) { toast("Use at most 1000 characters."); return; }
+  const ids = !window.LoomAndroid && useAttachments ? updateAIContext() : [];
   if (ids.length > 3) {
     toast("Choose up to three tabs, including this page.");
     return;
@@ -226,7 +240,7 @@ async function askQuestion(text, useAttachments = true) {
   const pending = message("pending", "Thinking…");
   let result;
   try {
-    result = await aiNative("ask", {
+    result = window.LoomAndroid ? await aiNative("ai-local-prompt", { prompt: text.trim() }) : await aiNative("ask", {
       messages: aiMessages,
       includePage: false,
       contextTabIds: ids,
@@ -234,7 +248,7 @@ async function askQuestion(text, useAttachments = true) {
     });
   } catch {
     result = {
-      error: window.loom ? "Could not reach the selected model. Check model settings." : "Could not reach the model. Check your Ollama connection.",
+      error: window.loom ? "Could not reach the selected model. Check model settings." : "Local model did not return an answer.",
     };
   }
   pending.remove();

@@ -187,7 +187,8 @@ function render(s) {
     "aria-pressed",
     String($("star").classList.contains("saved")),
   );
-  $("quick-summary").hidden = $("ai-context").parentElement.hidden = !t?.url;
+  $("quick-summary").hidden = $("ai-context").parentElement.hidden = !!window.LoomAndroid || !t?.url;
+  if(window.LoomAndroid) { $("attach-tabs").parentElement.hidden = true; $("ai-messages").querySelector(".ai-empty p")?.replaceChildren("Type a question; review and run it in the offline local model app."); }
   if (typeof updateAIContext === "function") updateAIContext();
   if (
     changed &&

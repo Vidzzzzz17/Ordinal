@@ -189,6 +189,22 @@ public class MainActivity extends Activity {
   });
  }
  private void aiRun(String action,JSONObject payload,int id,String context){final String base=aiEndpoint,model=aiModel;new Thread(()->{try{JSONObject result=action.equals("ai-status")?LoomAI.status(base,model):LoomAI.ask(base,model,payload,context);if(action.equals("ai-status"))runOnUiThread(()->aiModel=result.optString("model"));aiReply(id,result);}catch(Exception e){try{aiReply(id,new JSONObject().put("endpoint",base).put("model",model).put("models",new JSONArray()).put("error","Could not reach the model. Check Ollama and your server address. "+e.getMessage()));}catch(Exception ignored){}}}).start();}
+ private static final int MODEL_ASK=6722;
+ private Integer pendingLocalAsk;
+ private void localAsk(JSONObject payload){
+  int id=payload.optInt("requestId");
+  if(isPrivate()){localResult(id,"error","Local model Ask is disabled in private sessions.");return;}
+  if(pendingLocalAsk!=null){localResult(id,"error","Finish the outstanding local model request first.");return;}
+  Object value=payload.opt("prompt");
+  if(!(value instanceof String)){localResult(id,"error","Enter a question.");return;}
+  String prompt=((String)value).trim();
+  if(prompt.isEmpty()||prompt.length()>1000){localResult(id,"error","Enter 1–1000 characters.");return;}
+  Intent intent=new Intent("dev.substrate.localmodel.ASK").setClassName("dev.substrate.localmodel.preview","dev.substrate.localmodel.preview.AskActivity").putExtra("prompt",prompt);
+  pendingLocalAsk=id;
+  try{startActivityForResult(intent,MODEL_ASK);}
+  catch(ActivityNotFoundException|SecurityException e){pendingLocalAsk=null;localResult(id,"error","Install the Substrate Local Model Android app and import its verified model first. No Ollama or online fallback is used.");}
+ }
+ private void localResult(int id,String key,String value){try{aiReply(id,new JSONObject().put(key,value));}catch(JSONException ignored){}}
  private static final int SPACE_OPEN=6720, SPACE_SAVE=6721, SPACE_LIMIT=6_000_000;
  private boolean spacesFilePending=false;
  private byte[] pendingSpacesExport;
@@ -225,6 +241,15 @@ public class MainActivity extends Activity {
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
+  if(request==MODEL_ASK){
+   Integer id=pendingLocalAsk;pendingLocalAsk=null;
+   if(id==null||isPrivate())return;
+   if(result!=RESULT_OK||data==null){localResult(id,"error","Local request canceled.");return;}
+   String answer;
+   try{answer=data.getStringExtra("answer");}catch(Exception e){answer=null;}
+   if(answer==null||answer.trim().isEmpty()||answer.length()>12000){localResult(id,"error","No valid local answer returned.");return;}
+   localResult(id,"text",answer);return;
+  }
   if(request!=SPACE_OPEN&&request!=SPACE_SAVE)return;
   byte[] backup=pendingSpacesExport;
   pendingSpacesExport=null;
@@ -264,7 +289,7 @@ public class MainActivity extends Activity {
   }
   Toast.makeText(this,"Open Android Settings and search for VPN.",Toast.LENGTH_LONG).show();
  }
- private void act(String action,Object value)throws JSONException{if(action.equals("spaces-save")||action.equals("spaces-open")){pickSpaces(action,value);return;}String arg=value==null?"":value.toString();if(action.equals("ai-status")||action.equals("ai-config")||action.equals("ask")){aiAction(action,value instanceof JSONObject?(JSONObject)value:new JSONObject());return;}switch(action){
+ private void act(String action,Object value)throws JSONException{if(action.equals("spaces-save")||action.equals("spaces-open")){pickSpaces(action,value);return;}String arg=value==null?"":value.toString();if(action.equals("ai-local-prompt")){localAsk(value instanceof JSONObject?(JSONObject)value:new JSONObject());return;}if(action.equals("ai-status")||action.equals("ai-config")||action.equals("ask")){localResult(value instanceof JSONObject?((JSONObject)value).optInt("requestId"):0,"error","Android Ask uses the local model companion only.");return;}switch(action){
   case "collapse":collapsed=Boolean.TRUE.equals(value);layout();break;
   case "ai-panel":aiPanel=Boolean.TRUE.equals(value);layout();break;
   case "init":push();break;
