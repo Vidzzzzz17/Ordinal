@@ -1,0 +1,18 @@
+name: Ordinal device OAuth candidate
+on:
+  push:
+    branches: [feature/ordinal-device-oauth]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check loom/desktop/main.cjs
+      - run: node --check loom/ui/app.js
+      - run: npm test
+        working-directory: loom
