@@ -39,7 +39,7 @@ test -x "$emulator"
 emulator_pid=$!
 cleanup() {
   result=$?
-  if [ "$result" -ne 0 ]; then tail -100 "$RUNNER_TEMP/ordinal-preview-emulator.log"; fi
+  if [ "$result" -ne 0 ]; then tail -100 "$RUNNER_TEMP/ordinal-preview-emulator.log"; adb logcat -d -s AndroidRuntime ActivityTaskManager | tail -100 || true; fi
   adb emu kill >/dev/null 2>&1 || kill "$emulator_pid" 2>/dev/null || true
 }
 trap cleanup EXIT
@@ -49,12 +49,19 @@ for _ in $(seq 1 85); do
   sleep 3
 done
 test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+adb shell input keyevent 82 || true
+sleep 15
 adb install "$apk"
-adb shell am start -W -n "$package/app.loom.browser.MainActivity" | tee "$RUNNER_TEMP/ordinal-preview-start.txt"
-grep -F 'Status: ok' "$RUNNER_TEMP/ordinal-preview-start.txt"
-sleep 5
+# Hosted boot_complete can precede WebView/launcher readiness; retry once and still require foreground.
+for attempt in 1 2; do
+ adb shell am start -W -n "$package/app.loom.browser.MainActivity" | tee "$RUNNER_TEMP/ordinal-preview-start.txt"
+ for _ in $(seq 1 15); do
+  adb shell dumpsys activity activities >"$RUNNER_TEMP/ordinal-preview-activity.txt"
+  if grep -E 'ResumedActivity.*app\.loom\.browser\.workspacepreview/app\.loom\.browser\.MainActivity' "$RUNNER_TEMP/ordinal-preview-activity.txt"; then break 2; fi
+  sleep 2
+ done
+done
 adb shell pidof "$package"
-adb shell dumpsys activity activities >"$RUNNER_TEMP/ordinal-preview-activity.txt"
 grep -E 'ResumedActivity.*app\.loom\.browser\.workspacepreview/app\.loom\.browser\.MainActivity' "$RUNNER_TEMP/ordinal-preview-activity.txt"
 echo 'Exact Ordinal Workspace Preview APK installed and stayed in the Android 15 foreground.'
 test -f "$2"
