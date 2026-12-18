@@ -84,11 +84,15 @@ function showTabLibrary() {
     }
   };
   results.onkeydown = (event) => {
-    if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+    if (!["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
     const rows = [...results.querySelectorAll("button")];
     const index = rows.indexOf(document.activeElement);
     if (index < 0) return;
     event.preventDefault();
+    if (event.key === "Enter") {
+      if (!event.repeat) rows[index].click();
+      return;
+    }
     const next = index + (event.key === "ArrowDown" ? 1 : -1);
     if (next >= 0 && next < rows.length) rows[next].focus();
     else search.focus();
