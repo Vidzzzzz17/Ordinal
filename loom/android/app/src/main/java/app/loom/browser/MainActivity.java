@@ -24,6 +24,11 @@ public class MainActivity extends Activity {
  private Tab active,left,right;
  private boolean overlay=false, ready=false, pendingStats=false;
  private int blockedCount=0;
+ private boolean pendingWidgetSearch=false;
+ static final String ACTION_WIDGET_SEARCH="app.loom.browser.WIDGET_SEARCH";
+ private boolean widgetIntent(Intent intent){return !isPrivate()&&intent!=null&&ACTION_WIDGET_SEARCH.equals(intent.getAction());}
+ @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(widgetIntent(intent)){pendingWidgetSearch=true;if(ready){add("");focusWidgetSearch();}}}
+ private void focusWidgetSearch(){if(!pendingWidgetSearch||!ready||isPrivate())return;pendingWidgetSearch=false;shell.requestFocus();shell.evaluateJavascript("document.getElementById('address').focus()",null);shell.postDelayed(()->{if(!isFinishing()&&!isDestroyed()&&shell.hasFocus())((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(shell,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);},180);}
  private static final class Page {
   final String site;
   final Map<String,Integer> domains = new LinkedHashMap<>();
@@ -80,6 +85,7 @@ public class MainActivity extends Activity {
  private class Tab { volatile Page page=new Page(""); String id=UUID.randomUUID().toString(),title="New tab",url="",error=""; boolean loading; WebView web; }
  @Override public void onCreate(Bundle saved){
   super.onCreate(saved);
+  pendingWidgetSearch=widgetIntent(getIntent());
   if(isPrivate()) {WebView.setDataDirectorySuffix("loom-private"); getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);}
   getWindow().setStatusBarColor(Color.rgb(244,243,238));getWindow().setNavigationBarColor(Color.rgb(244,243,238));
   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -89,7 +95,7 @@ public class MainActivity extends Activity {
   aiEndpoint=getPreferences(0).getString("aiEndpoint","http://127.0.0.1:11434");aiModel=getPreferences(0).getString("aiModel","");
   shell=new WebView(this); shell.setBackgroundColor(Color.rgb(244,243,238));shell.getSettings().setJavaScriptEnabled(true);shell.getSettings().setDomStorageEnabled(true);shell.getSettings().setAllowFileAccess(true);shell.getSettings().setAllowContentAccess(false);shell.getSettings().setAllowFileAccessFromFileURLs(false);shell.getSettings().setAllowUniversalAccessFromFileURLs(false);
   shell.addJavascriptInterface(new Bridge(),"LoomAndroid");
-  shell.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;} @Override public void onPageFinished(WebView v,String u){ready=true;push();}});
+  shell.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;} @Override public void onPageFinished(WebView v,String u){ready=true;push();focusWidgetSearch();}});
   root.addView(shell,new FrameLayout.LayoutParams(-1,-1));
   if(isPrivate()){CookieManager.getInstance().removeAllCookies(done-> {CookieManager.getInstance().flush();WebStorage.getInstance().deleteAllData();shell.clearCache(true);startShell();});}else startShell();
  }
