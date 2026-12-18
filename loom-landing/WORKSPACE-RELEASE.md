@@ -28,3 +28,19 @@ Do not use this APK as a durable update track. Before broad release, test
 physical hardware, verify trusted signing and Android key custody/update
 behavior, and establish a browser security-update and rollback process.
 Do not ask anyone to uninstall an earlier Ordinal build to try this one.
+
+## Download-page reliability gate
+
+The stable download page and separate Workspace Preview page validate the
+release channel, exact installer filename and version, manifest format,
+part count, each part's expected byte length, file magic, and final size
+and SHA-256 before exposing a saveable file. HTTP redirects are rejected
+and stale cached parts are not reused. Cancellation still prevents saving
+if it occurs during checksum verification. The checksum detects inconsistent
+release files; it does not authenticate an unsigned installer.
+
+Run `node --test loom-landing/download.test.cjs` from the repository root.
+When moving to a new release, update the expected version in
+`loom-landing/dist/download-integrity.js` with the release manifest,
+installer filenames and website labels. Do not replace the stable files
+with Workspace Preview artifacts.
