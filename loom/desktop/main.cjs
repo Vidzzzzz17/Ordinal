@@ -22,7 +22,7 @@ const ai = require("../shared/ai.cjs");
 const { Companion, localSearchUrl } = require("./search-companion.cjs");
 const search = new Companion();
 const {DeviceAccount,VERIFY}=require("./device-account.cjs");
-const account=new DeviceAccount(process.env.ORDINAL_GITHUB_CLIENT_ID);
+const account=new DeviceAccount(process.env.ORDINAL_GITHUB_CLIENT_ID||"Ov23liKgSKcfO1CaeQtx");
 const searchSupported=process.platform==="win32"&&process.arch==="x64";
 const searchPath = () => path.join(app.getPath("userData"),"search-provider.json");
 function selectedSearch(){
