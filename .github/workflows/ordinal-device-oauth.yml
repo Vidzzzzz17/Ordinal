@@ -16,3 +16,18 @@ jobs:
       - run: node --check loom/ui/app.js
       - run: npm test
         working-directory: loom
+      - name: Verify actual registered device challenge, no consent
+        working-directory: loom
+        run: node -e "const {DeviceAccount}=require('./desktop/device-account.cjs');(async()=>{const a=new DeviceAccount('Ov23liKgSKcfO1CaeQtx');const s=await a.start();if(!s.pending||s.account)throw Error('Challenge did not start');a.cancel();console.log('REAL_DEVICE_CHALLENGE_OK')})().catch(e=>{console.error(e.message);process.exit(1)})"
+      - name: Install pinned desktop dependencies
+        working-directory: loom
+        run: npm ci
+      - name: Package native candidate (not public release)
+        working-directory: loom
+        run: npm run dist
+      - name: Verify packaged candidate exists
+        shell: pwsh
+        run: |
+          $file=(Get-ChildItem -Path loom/release -Filter 'Ordinal-Windows-*.exe' | Select-Object -First 1)
+          if (!$file -or $file.Length -lt 1000000) { throw 'Missing packaged app' }
+          Write-Host ('Packaged candidate SHA256 ' + (Get-FileHash $file.FullName -Algorithm SHA256).Hash)
