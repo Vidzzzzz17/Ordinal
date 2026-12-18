@@ -91,7 +91,7 @@ async function openAI() {
   const status = await aiNative("ai-status");
   if (!aiOpen) return false;
   const connected = !status.error && status.models?.includes(status.model);
-  $("ai-model-name").textContent = connected ? status.model : "Connect Ollama";
+  $("ai-model-name").textContent = connected ? status.model : window.loom ? "Connect a model" : "Connect Ollama";
   if (!connected && $("modal-backdrop").hidden) aiSettings();
   return connected;
 }
@@ -103,7 +103,7 @@ function closeAI() {
 }
 $("ai-model-name").onclick = () => aiSettings();
 async function aiSettings() {
-  const body = modal("Ollama connection");
+  const body = modal(window.loom ? "Ask model" : "Ollama connection");
   const intro = document.createElement("p");
   intro.textContent =
     "Connect an Ollama server running an open-source model. Windows can use Ollama on this computer. Android needs an HTTPS Ollama endpoint reachable from your phone, or a local runtime on the phone.";
@@ -133,10 +133,47 @@ async function aiSettings() {
   body.append(intro, note, endpointLabel, modelLabel, save, hint);
   const status = await aiNative("ai-status");
   endpointInput.value = status.endpoint || endpointInput.value;
-  modelInput.value = status.model || "";
+  modelInput.value = status.ollamaModel || (status.provider === "local" ? "" : status.model) || "";
   note.textContent =
     status.error ||
     "Available models: " + (status.models?.join(", ") || "none installed");
+  if (window.loom && status.localSupported) {
+    const localNote = document.createElement("p");
+    localNote.textContent = "Free built-in Qwen2.5-Coder 1.5B, Windows x64. Runs on your CPU; no Ollama or API key. Explicit initial download (~1.2 GB), shared with other Substrate apps. Only Ask questions and explicitly attached pages are used. Small model answers may be inaccurate.";
+    const local = document.createElement("button");
+    local.className = "secondary";
+    local.type = "button";
+    local.textContent = "Checking local model…";
+    local.disabled = true;
+    body.prepend(localNote, local);
+    const localStatus = async () => {
+      const info = await aiNative("ai-local-status");
+      local.textContent = info.downloaded ? "Use built-in local model" : "Download built-in local model";
+      local.disabled = !!info.installing;
+      return info;
+    };
+    let info = await localStatus();
+    local.onclick = async () => {
+      local.disabled = true;
+      save.disabled = true;
+      try {
+        if (!info.downloaded) {
+          local.textContent = "Downloading and verifying…";
+          const result = await aiNative("ai-local-install", "download");
+          if (result.error) throw Error(result.error);
+          info = await localStatus();
+          note.textContent = "Download ready. Select Use built-in local model to switch.";
+          return;
+        }
+        const result = await aiNative("ai-local-select", "local");
+        if (result.error) throw Error(result.error);
+        $("ai-model-name").textContent = "Qwen2.5-Coder-1.5B (Local)";
+        closeModal();
+        toast("Local model selected.");
+      } catch (error) { note.textContent = error.message; }
+      finally { save.disabled = false; local.disabled = false; }
+    };
+  }
   save.onclick = async () => {
     save.disabled = true;
     const result = await aiNative("ai-config", {
@@ -197,7 +234,7 @@ async function askQuestion(text, useAttachments = true) {
     });
   } catch {
     result = {
-      error: "Could not reach the model. Check your Ollama connection.",
+      error: window.loom ? "Could not reach the selected model. Check model settings." : "Could not reach the model. Check your Ollama connection.",
     };
   }
   pending.remove();

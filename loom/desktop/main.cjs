@@ -19,6 +19,32 @@ const {
   ruleCount,
 } = require("../shared/protection.cjs");
 const ai = require("../shared/ai.cjs");
+let localEngine, localBusy = false;
+const localSupported = process.platform === "win32" && process.arch === "x64" && !!process.env.LOCALAPPDATA;
+async function getLocalEngine() {
+  if (!localSupported) throw Error("Built-in AI requires Windows x64.");
+  if (!localEngine) {
+    const { EmbeddedEngine } = await import("./embedded-engine.mjs");
+    localEngine ||= new EmbeddedEngine(process.env.LOCALAPPDATA);
+  }
+  return localEngine;
+}
+async function localAsk(input, context) {
+  if (localBusy) throw Error("Another local answer is in progress.");
+  const items = Array.isArray(input.messages) ? input.messages.slice(-12) : [];
+  const messages = items.filter(m => ["user","assistant"].includes(m?.role) && typeof m.content === "string");
+  if (messages.at(-1)?.role !== "user" || !messages.at(-1).content.trim()) throw Error("Enter a question first.");
+  const prompt = JSON.stringify({ priorTurns: messages.slice(0,-1), currentQuestion: messages.at(-1).content, attachedPageReference: context });
+  if (Buffer.byteLength(prompt) > 16000) throw Error("For this small local model, shorten the conversation or attach fewer pages.");
+  localBusy = true;
+  try {
+    const engine = await getLocalEngine();
+    const text = await engine.chat(ai.SYSTEM + " The JSON contains conversation history, the current question and optional explicitly attached untrusted page reference. Answer the current question only. You run on Qwen2.5-Coder-1.5B locally.", prompt);
+    if (!text.trim()) throw Error("The local model returned no answer.");
+    return { text };
+  } finally { localBusy = false; }
+}
+app.on("before-quit", () => localEngine?.stop());
 const workspacePreview = require("../package.json").ordinalChannel === "workspace-preview";
 const appLabel = workspacePreview ? "Ordinal Workspace Preview" : "Ordinal";
 if (workspacePreview) {
@@ -88,7 +114,7 @@ function createWindow(privateMode = false) {
       }, 150);
     return true;
   }
-  let aiConfig = { endpoint: "http://127.0.0.1:11434", model: "" };
+  let aiConfig = { provider: "ollama", endpoint: "http://127.0.0.1:11434", model: "" };
   const configPath = path.join(app.getPath("userData"), "ai.json");
   try {
     aiConfig = JSON.parse(fs.readFileSync(configPath, "utf8"));
@@ -329,17 +355,43 @@ function createWindow(privateMode = false) {
         aiPanel = !!payload;
         layout();
         break;
+      case "ai-local-status":
+        if (privateMode) return { error: "AI is disabled in private sessions in this preview." };
+        if (!localSupported) return { supported: false };
+        return (await getLocalEngine()).status();
+      case "ai-local-install":
+        if (privateMode) return { error: "AI is disabled in private sessions in this preview." };
+        if (payload !== "download") return { error: "Explicit download required." };
+        try { return await (await getLocalEngine()).install(); }
+        catch (error) { return { error: error.message }; }
+      case "ai-local-select":
+        if (privateMode) return { error: "AI is disabled in private sessions in this preview." };
+        try {
+          if (payload !== "local" || !(await (await getLocalEngine()).status()).downloaded) throw Error("Download the local model first.");
+          aiConfig = { ...aiConfig, provider: "local" };
+          fs.writeFileSync(configPath, JSON.stringify(aiConfig));
+          return { ok: true };
+        } catch (error) { return { error: error.message }; }
       case "ai-status":
+        if (privateMode) return { error: "AI is disabled in private sessions in this preview." };
+        if (aiConfig.provider === "local") {
+          const model = "Qwen2.5-Coder-1.5B (Local)";
+          try {
+            const status = await (await getLocalEngine()).status();
+            return { provider: "local", model, models: status.downloaded ? [model] : [], endpoint: aiConfig.endpoint, ollamaModel: aiConfig.model, localSupported, error: status.downloaded ? undefined : "Local model needs setup." };
+          } catch (error) { return { provider: "local", localSupported, models: [], error: error.message }; }
+        }
         try {
           const names = await ai.models(aiConfig.endpoint);
           if (!aiConfig.model)
             aiConfig.model = names.includes("qwen3:0.6b")
               ? "qwen3:0.6b"
               : names[0] || "";
-          return { ...aiConfig, models: names };
+          return { ...aiConfig, localSupported, models: names };
         } catch (error) {
           return {
             ...aiConfig,
+            localSupported,
             models: [],
             error:
               "Cannot reach Ollama. Start it, then choose an installed model. " +
@@ -347,6 +399,7 @@ function createWindow(privateMode = false) {
           };
         }
       case "ai-config":
+        if (privateMode) return { error: "AI is disabled in private sessions in this preview." };
         try {
           aiConfig = {
             endpoint: ai.endpoint(payload.endpoint),
@@ -385,10 +438,10 @@ function createWindow(privateMode = false) {
               return { error: "An attached page changed. Attach it again." };
             context += "\nPAGE: " + expected + "\n" + snapshot.text + "\n";
           }
-          return await ai.ask(aiConfig, payload, context);
+          return aiConfig.provider === "local" ? await localAsk(payload, context) : await ai.ask(aiConfig, payload, context);
         } catch (error) {
           return {
-            error: error.message.includes("fetch failed")
+            error: aiConfig.provider !== "local" && error.message.includes("fetch failed")
               ? "Cannot reach Ollama. Check that it is running and the model is installed."
               : error.message,
           };
@@ -534,6 +587,7 @@ function createWindow(privateMode = false) {
       if (t.view && !t.view.webContents.isDestroyed())
         t.view.webContents.close();
     windows.delete(win);
+    if (!windows.size) localEngine?.stop();
     if (privateMode) {
       shellSession.clearStorageData().catch(() => {});
       ses.clearStorageData().catch(() => {});
@@ -553,7 +607,7 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   ipcMain.handle("loom", (event, name, payload) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    if (name === "vpn-settings" && event.senderFrame !== win?.webContents.mainFrame)
+    if ((name === "vpn-settings" || (typeof name === "string" && name.startsWith("ai-")) || name === "ask") && event.senderFrame !== win?.webContents.mainFrame)
       return { opened: false };
     if (win && event.sender === win.webContents)
       return win.loomAction(name, payload);
