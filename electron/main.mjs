@@ -538,8 +538,9 @@ async function runSmoke(win) {
     if (settings.publicSettings().adBlockingAllowlist.includes("example.com")) {
       throw new Error("A private-window Shields exception leaked into regular browsing settings.");
     }
-    await new Promise((resolve) => privateSmokeWindow.once("closed", resolve));
+    const privateClosed = new Promise((resolve) => privateSmokeWindow.once("closed", resolve));
     privateSmokeWindow.close();
+    await privateClosed;
 
     await js(`window.__loomSmoke && window.__loomSmoke.newTask()`);
     await sleep(700);
