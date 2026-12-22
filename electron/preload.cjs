@@ -30,6 +30,10 @@ contextBridge.exposeInMainWorld("loom", {
     setKey: (provider, key) => invoke("settings:setKey", provider, key),
     clearKey: (provider) => invoke("settings:clearKey", provider),
   },
+  protection: {
+    siteState: (url) => invoke("protection:siteState", url),
+    setSite: (url, allowed) => invoke("protection:setSite", url, allowed),
+  },
   ai: {
     models: () => invoke("ai:models"),
     chat: (payload) => invoke("ai:chat", payload),
