@@ -105,7 +105,7 @@ export default function App() {
   activeTabRef.current = activeTab;
 
   useEffect(() => {
-    if (!window.loom || activeTab.kind !== "web" || !/^https?:\/\//i.test(activeTab.url)) {
+    if (!window.loom || activeTab.kind !== "web" || !(activeTab.url.startsWith("http://") || activeTab.url.startsWith("https://"))) {
       setSiteProtection(null);
       return;
     }
