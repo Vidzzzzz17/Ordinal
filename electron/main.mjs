@@ -127,7 +127,7 @@ app.on("web-contents-created", (_event, contents) => {
       if (host && !host.isDestroyed()) host.send("loom:open-tab", safeUrl);
     }
     return { action: "deny" };
-  });  });
+  });
 });
 
 function windowFrom(event) {
