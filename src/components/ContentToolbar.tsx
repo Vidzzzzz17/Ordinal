@@ -84,13 +84,13 @@ export function ContentToolbar({
             <span>Ask</span>
           </button>
         )}
-        <div className="pop-wrap" ref={menuRef}>
-          <IconButton label="Menu" onClick={() => setMenuOpen((value) => !value)}>
-            <Ellipsis size={15} />
-          </IconButton>
-          {menuOpen && (
-            <div className="popover menu-pop">
-              {!privateMode && (
+        {!privateMode && (
+          <div className="pop-wrap" ref={menuRef}>
+            <IconButton label="Menu" onClick={() => setMenuOpen((value) => !value)}>
+              <Ellipsis size={15} />
+            </IconButton>
+            {menuOpen && (
+              <div className="popover menu-pop">
                 <button
                   type="button"
                   className="menu-row"
@@ -102,21 +102,21 @@ export function ContentToolbar({
                   <ShieldCheck size={14} /> New private window
                   <Kbd>{modKey()}⇧N</Kbd>
                 </button>
-              )}
-              <button
-                type="button"
-                className="menu-row"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onOpenSettings();
-                }}
-              >
-                <Settings2 size={14} /> Settings
-                <Kbd>{modKey()},</Kbd>
-              </button>
-            </div>
-          )}
-        </div>
+                <button
+                  type="button"
+                  className="menu-row"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenSettings();
+                  }}
+                >
+                  <Settings2 size={14} /> Settings
+                  <Kbd>{modKey()},</Kbd>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
