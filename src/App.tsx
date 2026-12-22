@@ -97,7 +97,6 @@ export default function App() {
   const webviewsRef = useRef(new Map<string, WebviewElement>());
   const closedTabsRef = useRef<string[]>([]);
   const zoomRef = useRef(1);
-  const privatePartitionRef = useRef(`loom-ephemeral-${Math.random().toString(36).slice(2, 8)}`);
 
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? tabs[0];
   const activeTabRef = useRef(activeTab);
@@ -934,7 +933,7 @@ export default function App() {
               <WebViewHost
                 tabs={tabs}
                 activeId={activeTab.id}
-                partition={privateMode ? privatePartitionRef.current : "persist:loom"}
+                partition={privateMode ? window.loom!.privatePartition : "persist:loom"}
                 onUpdate={updateTab}
                 onRegister={registerWebview}
                 onRetry={retryTab}
