@@ -60,5 +60,10 @@ jobs:
       - name: Build renderer
         run: npm run build
 
+      - name: Configure Electron sandbox helper
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+
       - name: Run Electron smoke test
         run: xvfb-run -a npm run smoke
