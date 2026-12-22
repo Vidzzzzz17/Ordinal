@@ -91,7 +91,7 @@ async function getAdBlocker(isPrivate, browserSession) {
 function normalizeSiteHost(value) {
   const safeUrl = safeHttpUrl(value);
   if (!safeUrl) throw new Error("A valid HTTP or HTTPS page is required.");
-  const host = new URL(safeUrl).hostname.toLowerCase().replace(/\\.$/, "");
+  const host = new URL(safeUrl).hostname.toLowerCase().replace(/\.$/, "");
   if (!host) throw new Error("The current page does not have a valid hostname.");
   return host;
 }
@@ -112,7 +112,7 @@ function applySiteAllowlist(browserSession, blocker, isPrivate) {
     `@@||${host}^$elemhide`,
   ]);
   const parsed = rules.length
-    ? parseFilters(rules.join("\\n"), { loadNetworkFilters: true, loadCosmeticFilters: false })
+    ? parseFilters(rules.join("\n"), { loadNetworkFilters: true, loadCosmeticFilters: false })
     : { networkFilters: [], notSupportedFilters: [] };
   if (parsed.notSupportedFilters.length) {
     throw new Error("Loom could not compile a site protection exception.");
