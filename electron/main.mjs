@@ -13,7 +13,7 @@ const isSmoke = process.env.LOOM_SMOKE === "1";
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
 
 const windows = new Set();
-const browsingSessions = new Set();
+const browsingSessions = new Map();
 const AD_FILTER_LISTS = [
   "https://easylist.to/easylist/easylist.txt",
   "https://easylist.to/easylist/easyprivacy.txt",
@@ -83,7 +83,7 @@ async function getAdBlocker(isPrivate) {
 }
 
 async function applyAdBlocking(browserSession, enabled = settings.publicSettings().adBlockingEnabled, isPrivate = false) {
-  browsingSessions.add(browserSession);
+  browsingSessions.set(browserSession, isPrivate);
   const currentBlocker = isPrivate ? privateAdBlocker : adBlocker;
   if (!enabled) {
     if (currentBlocker?.isBlockingEnabled(browserSession)) {
@@ -312,8 +312,8 @@ handle("settings:get", () => settingsSnapshot());
 handle("settings:setPreference", async (_event, patch) => {
   settings.setPreference(patch);
   if (typeof patch?.adBlockingEnabled === "boolean") {
-    await Promise.all([...browsingSessions].map((browserSession) =>
-      applyAdBlocking(browserSession, patch.adBlockingEnabled),
+    await Promise.all([...browsingSessions.entries()].map(([browserSession, isPrivate]) =>
+      applyAdBlocking(browserSession, patch.adBlockingEnabled, isPrivate),
     ));
   }
   for (const win of windows) {
