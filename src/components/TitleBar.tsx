@@ -84,12 +84,16 @@ export function TitleBar({
           </button>
           {menuOpen && (
             <div className="popover avatar-pop">
-              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenProfile(); }}>
-                <UserRound size={14} />
-                <span className="pop-row-label">Your Loom</span>
-                <span className="pop-hint">activity</span>
-              </button>
-              <div className="pop-sep" />
+              {!privateMode && (
+                <>
+                  <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenProfile(); }}>
+                    <UserRound size={14} />
+                    <span className="pop-row-label">Your Loom</span>
+                    <span className="pop-hint">activity</span>
+                  </button>
+                  <div className="pop-sep" />
+                </>
+              )}
               <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onNewTask(); }}>
                 <Plus size={14} />
                 <span className="pop-row-label">New task</span>
@@ -105,10 +109,12 @@ export function TitleBar({
                 <Kbd>{modKey()}K</Kbd>
               </button>
               <div className="pop-sep" />
-              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onToggleTheme(); }}>
-                {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
-                <span className="pop-row-label">{theme === "dark" ? "Light theme" : "Dark theme"}</span>
-              </button>
+              {!privateMode && (
+                <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onToggleTheme(); }}>
+                  {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
+                  <span className="pop-row-label">{theme === "dark" ? "Light theme" : "Dark theme"}</span>
+                </button>
+              )}
               {!privateMode && (
                 <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onNewPrivate(); }}>
                   <ShieldCheck size={14} />
@@ -116,11 +122,13 @@ export function TitleBar({
                   <Kbd>{modKey()}⇧N</Kbd>
                 </button>
               )}
-              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenSettings(); }}>
-                <Settings2 size={14} />
-                <span className="pop-row-label">Settings</span>
-                <Kbd>{modKey()},</Kbd>
-              </button>
+              {!privateMode && (
+                <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenSettings(); }}>
+                  <Settings2 size={14} />
+                  <span className="pop-row-label">Settings</span>
+                  <Kbd>{modKey()},</Kbd>
+                </button>
+              )}
               <div className="pop-note">Loom 0.2 · early preview</div>
             </div>
           )}
