@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
+import { ElectronBlocker } from "@ghostery/adblocker-electron";
 import * as ai from "./services/ai.mjs";
 import * as settings from "./services/settings.mjs";
 import * as store from "./services/store.mjs";
@@ -12,6 +13,111 @@ const isSmoke = process.env.LOOM_SMOKE === "1";
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
 
 const windows = new Set();
+const browsingSessions = new Set();
+const AD_FILTER_LISTS = [
+  "https://easylist.to/easylist/easylist.txt",
+  "https://easylist.to/easylist/easyprivacy.txt",
+];
+const FILTER_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+let adBlocker = null;
+let adBlockerPromise = null;
+let adBlockingStatus = "loading";
+let adBlockingError = null;
+let adBlockingCount = 0;
+
+function settingsSnapshot() {
+  return {
+    ...settings.publicSettings(),
+    adBlockingStatus,
+    adBlockingError,
+    adBlockingCount,
+  };
+}
+
+async function getAdBlocker() {
+  if (!adBlockerPromise) {
+    const cachePath = path.join(app.getPath("userData"), "adblocker-engine.bin");
+    const caching = {
+      path: cachePath,
+      read: async (filePath) => {
+        const stat = await fs.promises.stat(filePath);
+        if (Date.now() - stat.mtimeMs > FILTER_CACHE_MAX_AGE_MS) {
+          throw new Error("Ad-blocking filter cache is older than seven days.");
+        }
+        return fs.promises.readFile(filePath);
+      },
+      write: (filePath, buffer) => fs.promises.writeFile(filePath, buffer),
+    };
+    const fetchWithTimeout = (url, init = {}) =>
+      globalThis.fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(20_000) });
+    adBlockerPromise = ElectronBlocker.fromLists(
+      fetchWithTimeout,
+      AD_FILTER_LISTS,
+      { loadCosmeticFilters: false },
+      caching,
+    )
+      .then((blocker) => {
+        adBlocker = blocker;
+        blocker.on("request-blocked", () => {
+          adBlockingCount += 1;
+        });
+        return blocker;
+      })
+      .catch((error) => {
+        adBlockerPromise = null;
+        throw error;
+      });
+  }
+  return adBlockerPromise;
+}
+
+async function applyAdBlocking(browserSession, enabled = settings.publicSettings().adBlockingEnabled) {
+  browsingSessions.add(browserSession);
+  if (!enabled) {
+    if (adBlocker?.isBlockingEnabled(browserSession)) {
+      adBlocker.disableBlockingInSession(browserSession);
+    }
+    adBlockingStatus = "disabled";
+    adBlockingError = null;
+    return;
+  }
+
+  adBlockingStatus = "loading";
+  adBlockingError = null;
+  try {
+    const blocker = await getAdBlocker();
+    if (settings.publicSettings().adBlockingEnabled && !blocker.isBlockingEnabled(browserSession)) {
+      blocker.enableBlockingInSession(browserSession);
+    }
+    adBlockingStatus = settings.publicSettings().adBlockingEnabled ? "ready" : "disabled";
+  } catch (error) {
+    adBlockingStatus = "unavailable";
+    adBlockingError = String(error?.message ?? error).slice(0, 240);
+    console.error("AD BLOCKER INITIALIZATION:", error);
+  }
+}
+
+function configureSitePermissions(browserSession) {
+  browserSession.setPermissionRequestHandler((requestingContents, permission, callback, details) => {
+    const requestingUrl = details?.requestingUrl ?? requestingContents.getURL();
+    const origin = safeHttpUrl(requestingUrl) ? new URL(requestingUrl).origin : "This page";
+    const hostContents = requestingContents.hostWebContents ?? requestingContents;
+    const owner = BrowserWindow.fromWebContents(hostContents);
+    if (!owner || owner.isDestroyed()) {
+      callback(false);
+      return;
+    }
+    void dialog.showMessageBox(owner, {
+      type: "question",
+      buttons: ["Block", "Allow"],
+      defaultId: 0,
+      cancelId: 0,
+      title: "Site permission",
+      message: `Allow ${origin} to use ${String(permission).replace(/-/g, " ")}?`,
+      detail: "Loom asks before giving websites access to device features.",
+    }).then(({ response }) => callback(response === 1)).catch(() => callback(false));
+  });
+}
 const PRIVATE_BLOCKED_CHANNELS = new Set([
   "settings:setPreference", "settings:setKey", "settings:clearKey",
   "ai:chat", "ai:abort", "ai:test",
@@ -53,8 +159,12 @@ function backgroundForTheme() {
   return dark ? "#0a0a0a" : "#f2f2f0";
 }
 
-function createWindow({ private: isPrivate = false } = {}) {
+async function createWindow({ private: isPrivate = false } = {}) {
   const privatePartition = isPrivate ? `loom-private-${randomUUID()}` : null;
+  const browserPartition = privatePartition ?? "persist:loom";
+  const browserSession = session.fromPartition(browserPartition);
+  await applyAdBlocking(browserSession);
+  configureSitePermissions(browserSession);
   const win = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -66,6 +176,7 @@ function createWindow({ private: isPrivate = false } = {}) {
     title: "Loom",
     icon: path.join(__dirname, "../build/icon.png"),
     webPreferences: {
+      session: browserSession,
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
@@ -81,9 +192,10 @@ function createWindow({ private: isPrivate = false } = {}) {
   win.on("closed", () => {
     windows.delete(win);
     if (privatePartition) {
-      const privateSession = session.fromPartition(privatePartition);
-      void privateSession.clearStorageData().catch((error) => console.error("PRIVATE DATA CLEANUP:", error));
-      void privateSession.clearCache().catch((error) => console.error("PRIVATE CACHE CLEANUP:", error));
+      if (adBlocker?.isBlockingEnabled(browserSession)) adBlocker.disableBlockingInSession(browserSession);
+      browsingSessions.delete(browserSession);
+      void browserSession.clearStorageData().catch((error) => console.error("PRIVATE DATA CLEANUP:", error));
+      void browserSession.clearCache().catch((error) => console.error("PRIVATE CACHE CLEANUP:", error));
     }
   });
 
@@ -171,8 +283,8 @@ handle("window:toggleMaximize", (event) => {
 });
 handle("window:close", (event) => windowFrom(event).close());
 handle("window:isMaximized", (event) => windowFrom(event).isMaximized());
-handle("window:newPrivate", () => {
-  const win = createWindow({ private: true });
+handle("window:newPrivate", async () => {
+  const win = await createWindow({ private: true });
   if (!isSmoke) win.show();
   return true;
 });
@@ -183,16 +295,27 @@ handle("app:info", (event) => ({
   private: Boolean(windowFrom(event).__loomPrivate),
 }));
 
-handle("settings:get", () => settings.publicSettings());
-handle("settings:setPreference", (_event, patch) => {
-  const next = settings.setPreference(patch);
+handle("settings:get", () => settingsSnapshot());
+handle("settings:setPreference", async (_event, patch) => {
+  settings.setPreference(patch);
+  if (typeof patch?.adBlockingEnabled === "boolean") {
+    await Promise.all([...browsingSessions].map((browserSession) =>
+      applyAdBlocking(browserSession, patch.adBlockingEnabled),
+    ));
+  }
   for (const win of windows) {
     if (!win.isDestroyed()) win.setBackgroundColor(backgroundForTheme());
   }
-  return next;
+  return settingsSnapshot();
 });
-handle("settings:setKey", (_event, provider, key) => settings.setKey(provider, key));
-handle("settings:clearKey", (_event, provider) => settings.clearKey(provider));
+handle("settings:setKey", (_event, provider, key) => {
+  settings.setKey(provider, key);
+  return settingsSnapshot();
+});
+handle("settings:clearKey", (_event, provider) => {
+  settings.clearKey(provider);
+  return settingsSnapshot();
+});
 
 handle("ai:models", () => ai.models());
 handle("ai:chat", async (event, payload) => {
@@ -454,14 +577,14 @@ async function runSmoke(win) {
   }
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   nativeTheme.on("updated", () => {
     for (const win of windows) {
       if (!win.isDestroyed()) win.setBackgroundColor(backgroundForTheme());
     }
   });
 
-  const win = createWindow();
+  const win = await createWindow();
   if (isSmoke) {
     win.webContents.on("console-message", (event) => {
       if (event.level === "error") console.error("RENDERER:", event.message);
@@ -474,7 +597,7 @@ app.whenReady().then(() => {
   }
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) void createWindow();
   });
 });
 
