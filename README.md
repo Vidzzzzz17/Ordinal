@@ -11,6 +11,9 @@ hosted model.
 - **Real browsing** — Chromium tabs via Electron `<webview>`, per-tab history,
   favicons, find-in-page, zoom, popup handling, and a private window that wipes
   its session on close.
+- **Ad and tracker protection** — network-level EasyList and EasyPrivacy filtering
+  in regular and private browsing sessions, with weekly filter refresh and a
+  setting to turn protection off when a site needs troubleshooting.
 - **Tasks, not a sidebar** — answers live in tasks: a left rail gathers every
   conversation, a slim tab strip keeps pages and tasks side by side, and a
   quiet, centered composer floats on the canvas. Ask from any page to open a
