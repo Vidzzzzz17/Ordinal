@@ -69,7 +69,7 @@ function cleanAllowlist(values) {
   const hosts = new Set();
   for (const value of values.slice(0, 500)) {
     const raw = String(value ?? "").trim().toLowerCase();
-    if (!raw || raw.length > 253 || /[\\s/@?#]/.test(raw)) continue;
+    if (!raw || raw.length > 253 || /[\s/@?#]/.test(raw)) continue;
     try {
       const parsed = new URL(`https://${raw}`);
       if (parsed.hostname === raw && parsed.pathname === "/" && !parsed.port && !parsed.username && !parsed.password) {
