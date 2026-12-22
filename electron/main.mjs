@@ -1,7 +1,8 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, webContents } from "electron";
+import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, webContents, session } from "electron";
 import path from "node:path";
 import fs from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { randomUUID } from "node:crypto";
 import * as ai from "./services/ai.mjs";
 import * as settings from "./services/settings.mjs";
 import * as store from "./services/store.mjs";
@@ -11,6 +12,24 @@ const isSmoke = process.env.LOOM_SMOKE === "1";
 const devServerUrl = process.env.VITE_DEV_SERVER_URL;
 
 const windows = new Set();
+const PRIVATE_BLOCKED_CHANNELS = new Set([
+  "settings:setPreference", "settings:setKey", "settings:clearKey",
+  "ai:chat", "ai:abort", "ai:test",
+  "history:add", "history:list", "history:clear",
+  "threads:list", "threads:save", "threads:get", "threads:delete",
+  "memory:add", "memory:list", "memory:update", "memory:remove", "memory:clear",
+  "projects:list", "projects:save", "projects:delete",
+  "usage:add", "usage:list",
+]);
+
+function safeHttpUrl(value) {
+  try {
+    const url = new URL(String(value));
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
 
 app.setAppUserModelId("com.loom.browser");
 app.userAgentFallback = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
@@ -35,6 +54,7 @@ function backgroundForTheme() {
 }
 
 function createWindow({ private: isPrivate = false } = {}) {
+  const privatePartition = isPrivate ? `loom-private-${randomUUID()}` : null;
   const win = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -49,26 +69,33 @@ function createWindow({ private: isPrivate = false } = {}) {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       spellcheck: true,
-      backgroundThrottling: false,
       webviewTag: true,
-      additionalArguments: isPrivate ? ["--loom-private=1"] : [],
+      additionalArguments: isPrivate ? ["--loom-private=1", `--loom-private-partition=${privatePartition}`] : [],
     },
   });
 
   win.__loomPrivate = isPrivate;
   windows.add(win);
-  win.on("closed", () => windows.delete(win));
+  win.on("closed", () => {
+    windows.delete(win);
+    if (privatePartition) {
+      const privateSession = session.fromPartition(privatePartition);
+      void privateSession.clearStorageData().catch((error) => console.error("PRIVATE DATA CLEANUP:", error));
+      void privateSession.clearCache().catch((error) => console.error("PRIVATE CACHE CLEANUP:", error));
+    }
+  });
 
   win.on("maximize", () => win.webContents.send("window:maximized", true));
   win.on("unmaximize", () => win.webContents.send("window:maximized", false));
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    const safeUrl = safeHttpUrl(url);
+    if (safeUrl) void shell.openExternal(safeUrl).catch((error) => console.error("EXTERNAL OPEN:", error));
     return { action: "deny" };
   });
-  win.webContents.on("will-navigate", (event, url) => {
+    win.webContents.on("will-navigate", (event, url) => {
     if (url !== win.webContents.getURL()) event.preventDefault();
   });
   win.webContents.on("will-attach-webview", (event, webPreferences, params) => {
@@ -77,7 +104,8 @@ function createWindow({ private: isPrivate = false } = {}) {
     webPreferences.contextIsolation = true;
     webPreferences.webSecurity = true;
     webPreferences.allowRunningInsecureContent = false;
-    if (!/^(https?:\/\/|about:blank)/.test(params.src)) event.preventDefault();
+    webPreferences.sandbox = true;
+    if (params.src !== "about:blank" && !safeHttpUrl(params.src)) event.preventDefault();
   });
 
   if (devServerUrl) win.loadURL(devServerUrl);
@@ -93,21 +121,46 @@ function createWindow({ private: isPrivate = false } = {}) {
 app.on("web-contents-created", (_event, contents) => {
   if (contents.getType() !== "webview") return;
   contents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) {
+    const safeUrl = safeHttpUrl(url);
+    if (safeUrl) {
       const host = contents.hostWebContents;
-      if (host && !host.isDestroyed()) host.send("loom:open-tab", url);
+      if (host && !host.isDestroyed()) host.send("loom:open-tab", safeUrl);
     }
     return { action: "deny" };
-  });
+  });  });
 });
 
 function windowFrom(event) {
   const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) throw new Error("No window for this request.");
+  if (!win || win.isDestroyed() || event.sender !== win.webContents || event.senderFrame !== event.sender.mainFrame) {
+    throw new Error("Untrusted renderer request.");
+  }
+
+  const frameUrl = event.senderFrame?.url ?? "";
+  let trusted = false;
+  if (devServerUrl) {
+    try {
+      const expected = new URL(devServerUrl);
+      const actual = new URL(frameUrl);
+      trusted = actual.origin === expected.origin && actual.pathname === expected.pathname;
+    } catch {
+      trusted = false;
+    }
+  } else {
+    const expectedFile = pathToFileURL(path.join(__dirname, "../dist/index.html")).href;
+    trusted = frameUrl.split("?")[0] === expectedFile;
+  }
+  if (!trusted) throw new Error("IPC is only available to Loom's local application window.");
   return win;
 }
 
-const handle = (channel, fn) => ipcMain.handle(channel, (event, ...args) => fn(event, ...args));
+const handle = (channel, fn) => ipcMain.handle(channel, (event, ...args) => {
+  const win = windowFrom(event);
+  if (win.__loomPrivate && PRIVATE_BLOCKED_CHANNELS.has(channel)) {
+    throw new Error("This feature is unavailable in a private window.");
+  }
+  return fn(event, ...args);
+});
 
 handle("window:minimize", (event) => windowFrom(event).minimize());
 handle("window:toggleMaximize", (event) => {
@@ -184,8 +237,9 @@ handle("usage:add", (_event, entry) => store.addUsage(entry ?? {}));
 handle("usage:list", (_event, limit) => store.listUsage(limit));
 
 handle("shell:openExternal", (_event, url) => {
-  if (!/^https?:\/\//.test(String(url))) throw new Error("Only http(s) links can be opened.");
-  return shell.openExternal(url);
+  const safeUrl = safeHttpUrl(url);
+  if (!safeUrl) throw new Error("Only valid http(s) links can be opened.");
+  return shell.openExternal(safeUrl);
 });
 
 async function runSmoke(win) {
@@ -222,16 +276,13 @@ async function runSmoke(win) {
     await sleep(300);
 
     await js(`window.__loomSmoke && window.__loomSmoke.navigate('https://example.com')`);
-    await waitFor(`window.__loomSmoke && window.__loomSmoke.state().loading === false && window.__loomSmoke.state().url.includes('example')`, "example.com load", 30_000).catch((error) => {
-      console.error("SMOKE NOTE:", error.message);
-    });
+    await waitFor(`window.__loomSmoke && window.__loomSmoke.state().loading === false && window.__loomSmoke.state().url.includes('example')`, "example.com load", 30_000);
     await sleep(700);
     await shot("smoke-web.png");
     const page = webContents.getAllWebContents().find((wc) => wc !== win.webContents && wc.getURL().includes("example"));
-    if (page) {
-      const image = await page.capturePage();
-      fs.writeFileSync(path.join(outDir, "smoke-page.png"), image.toPNG());
-    }
+    if (!page) throw new Error("Smoke navigation did not create an example.com web contents.");
+    const image = await page.capturePage();
+    fs.writeFileSync(path.join(outDir, "smoke-page.png"), image.toPNG());
 
     await js(`window.__loomSmoke && window.__loomSmoke.newTask()`);
     await sleep(700);
@@ -349,9 +400,7 @@ async function runSmoke(win) {
       await js(
         `window.__loomSmoke && window.__loomSmoke.ask('Open example.com in a browser tab and tell me the page title. Use a loom-action block.')`,
       );
-      await waitFor(`window.__loomSmoke && window.__loomSmoke.state().chatDone === true`, "action proposal", 300_000).catch(
-        (error) => console.error("SMOKE NOTE:", error.message),
-      );
+      await waitFor(`window.__loomSmoke && window.__loomSmoke.state().chatDone === true`, "action proposal", 300_000);
       await sleep(700);
       const after = await js(
         `({ tabs: [...document.querySelectorAll('.tab-pill')].map((t) => t.innerText.replace(/\\s+/g, ' ')), active: document.querySelector('.tab-pill.is-active')?.innerText, card: document.querySelector('.action-card')?.className, chat: document.querySelector('.msg-list')?.innerText.slice(0, 300) })`,
@@ -360,20 +409,17 @@ async function runSmoke(win) {
       await shot("smoke-action.png");
       const clicked = await js(`(() => { const b = document.querySelector('.action-run'); if (!b) return false; b.click(); return true; })()`);
       console.log("SMOKE ACTION CARD " + clicked);
+      if (!clicked) throw new Error("Expected the AI action proposal to include a Run button.");
       if (process.env.LOOM_SMOKE_AUTO === "1") {
         await sleep(2500);
-        await waitFor(`window.__loomSmoke && window.__loomSmoke.state().chatDone === true`, "auto action follow-up", 300_000).catch(
-          (error) => console.error("SMOKE NOTE:", error.message),
-        );
+        await waitFor(`window.__loomSmoke && window.__loomSmoke.state().chatDone === true`, "auto action follow-up", 300_000);
         await sleep(700);
         await shot("smoke-action-done.png");
         console.log("SMOKE AUTO CARD " + (await js(`document.querySelector('.action-card')?.className`)));
       } else if (clicked) {
         await sleep(2000);
         await shot("smoke-action-running.png");
-        await waitFor(`window.__loomSmoke && window.__loomSmoke.state().chatDone === true`, "action follow-up", 300_000).catch(
-          (error) => console.error("SMOKE NOTE:", error.message),
-        );
+        await waitFor(`window.__loomSmoke && window.__loomSmoke.state().chatDone === true`, "action follow-up", 300_000);
         await sleep(700);
         await shot("smoke-action-done.png");
       }
@@ -385,7 +431,7 @@ async function runSmoke(win) {
         `window.__loomSmoke && window.__loomSmoke.state().chatDone === true`,
         "AI response",
         300_000,
-      ).catch((error) => console.error("SMOKE NOTE:", error.message));
+      );
       await sleep(700);
       await shot("smoke-ai.png");
     }
