@@ -382,6 +382,7 @@ async function runSmoke(win) {
   const outDir = path.join(process.cwd(), "artifacts");
   fs.mkdirSync(outDir, { recursive: true });
   const shot = async (name) => {
+    if (process.env.LOOM_SMOKE_NO_SCREENSHOTS === "1") return;
     const image = await win.webContents.capturePage();
     fs.writeFileSync(path.join(outDir, name), image.toPNG());
   };
@@ -403,6 +404,10 @@ async function runSmoke(win) {
       `({ root: !!document.querySelector('#root'), shell: !!document.querySelector('.loom-shell'), rail: !!document.querySelector('.rail'), task: !!document.querySelector('.task-view'), title: document.title, text: document.body.innerText.slice(0, 160) })`,
     );
     if (!probe.shell || !probe.task) throw new Error("App shell not rendered: " + JSON.stringify(probe));
+    if (process.env.LOOM_SMOKE_REQUIRE_ADBLOCK === "1") {
+      const protectionStatus = await js("window.loom && window.loom.settings.get().then((value) => value.adBlockingStatus)");
+      if (protectionStatus !== "ready") throw new Error(`Ad/tracker protection failed to initialize: ${protectionStatus ?? "unavailable"}`);
+    }
     await shot("smoke-home.png");
 
     await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))");
@@ -417,8 +422,10 @@ async function runSmoke(win) {
     await shot("smoke-web.png");
     const page = webContents.getAllWebContents().find((wc) => wc !== win.webContents && wc.getURL().includes("example"));
     if (!page) throw new Error("Smoke navigation did not create an example.com web contents.");
-    const image = await page.capturePage();
-    fs.writeFileSync(path.join(outDir, "smoke-page.png"), image.toPNG());
+    if (process.env.LOOM_SMOKE_NO_SCREENSHOTS !== "1") {
+      const image = await page.capturePage();
+      fs.writeFileSync(path.join(outDir, "smoke-page.png"), image.toPNG());
+    }
 
     await js(`window.__loomSmoke && window.__loomSmoke.newTask()`);
     await sleep(700);
@@ -584,7 +591,7 @@ async function runSmoke(win) {
     console.log("SMOKE OK " + JSON.stringify(probe));
     setTimeout(() => app.exit(0), 200);
   } catch (error) {
-    console.error("SMOKE FAIL: " + (error?.message ?? error));
+    console.error("SMOKE FAIL: " + (error?.stack ?? error?.message ?? error));
     await shot("smoke-fail.png").catch(() => {});
     app.exit(1);
   }
