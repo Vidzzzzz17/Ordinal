@@ -516,6 +516,31 @@ async function runSmoke(win) {
       fs.writeFileSync(path.join(outDir, "smoke-page.png"), image.toPNG());
     }
 
+    const siteAllowed = await js(`window.loom.protection.setSite("https://example.com", true)`);
+    if (!siteAllowed?.allowed || siteAllowed.host !== "example.com") {
+      throw new Error("Per-site Shields failed to add an allowlist exception.");
+    }
+    const siteRestored = await js(`window.loom.protection.setSite("https://example.com", false)`);
+    if (siteRestored?.allowed) throw new Error("Per-site Shields failed to restore blocking.");
+    if (settings.publicSettings().adBlockingAllowlist.includes("example.com")) {
+      throw new Error("Restored site protection still appears in the persistent allowlist.");
+    }
+
+    const privateSmokeWindow = await createWindow({ private: true });
+    await new Promise((resolve) => {
+      if (!privateSmokeWindow.webContents.isLoading()) return resolve();
+      privateSmokeWindow.webContents.once("did-finish-load", resolve);
+    });
+    const privateSiteAllowed = await privateSmokeWindow.webContents.executeJavaScript(
+      `window.loom.protection.setSite("https://example.com", true)`,
+    );
+    if (!privateSiteAllowed?.allowed) throw new Error("Private-window Shields could not add a temporary site exception.");
+    if (settings.publicSettings().adBlockingAllowlist.includes("example.com")) {
+      throw new Error("A private-window Shields exception leaked into regular browsing settings.");
+    }
+    await new Promise((resolve) => privateSmokeWindow.once("closed", resolve));
+    privateSmokeWindow.close();
+
     await js(`window.__loomSmoke && window.__loomSmoke.newTask()`);
     await sleep(700);
     await shot("smoke-task.png");
