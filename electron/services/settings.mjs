@@ -84,6 +84,7 @@ export function setPreference(patch = {}) {
   if (Number.isFinite(patch.sidebarWidth))
     s.sidebarWidth = Math.min(520, Math.max(310, Math.round(patch.sidebarWidth)));
   if (typeof patch.bubbleEnabled === "boolean") s.bubbleEnabled = patch.bubbleEnabled;
+  if (typeof patch.adBlockingEnabled === "boolean") s.adBlockingEnabled = patch.adBlockingEnabled;
   if (Array.isArray(patch.skills)) s.skills = patch.skills.map(cleanSkill).filter(Boolean).slice(0, 30);
   if (typeof patch.onboarded === "boolean") s.onboarded = patch.onboarded;
   persist();
@@ -102,6 +103,7 @@ export function publicSettings() {
     sidebarOpen: s.sidebarOpen !== false,
     sidebarWidth: Number.isFinite(s.sidebarWidth) ? s.sidebarWidth : 360,
     bubbleEnabled: s.bubbleEnabled !== false,
+    adBlockingEnabled: s.adBlockingEnabled !== false,
     skills: Array.isArray(s.skills) ? s.skills : [],
     onboarded: Boolean(s.onboarded),
     openrouterKeySet: Boolean(s.openrouterKeyEnc),
