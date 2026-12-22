@@ -755,12 +755,12 @@ export default function App() {
       }
       if (mod && event.shiftKey && key === "n") {
         event.preventDefault();
-        window.loom?.window.openPrivate();
+        if (!privateMode) window.loom?.window.openPrivate();
         return;
       }
       if (mod && event.key === ",") {
         event.preventDefault();
-        setSettingsOpen(true);
+        if (!privateMode) setSettingsOpen(true);
         return;
       }
       if (mod && key === "l") {
