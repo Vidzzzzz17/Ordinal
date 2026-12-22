@@ -125,6 +125,12 @@ export interface ModelsState {
   ollama: { available: boolean; models: string[] };
 }
 
+export interface SiteProtectionState {
+  host: string;
+  allowed: boolean;
+  enabled: boolean;
+}
+
 export interface SettingsData {
   provider: "ollama" | "openrouter" | "gateway";
   model: string;
@@ -135,6 +141,7 @@ export interface SettingsData {
   sidebarWidth: number;
   bubbleEnabled: boolean;
   adBlockingEnabled: boolean;
+  adBlockingAllowlist: string[];
   adBlockingStatus: "loading" | "ready" | "disabled" | "unavailable";
   adBlockingError?: string;
   adBlockingCount: number;
