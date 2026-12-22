@@ -59,3 +59,6 @@ jobs:
 
       - name: Build renderer
         run: npm run build
+
+      - name: Run Electron smoke test
+        run: xvfb-run -a npm run smoke
