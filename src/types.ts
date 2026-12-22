@@ -134,6 +134,10 @@ export interface SettingsData {
   sidebarOpen: boolean;
   sidebarWidth: number;
   bubbleEnabled: boolean;
+  adBlockingEnabled: boolean;
+  adBlockingStatus: "loading" | "ready" | "disabled" | "unavailable";
+  adBlockingError?: string;
+  adBlockingCount: number;
   skills: { id: string; name: string; instruction: string }[];
   onboarded: boolean;
   openrouterKeySet: boolean;
