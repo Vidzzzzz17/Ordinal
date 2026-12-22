@@ -95,7 +95,7 @@ function createWindow({ private: isPrivate = false } = {}) {
     if (safeUrl) void shell.openExternal(safeUrl).catch((error) => console.error("EXTERNAL OPEN:", error));
     return { action: "deny" };
   });
-    win.webContents.on("will-navigate", (event, url) => {
+  win.webContents.on("will-navigate", (event, url) => {
     if (url !== win.webContents.getURL()) event.preventDefault();
   });
   win.webContents.on("will-attach-webview", (event, webPreferences, params) => {
