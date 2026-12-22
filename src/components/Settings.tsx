@@ -332,6 +332,29 @@ export function SettingsModal({
                     onChange={(value) => onPatch({ adBlockingEnabled: value })}
                   />
                 </div>
+                {settings.adBlockingAllowlist.length > 0 && (
+                  <div className="setting-row">
+                    <div className="setting-info">
+                      <div className="setting-name">Sites with protection paused</div>
+                      <div className="setting-desc">These exceptions are shared by your regular windows. Private-window exceptions disappear when that window closes.</div>
+                      <div className="skill-list">
+                        {settings.adBlockingAllowlist.map((host) => (
+                          <div className="skill-item" key={host}>
+                            <div className="skill-item-name">{host}</div>
+                            <button
+                              type="button"
+                              className="btn btn-quiet"
+                              aria-label={`Restore protection on ${host}`}
+                              onClick={() => onPatch({ adBlockingAllowlist: settings.adBlockingAllowlist.filter((entry) => entry !== host) })}
+                            >
+                              Restore
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <div className="setting-row">
                   <div className="setting-info">
                     <div className="setting-name">Protection status</div>
