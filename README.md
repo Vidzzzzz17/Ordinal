@@ -11,9 +11,10 @@ hosted model.
 - **Real browsing** — Chromium tabs via Electron `<webview>`, per-tab history,
   favicons, find-in-page, zoom, popup handling, and a private window that wipes
   its session on close.
-- **Ad and tracker protection** — network-level EasyList and EasyPrivacy filtering
-  in regular and private browsing sessions, with weekly filter refresh and a
-  setting to turn protection off when a site needs troubleshooting.
+- **Ad and tracker protection** — EasyList and EasyPrivacy network filtering
+  in regular and private sessions. Regular browsing also applies cosmetic filters;
+  private sessions use their own isolated network-filter engine. Cached lists are
+  refreshed weekly when Loom starts, and protection can be switched off in Settings.
 - **Tasks, not a sidebar** — answers live in tasks: a left rail gathers every
   conversation, a slim tab strip keeps pages and tasks side by side, and a
   quiet, centered composer floats on the canvas. Ask from any page to open a
