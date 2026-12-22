@@ -3,7 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
-import { ElectronBlocker } from "@ghostery/adblocker-electron";
+import { ElectronBlocker, parseFilters } from "@ghostery/adblocker-electron";
 import * as ai from "./services/ai.mjs";
 import * as settings from "./services/settings.mjs";
 import * as store from "./services/store.mjs";
@@ -14,6 +14,8 @@ const devServerUrl = process.env.VITE_DEV_SERVER_URL;
 
 const windows = new Set();
 const browsingSessions = new Map();
+const siteAllowlistBySession = new Map();
+const siteFilterIdsBySession = new Map();
 const AD_FILTER_LISTS = [
   "https://easylist.to/easylist/easylist.txt",
   "https://easylist.to/easylist/easyprivacy.txt",
@@ -21,8 +23,7 @@ const AD_FILTER_LISTS = [
 const FILTER_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 let adBlocker = null;
 let adBlockerPromise = null;
-let privateAdBlocker = null;
-let privateAdBlockerPromise = null;
+const privateAdBlockers = new Map();
 let adBlockingStatus = "loading";
 let adBlockingError = null;
 let adBlockingCount = 0;
@@ -36,8 +37,9 @@ function settingsSnapshot() {
   };
 }
 
-async function getAdBlocker(isPrivate) {
-  const currentPromise = isPrivate ? privateAdBlockerPromise : adBlockerPromise;
+async function getAdBlocker(isPrivate, browserSession) {
+  const privateState = isPrivate ? privateAdBlockers.get(browserSession) : null;
+  const currentPromise = isPrivate ? privateState?.promise : adBlockerPromise;
   if (currentPromise) return currentPromise;
 
   const cachePath = path.join(
@@ -64,27 +66,95 @@ async function getAdBlocker(isPrivate) {
   const config = isPrivate ? { loadCosmeticFilters: false } : {};
   const promise = ElectronBlocker.fromLists(fetchWithTimeout, AD_FILTER_LISTS, config, caching)
     .then((blocker) => {
-      if (isPrivate) privateAdBlocker = blocker;
-      else adBlocker = blocker;
+      if (isPrivate) {
+        const state = privateAdBlockers.get(browserSession) ?? {};
+        privateAdBlockers.set(browserSession, { ...state, blocker, promise });
+      } else {
+        adBlocker = blocker;
+      }
       blocker.on("request-blocked", () => {
         adBlockingCount += 1;
       });
       return blocker;
     })
     .catch((error) => {
-      if (isPrivate) privateAdBlockerPromise = null;
+      if (isPrivate) privateAdBlockers.delete(browserSession);
       else adBlockerPromise = null;
       throw error;
     });
 
-  if (isPrivate) privateAdBlockerPromise = promise;
+  if (isPrivate) privateAdBlockers.set(browserSession, { promise });
   else adBlockerPromise = promise;
   return promise;
 }
 
+function normalizeSiteHost(value) {
+  const safeUrl = safeHttpUrl(value);
+  if (!safeUrl) throw new Error("A valid HTTP or HTTPS page is required.");
+  const host = new URL(safeUrl).hostname.toLowerCase().replace(/\\.$/, "");
+  if (!host) throw new Error("The current page does not have a valid hostname.");
+  return host;
+}
+
+function getSessionSiteAllowlist(browserSession, isPrivate) {
+  if (!siteAllowlistBySession.has(browserSession)) {
+    const initial = isPrivate ? [] : settings.publicSettings().adBlockingAllowlist ?? [];
+    siteAllowlistBySession.set(browserSession, new Set(initial));
+  }
+  return siteAllowlistBySession.get(browserSession);
+}
+
+function applySiteAllowlist(browserSession, blocker, isPrivate) {
+  const hosts = [...getSessionSiteAllowlist(browserSession, isPrivate)];
+  const rules = hosts.flatMap((host) => [
+    `@@*$domain=${host}`,
+    `@@||${host}^$document`,
+    `@@||${host}^$elemhide`,
+  ]);
+  const parsed = rules.length
+    ? parseFilters(rules.join("\\n"), { loadNetworkFilters: true, loadCosmeticFilters: false })
+    : { networkFilters: [], notSupportedFilters: [] };
+  if (parsed.notSupportedFilters.length) {
+    throw new Error("Loom could not compile a site protection exception.");
+  }
+
+  const previousIds = siteFilterIdsBySession.get(browserSession) ?? [];
+  const nextIds = parsed.networkFilters.map((filter) => filter.getId());
+  blocker.update({
+    newNetworkFilters: parsed.networkFilters,
+    removedNetworkFilters: previousIds,
+  });
+  siteFilterIdsBySession.set(browserSession, nextIds);
+}
+
+function siteProtectionState(browserSession, isPrivate, url) {
+  const host = normalizeSiteHost(url);
+  return {
+    host,
+    allowed: getSessionSiteAllowlist(browserSession, isPrivate).has(host),
+    enabled: settings.publicSettings().adBlockingEnabled,
+  };
+}
+
+function setSiteProtection(browserSession, isPrivate, url, allowed) {
+  if (typeof allowed !== "boolean") throw new Error("The protection state must be true or false.");
+  const host = normalizeSiteHost(url);
+  const allowlist = getSessionSiteAllowlist(browserSession, isPrivate);
+  if (allowed) allowlist.add(host);
+  else allowlist.delete(host);
+
+  if (!isPrivate) settings.setPreference({ adBlockingAllowlist: [...allowlist] });
+
+  const blocker = isPrivate ? privateAdBlockers.get(browserSession)?.blocker : adBlocker;
+  if (blocker && blocker.isBlockingEnabled(browserSession)) {
+    applySiteAllowlist(browserSession, blocker, isPrivate);
+  }
+  return siteProtectionState(browserSession, isPrivate, url);
+}
+
 async function applyAdBlocking(browserSession, enabled = settings.publicSettings().adBlockingEnabled, isPrivate = false) {
   browsingSessions.set(browserSession, isPrivate);
-  const currentBlocker = isPrivate ? privateAdBlocker : adBlocker;
+  const currentBlocker = isPrivate ? privateAdBlockers.get(browserSession)?.blocker : adBlocker;
   if (!enabled) {
     if (currentBlocker?.isBlockingEnabled(browserSession)) {
       currentBlocker.disableBlockingInSession(browserSession);
@@ -97,10 +167,11 @@ async function applyAdBlocking(browserSession, enabled = settings.publicSettings
   adBlockingStatus = "loading";
   adBlockingError = null;
   try {
-    const blocker = await getAdBlocker(isPrivate);
+    const blocker = await getAdBlocker(isPrivate, browserSession);
     if (settings.publicSettings().adBlockingEnabled && !blocker.isBlockingEnabled(browserSession)) {
       blocker.enableBlockingInSession(browserSession);
     }
+    if (settings.publicSettings().adBlockingEnabled) applySiteAllowlist(browserSession, blocker, isPrivate);
     adBlockingStatus = settings.publicSettings().adBlockingEnabled ? "ready" : "disabled";
   } catch (error) {
     adBlockingStatus = "unavailable";
@@ -204,8 +275,11 @@ async function createWindow({ private: isPrivate = false } = {}) {
   win.on("closed", () => {
     windows.delete(win);
     if (privatePartition) {
-      const privateBlocker = privateAdBlocker;
+      const privateBlocker = privateAdBlockers.get(browserSession)?.blocker;
       if (privateBlocker?.isBlockingEnabled(browserSession)) privateBlocker.disableBlockingInSession(browserSession);
+      privateAdBlockers.delete(browserSession);
+      siteAllowlistBySession.delete(browserSession);
+      siteFilterIdsBySession.delete(browserSession);
       browsingSessions.delete(browserSession);
       void browserSession.clearStorageData().catch((error) => console.error("PRIVATE DATA CLEANUP:", error));
       void browserSession.clearCache().catch((error) => console.error("PRIVATE CACHE CLEANUP:", error));
@@ -309,8 +383,23 @@ handle("app:info", (event) => ({
 }));
 
 handle("settings:get", () => settingsSnapshot());
+handle("protection:siteState", (event, url) => {
+  const win = windowFrom(event);
+  return siteProtectionState(win.webContents.session, Boolean(win.__loomPrivate), url);
+});
+handle("protection:setSite", (event, url, allowed) => {
+  const win = windowFrom(event);
+  return setSiteProtection(win.webContents.session, Boolean(win.__loomPrivate), url, allowed);
+});
 handle("settings:setPreference", async (_event, patch) => {
   settings.setPreference(patch);
+  if (Array.isArray(patch?.adBlockingAllowlist)) {
+    const regularSession = session.fromPartition("persist:loom");
+    const allowlist = getSessionSiteAllowlist(regularSession, false);
+    allowlist.clear();
+    for (const host of settings.publicSettings().adBlockingAllowlist) allowlist.add(host);
+    if (adBlocker?.isBlockingEnabled(regularSession)) applySiteAllowlist(regularSession, adBlocker, false);
+  }
   if (typeof patch?.adBlockingEnabled === "boolean") {
     await Promise.all([...browsingSessions.entries()].map(([browserSession, isPrivate]) =>
       applyAdBlocking(browserSession, patch.adBlockingEnabled, isPrivate),
