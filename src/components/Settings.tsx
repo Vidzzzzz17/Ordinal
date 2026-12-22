@@ -324,7 +324,7 @@ export function SettingsModal({
                 <div className="setting-row">
                   <div className="setting-info">
                     <div className="setting-name">Block ads & trackers</div>
-                    <div className="setting-desc">Network-level blocking powered by EasyList and EasyPrivacy. Filter lists refresh weekly.</div>
+                    <div className="setting-desc">Blocks ads and trackers at the network level. Regular windows also hide matching page elements; private windows keep filtering isolated. Lists refresh weekly when Loom starts.</div>
                   </div>
                   <Toggle
                     checked={settings.adBlockingEnabled}
