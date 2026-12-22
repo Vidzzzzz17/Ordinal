@@ -4,12 +4,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const userData = path.join(here, "..", "artifacts", ".smoke-user-data");
-mkdirSync(path.join(here, "..", "artifacts"), { recursive: true });
+const artifacts = path.join(here, "..", "artifacts");
+const userData = path.join(artifacts, ".smoke-user-data");
+mkdirSync(artifacts, { recursive: true });
 mkdirSync(userData, { recursive: true });
 
 const { default: electronPath } = await import("electron");
-const app = spawn(String(electronPath), ["."], {
+const child = spawn(String(electronPath), ["."], {
   stdio: "inherit",
   env: {
     ...process.env,
@@ -17,4 +18,12 @@ const app = spawn(String(electronPath), ["."], {
     LOOM_USER_DATA: userData,
   },
 });
-app.on("exit", (code) => process.exit(code ?? 0));
+
+child.once("error", (error) => {
+  console.error("Unable to start Electron smoke test:", error);
+  process.exitCode = 1;
+});
+child.once("exit", (code, signal) => {
+  process.exitCode = Number.isInteger(code) ? code : 1;
+  if (signal) console.error(`Electron smoke test terminated by ${signal}.`);
+});
