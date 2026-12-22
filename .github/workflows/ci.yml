@@ -61,7 +61,7 @@ jobs:
         run: npm run build
 
       - name: Download Electron binary
-        run: npx electron --version
+        run: node -e "require('electron')"
 
       - name: Configure Electron sandbox helper
         run: |
