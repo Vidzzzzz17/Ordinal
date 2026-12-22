@@ -21,6 +21,8 @@ const AD_FILTER_LISTS = [
 const FILTER_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 let adBlocker = null;
 let adBlockerPromise = null;
+let privateAdBlocker = null;
+let privateAdBlockerPromise = null;
 let adBlockingStatus = "loading";
 let adBlockingError = null;
 let adBlockingCount = 0;
@@ -34,48 +36,58 @@ function settingsSnapshot() {
   };
 }
 
-async function getAdBlocker() {
-  if (!adBlockerPromise) {
-    const cachePath = path.join(app.getPath("userData"), "adblocker-engine.bin");
-    const caching = {
-      path: cachePath,
-      read: async (filePath) => {
-        const stat = await fs.promises.stat(filePath);
-        if (Date.now() - stat.mtimeMs > FILTER_CACHE_MAX_AGE_MS) {
-          throw new Error("Ad-blocking filter cache is older than seven days.");
-        }
-        return fs.promises.readFile(filePath);
-      },
-      write: (filePath, buffer) => fs.promises.writeFile(filePath, buffer),
-    };
-    const fetchWithTimeout = (url, init = {}) =>
-      globalThis.fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(20_000) });
-    adBlockerPromise = ElectronBlocker.fromLists(
-      fetchWithTimeout,
-      AD_FILTER_LISTS,
-      { loadCosmeticFilters: false },
-      caching,
-    )
-      .then((blocker) => {
-        adBlocker = blocker;
-        blocker.on("request-blocked", () => {
-          adBlockingCount += 1;
-        });
-        return blocker;
-      })
-      .catch((error) => {
-        adBlockerPromise = null;
-        throw error;
+async function getAdBlocker(isPrivate) {
+  const currentPromise = isPrivate ? privateAdBlockerPromise : adBlockerPromise;
+  if (currentPromise) return currentPromise;
+
+  const cachePath = path.join(
+    app.getPath("userData"),
+    isPrivate ? "adblocker-private-engine.bin" : "adblocker-engine.bin",
+  );
+  const caching = {
+    path: cachePath,
+    read: async (filePath) => {
+      const stat = await fs.promises.stat(filePath);
+      if (Date.now() - stat.mtimeMs > FILTER_CACHE_MAX_AGE_MS) {
+        throw new Error("Ad-blocking filter cache is older than seven days.");
+      }
+      return fs.promises.readFile(filePath);
+    },
+    write: (filePath, buffer) => fs.promises.writeFile(filePath, buffer),
+  };
+  const fetchWithTimeout = (url, init = {}) =>
+    globalThis.fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(20_000) });
+
+  // Cosmetic filters use process-global IPC handlers. Keep one cosmetic engine
+  // for the shared regular profile; private sessions use a separate network-only
+  // engine so multiple private windows remain isolated.
+  const config = isPrivate ? { loadCosmeticFilters: false } : {};
+  const promise = ElectronBlocker.fromLists(fetchWithTimeout, AD_FILTER_LISTS, config, caching)
+    .then((blocker) => {
+      if (isPrivate) privateAdBlocker = blocker;
+      else adBlocker = blocker;
+      blocker.on("request-blocked", () => {
+        adBlockingCount += 1;
       });
-  }
-  return adBlockerPromise;
+      return blocker;
+    })
+    .catch((error) => {
+      if (isPrivate) privateAdBlockerPromise = null;
+      else adBlockerPromise = null;
+      throw error;
+    });
+
+  if (isPrivate) privateAdBlockerPromise = promise;
+  else adBlockerPromise = promise;
+  return promise;
 }
 
-async function applyAdBlocking(browserSession, enabled = settings.publicSettings().adBlockingEnabled) {
+async function applyAdBlocking(browserSession, enabled = settings.publicSettings().adBlockingEnabled, isPrivate = false) {
   browsingSessions.add(browserSession);
+  const currentBlocker = isPrivate ? privateAdBlocker : adBlocker;
   if (!enabled) {
-    if (adBlocker?.isBlockingEnabled(browserSession)) {
-      adBlocker.disableBlockingInSession(browserSession);
+    if (currentBlocker?.isBlockingEnabled(browserSession)) {
+      currentBlocker.disableBlockingInSession(browserSession);
     }
     adBlockingStatus = "disabled";
     adBlockingError = null;
@@ -85,7 +97,7 @@ async function applyAdBlocking(browserSession, enabled = settings.publicSettings
   adBlockingStatus = "loading";
   adBlockingError = null;
   try {
-    const blocker = await getAdBlocker();
+    const blocker = await getAdBlocker(isPrivate);
     if (settings.publicSettings().adBlockingEnabled && !blocker.isBlockingEnabled(browserSession)) {
       blocker.enableBlockingInSession(browserSession);
     }
@@ -163,7 +175,7 @@ async function createWindow({ private: isPrivate = false } = {}) {
   const privatePartition = isPrivate ? `loom-private-${randomUUID()}` : null;
   const browserPartition = privatePartition ?? "persist:loom";
   const browserSession = session.fromPartition(browserPartition);
-  await applyAdBlocking(browserSession);
+  await applyAdBlocking(browserSession, settings.publicSettings().adBlockingEnabled, isPrivate);
   configureSitePermissions(browserSession);
   const win = new BrowserWindow({
     width: 1440,
@@ -192,7 +204,8 @@ async function createWindow({ private: isPrivate = false } = {}) {
   win.on("closed", () => {
     windows.delete(win);
     if (privatePartition) {
-      if (adBlocker?.isBlockingEnabled(browserSession)) adBlocker.disableBlockingInSession(browserSession);
+      const privateBlocker = privateAdBlocker;
+      if (privateBlocker?.isBlockingEnabled(browserSession)) privateBlocker.disableBlockingInSession(browserSession);
       browsingSessions.delete(browserSession);
       void browserSession.clearStorageData().catch((error) => console.error("PRIVATE DATA CLEANUP:", error));
       void browserSession.clearCache().catch((error) => console.error("PRIVATE CACHE CLEANUP:", error));
