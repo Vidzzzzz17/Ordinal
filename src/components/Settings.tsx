@@ -34,6 +34,7 @@ interface SettingsModalProps {
 const SECTIONS = [
   { id: "stats", label: "Your Loom" },
   { id: "appearance", label: "Appearance" },
+  { id: "protection", label: "Protection" },
   { id: "ai", label: "Intelligence" },
   { id: "skills", label: "Skills" },
   { id: "memory", label: "Memory & data" },
@@ -313,6 +314,38 @@ export function SettingsModal({
                     <div className="setting-desc">A quiet orb for quick questions without opening the companion.</div>
                   </div>
                   <Toggle checked={settings.bubbleEnabled} label="Floating bubble" onChange={(value) => onPatch({ bubbleEnabled: value })} />
+                </div>
+              </div>
+            </section>
+
+            <section id="protection" ref={(el) => { sectionRefs.current.protection = el; }}>
+              <SectionLabel>Privacy & protection</SectionLabel>
+              <div className="settings-card">
+                <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Block ads & trackers</div>
+                    <div className="setting-desc">Network-level blocking powered by EasyList and EasyPrivacy. Filter lists refresh weekly.</div>
+                  </div>
+                  <Toggle
+                    checked={settings.adBlockingEnabled}
+                    label="Ad and tracker blocking"
+                    onChange={(value) => onPatch({ adBlockingEnabled: value })}
+                  />
+                </div>
+                <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Protection status</div>
+                    <div className="setting-desc">
+                      {settings.adBlockingStatus === "ready"
+                        ? `Active · ${settings.adBlockingCount.toLocaleString()} requests blocked this run`
+                        : settings.adBlockingStatus === "loading"
+                          ? "Preparing filter lists…"
+                          : settings.adBlockingStatus === "disabled"
+                            ? "Ad and tracker blocking is turned off."
+                            : settings.adBlockingError || "Filter lists could not be loaded. Browsing remains available without blocking."}
+                    </div>
+                  </div>
+                  <span className={`status-dot ${settings.adBlockingStatus === "ready" ? "is-live" : settings.adBlockingStatus === "unavailable" ? "is-down" : ""}`} />
                 </div>
               </div>
             </section>
