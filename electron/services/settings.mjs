@@ -64,6 +64,24 @@ export function clearKey(provider) {
   return publicSettings();
 }
 
+function cleanAllowlist(values) {
+  if (!Array.isArray(values)) return [];
+  const hosts = new Set();
+  for (const value of values.slice(0, 500)) {
+    const raw = String(value ?? "").trim().toLowerCase();
+    if (!raw || raw.length > 253 || /[\\s/@?#]/.test(raw)) continue;
+    try {
+      const parsed = new URL(`https://${raw}`);
+      if (parsed.hostname === raw && parsed.pathname === "/" && !parsed.port && !parsed.username && !parsed.password) {
+        hosts.add(parsed.hostname);
+      }
+    } catch {
+      // Ignore invalid or non-host values.
+    }
+  }
+  return [...hosts].sort();
+}
+
 function cleanSkill(skill) {
   const name = String(skill?.name ?? "").trim().slice(0, 60);
   const instruction = String(skill?.instruction ?? "").trim().slice(0, 600);
@@ -85,6 +103,7 @@ export function setPreference(patch = {}) {
     s.sidebarWidth = Math.min(520, Math.max(310, Math.round(patch.sidebarWidth)));
   if (typeof patch.bubbleEnabled === "boolean") s.bubbleEnabled = patch.bubbleEnabled;
   if (typeof patch.adBlockingEnabled === "boolean") s.adBlockingEnabled = patch.adBlockingEnabled;
+  if (Array.isArray(patch.adBlockingAllowlist)) s.adBlockingAllowlist = cleanAllowlist(patch.adBlockingAllowlist);
   if (Array.isArray(patch.skills)) s.skills = patch.skills.map(cleanSkill).filter(Boolean).slice(0, 30);
   if (typeof patch.onboarded === "boolean") s.onboarded = patch.onboarded;
   persist();
@@ -104,6 +123,7 @@ export function publicSettings() {
     sidebarWidth: Number.isFinite(s.sidebarWidth) ? s.sidebarWidth : 360,
     bubbleEnabled: s.bubbleEnabled !== false,
     adBlockingEnabled: s.adBlockingEnabled !== false,
+    adBlockingAllowlist: cleanAllowlist(s.adBlockingAllowlist),
     skills: Array.isArray(s.skills) ? s.skills : [],
     onboarded: Boolean(s.onboarded),
     openrouterKeySet: Boolean(s.openrouterKeyEnc),
