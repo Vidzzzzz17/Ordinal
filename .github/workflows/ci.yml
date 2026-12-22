@@ -6,7 +6,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
@@ -15,12 +15,29 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+
+      - name: Upgrade vulnerable Zod dependency
+        run: npm install zod@^4.6.7
+
+      - name: Commit regenerated dependency lockfile
+        if: github.event_name == 'pull_request'
+        run: |
+          if ! git diff --quiet -- package.json package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package.json package-lock.json
+            git commit -m "fix: upgrade vulnerable Zod dependency"
+            git push origin "HEAD:${GITHUB_HEAD_REF}"
+          fi
 
       - name: Install dependencies
         run: npm ci
