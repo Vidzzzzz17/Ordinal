@@ -14,6 +14,7 @@ import type {
 interface LoomBridge {
   platform: string;
   private: boolean;
+  privatePartition: string;
   window: {
     minimize: () => Promise<void>;
     toggleMaximize: () => Promise<boolean>;
