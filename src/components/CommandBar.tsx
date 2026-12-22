@@ -104,25 +104,29 @@ export function CommandBar(props: CommandBarProps) {
 
     const actions: Item[] = [
       { key: "new-tab", category: "Actions", label: "New task", icon: <Plus size={14} />, run: onNewTab },
-      {
-        key: "sidebar",
-        category: "Actions",
-        label: "Toggle tasks",
-        sub: "the left rail",
-        icon: <PanelLeft size={14} />,
-        run: onToggleSidebar,
-      },
-      { key: "theme", category: "Actions", label: "Toggle theme", icon: <Moon size={14} />, run: onToggleTheme },
-      { key: "settings", category: "Actions", label: "Open settings", icon: <Settings size={14} />, run: onOpenSettings },
-      {
-        key: "profile",
-        category: "Actions",
-        label: "Your Loom",
-        sub: "activity, memory, projects",
-        icon: <UserRound size={14} />,
-        run: onOpenProfile,
-      },
-      { key: "private", category: "Actions", label: "New private window", icon: <ShieldCheck size={14} />, run: onNewPrivate },
+      ...(!privateMode
+        ? [
+            {
+              key: "sidebar",
+              category: "Actions",
+              label: "Toggle tasks",
+              sub: "the left rail",
+              icon: <PanelLeft size={14} />,
+              run: onToggleSidebar,
+            },
+            { key: "theme", category: "Actions", label: "Toggle theme", icon: <Moon size={14} />, run: onToggleTheme },
+            { key: "settings", category: "Actions", label: "Open settings", icon: <Settings size={14} />, run: onOpenSettings },
+            {
+              key: "profile",
+              category: "Actions",
+              label: "Your Loom",
+              sub: "activity, memory, projects",
+              icon: <UserRound size={14} />,
+              run: onOpenProfile,
+            },
+            { key: "private", category: "Actions", label: "New private window", icon: <ShieldCheck size={14} />, run: onNewPrivate },
+          ]
+        : []),
     ];
     for (const action of actions) if (match(action.label)) list.push(action);
 
