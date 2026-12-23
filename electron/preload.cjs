@@ -81,6 +81,9 @@ contextBridge.exposeInMainWorld("loom", {
     export: () => invoke("passport:export"),
     delete: () => invoke("passport:delete"),
   },
+  browser: {
+    openTab: (url) => invoke("browser:openTab", url),
+  },
   shell: {
     openExternal: (url) => invoke("shell:openExternal", url),
   },
