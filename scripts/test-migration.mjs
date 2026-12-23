@@ -132,6 +132,21 @@ try {
   const combined = await parseBrowserImportFiles([chromePath, firefoxPath, htmlPath]);
   assert.equal(combined.history.length, 2);
   assert.equal(combined.bookmarks.length, 2);
+
+  // Five Chromium/Firefox-family profiles can contribute nine files
+  // (Bookmarks + History for four Chromium browsers, places.sqlite for Firefox).
+  // This mirrors selecting Chrome, Edge, Brave, Arc and Firefox together.
+  const fiveBrowserFiles = [
+    chromePath, chromePath, // Chrome Bookmarks + History
+    chromePath, chromePath, // Edge
+    chromePath, chromePath, // Brave
+    chromePath, chromePath, // Arc
+    firefoxPath,            // Firefox places.sqlite
+  ];
+  const allFive = await parseBrowserImportFiles(fiveBrowserFiles);
+  assert.equal(allFive.history.length, 2, "five-browser import should merge and deduplicate history");
+  assert.equal(allFive.bookmarks.length, 1, "five-browser import should merge and deduplicate bookmarks");
+  assert.equal(allFive.sources.length, 9);
   await assert.rejects(() => parseBrowserImportFiles([]), /between 1 and/);
 } finally {
   await fs.promises.rm(directory, { recursive: true, force: true });
