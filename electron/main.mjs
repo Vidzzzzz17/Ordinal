@@ -128,7 +128,7 @@ function applySiteAllowlist(browserSession, blocker, isPrivate) {
     ? parseFilters(rules.join("\n"), { loadNetworkFilters: true, loadCosmeticFilters: false })
     : { networkFilters: [], notSupportedFilters: [] };
   if (parsed.notSupportedFilters.length) {
-    throw new Error("Loom could not compile a site protection exception.");
+    throw new Error("Ordinal could not compile a site protection exception.");
   }
 
   const previousIds = siteFilterIdsBySession.get(browserSession) ?? [];
@@ -299,10 +299,20 @@ function safeHttpUrl(value) {
   }
 }
 
-app.setAppUserModelId("com.loom.browser");
+app.setName("Ordinal");
+app.setAppUserModelId("com.ordinal.browser");
 app.userAgentFallback = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
 
-if (process.env.LOOM_USER_DATA) app.setPath("userData", path.resolve(process.env.LOOM_USER_DATA));
+// Preserve existing Loom profiles so the rebrand does not strand user data.
+if (process.env.ORDINAL_USER_DATA || process.env.LOOM_USER_DATA) {
+  app.setPath("userData", path.resolve(process.env.ORDINAL_USER_DATA ?? process.env.LOOM_USER_DATA));
+} else {
+  const appData = app.getPath("appData");
+  const legacyProfile = ["Loom", "loom"]
+    .map((name) => path.join(appData, name))
+    .find((candidate) => fs.existsSync(candidate));
+  if (legacyProfile) app.setPath("userData", legacyProfile);
+}
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -339,7 +349,7 @@ async function createWindow({ private: isPrivate = false } = {}) {
     show: false,
     frame: false,
     backgroundColor: backgroundForTheme(),
-    title: "Loom",
+    title: "Ordinal",
     icon: path.join(__dirname, "../build/icon.png"),
     webPreferences: {
       session: browserSession,
@@ -458,7 +468,7 @@ function windowFrom(event) {
     const expectedFile = pathToFileURL(path.join(__dirname, "../dist/index.html")).href;
     trusted = frameUrl.split("?")[0] === expectedFile;
   }
-  if (!trusted) throw new Error("IPC is only available to Loom's local application window.");
+  if (!trusted) throw new Error("IPC is only available to Ordinal's local application window.");
   return win;
 }
 
