@@ -66,6 +66,7 @@ export default function App() {
   const [omniboxFocus, setOmniboxFocus] = useState(0);
   const [composerFocus, setComposerFocus] = useState(0);
   const [recentHistory, setRecentHistory] = useState<HistoryEntry[]>([]);
+  const [activeBookmarkId, setActiveBookmarkId] = useState<string | null>(null);
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [memory, setMemory] = useState<MemoryNote[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -105,6 +106,35 @@ export default function App() {
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? tabs[0];
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
+
+  useEffect(() => {
+    if (!window.loom || privateMode || activeTab.kind !== "web" || !/^https?:\\/\\//i.test(activeTab.url)) {
+      setActiveBookmarkId(null);
+      return;
+    }
+    let cancelled = false;
+    window.loom.bookmarks.find(activeTab.url)
+      .then((bookmark) => { if (!cancelled) setActiveBookmarkId(bookmark?.id ?? null); })
+      .catch(() => { if (!cancelled) setActiveBookmarkId(null); });
+    return () => { cancelled = true; };
+  }, [activeTab.id, activeTab.kind, activeTab.url, privateMode]);
+
+  const toggleBookmark = useCallback(async () => {
+    if (!window.loom || privateMode || activeTab.kind !== "web" || !/^https?:\\/\\//i.test(activeTab.url)) return;
+    try {
+      if (activeBookmarkId) {
+        await window.loom.bookmarks.remove(activeBookmarkId);
+        setActiveBookmarkId(null);
+        setToast("Bookmark removed");
+      } else {
+        const bookmark = await window.loom.bookmarks.add({ url: activeTab.url, title: activeTab.title || activeTab.url });
+        setActiveBookmarkId(bookmark.id);
+        setToast("Page saved to bookmarks");
+      }
+    } catch (error) {
+      setToast(String((error as Error)?.message ?? error));
+    }
+  }, [activeBookmarkId, activeTab.kind, activeTab.title, activeTab.url, privateMode]);
 
   useEffect(() => {
     if (!window.loom || activeTab.kind !== "web" || !(activeTab.url.startsWith("http://") || activeTab.url.startsWith("https://"))) {
@@ -960,6 +990,8 @@ export default function App() {
                 onAskPage={askPage}
                 onOpenSettings={() => setSettingsOpen(true)}
                 onNewPrivate={() => window.loom?.window.openPrivate()}
+                isBookmarked={Boolean(activeBookmarkId)}
+                onToggleBookmark={() => void toggleBookmark()}
               />
             )}
             <div className={`canvas ${activeTab.kind === "task" ? "has-task" : ""}`}>
