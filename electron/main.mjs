@@ -313,7 +313,7 @@ const PRIVATE_BLOCKED_CHANNELS = new Set([
   "projects:list", "projects:save", "projects:delete",
   "usage:add", "usage:list",
   "passport:get", "passport:update", "passport:export", "passport:delete",
-  "migration:select", "migration:commit",
+  "migration:select", "migration:discover", "migration:select-discovered", "migration:commit",
 ]);
 
 function safeHttpUrl(value) {
