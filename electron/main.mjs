@@ -301,12 +301,19 @@ async function createWindow({ private: isPrivate = false } = {}) {
     if (url !== win.webContents.getURL()) event.preventDefault();
   });
   win.webContents.on("will-attach-webview", (event, webPreferences, params) => {
+    // A renderer must not be able to attach a webview to another profile or
+    // create nested webviews with weaker settings.
+    if (params.partition !== browserPartition) {
+      event.preventDefault();
+      return;
+    }
     delete webPreferences.preload;
     webPreferences.nodeIntegration = false;
     webPreferences.contextIsolation = true;
     webPreferences.webSecurity = true;
     webPreferences.allowRunningInsecureContent = false;
     webPreferences.sandbox = true;
+    webPreferences.webviewTag = false;
     if (params.src !== "about:blank" && !safeHttpUrl(params.src)) event.preventDefault();
   });
 
@@ -322,6 +329,14 @@ async function createWindow({ private: isPrivate = false } = {}) {
 
 app.on("web-contents-created", (_event, contents) => {
   if (contents.getType() !== "webview") return;
+  // Remote pages may browse only to ordinary web URLs. Keep file:, data:,
+  // javascript:, and custom-protocol navigations out of the browser surface.
+  contents.on("will-navigate", (event, url) => {
+    if (url !== "about:blank" && !safeHttpUrl(url)) event.preventDefault();
+  });
+  contents.on("will-redirect", (event, url) => {
+    if (url !== "about:blank" && !safeHttpUrl(url)) event.preventDefault();
+  });
   contents.setWindowOpenHandler(({ url }) => {
     const safeUrl = safeHttpUrl(url);
     if (safeUrl) {
