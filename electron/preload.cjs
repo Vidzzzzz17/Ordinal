@@ -36,6 +36,10 @@ contextBridge.exposeInMainWorld("loom", {
     setKey: (provider, key) => invoke("settings:setKey", provider, key),
     clearKey: (provider) => invoke("settings:clearKey", provider),
   },
+  permissions: {
+    list: () => invoke("permissions:list"),
+    revoke: (origin, permission) => invoke("permissions:revoke", origin, permission),
+  },
   protection: {
     siteState: (url) => invoke("protection:siteState", url),
     setSite: (url, allowed) => invoke("protection:setSite", url, allowed),
