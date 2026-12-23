@@ -725,6 +725,23 @@ export function SettingsModal({
                             <div className="memory-meta">{hostOf(bookmark.url)}</div>
                           </div>
                           <button type="button" className="btn" onClick={() => window.loom?.browser.openTab(bookmark.url)}>Open</button>
+                          <button
+                            type="button"
+                            className="btn"
+                            aria-label={`Remove bookmark ${bookmark.title}`}
+                            title="Remove bookmark"
+                            onClick={async () => {
+                              try {
+                                await window.loom?.bookmarks.remove(bookmark.id);
+                                setBookmarks((current) => current.filter((item) => item.id !== bookmark.id));
+                                setFlash("Bookmark removed");
+                              } catch (error) {
+                                setFlash(String((error as Error)?.message ?? error));
+                              }
+                            }}
+                          >
+                            <Trash2 size={12} />
+                          </button>
                         </div>
                       ))}
                     </div>
