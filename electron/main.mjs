@@ -7,6 +7,7 @@ import { ElectronBlocker, parseFilters } from "@ghostery/adblocker-electron";
 import * as ai from "./services/ai.mjs";
 import * as settings from "./services/settings.mjs";
 import * as store from "./services/store.mjs";
+import { readEncryptedJson } from "./services/secure-json.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isSmoke = process.env.LOOM_SMOKE === "1";
@@ -573,6 +574,10 @@ async function runSmoke(win) {
     const encryptedProfile = JSON.parse(encryptedProfileText);
     if (encryptedProfile.format !== "loom-encrypted-json-v1" || encryptedProfileText.includes(storageMarker)) {
       throw new Error("Browsing history and AI data are not encrypted at rest.");
+    }
+    const decryptedProfile = readEncryptedJson(encryptedProfilePath, {});
+    if (!decryptedProfile.memory?.some((note) => note.text === storageMarker)) {
+      throw new Error("Encrypted profile data could not be decrypted after writing.");
     }
     const smokeNote = store.listMemory().find((note) => note.text === storageMarker);
     if (smokeNote) store.removeMemory(smokeNote.id);
