@@ -178,9 +178,8 @@ jobs:
         run: |
           set -euo pipefail
           find release-artifacts -type f -name 'SHA256SUMS.txt' -delete
-          mapfile -d '' files < <(find release-artifacts -type f -print0 | sort -z)
-          test "${#files[@]}" -gt 0
-          (cd release-artifacts && sha256sum "$(find . -type f ! -name 'SHA256SUMS.txt' -printf '%P\\n' | sort)") > release-artifacts/SHA256SUMS.txt
+          (cd release-artifacts && find . -type f ! -name 'SHA256SUMS.txt' -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS.txt)
+          test -s release-artifacts/SHA256SUMS.txt
 
       - name: Publish installers and checksums
         env:
