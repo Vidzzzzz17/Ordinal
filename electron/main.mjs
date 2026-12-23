@@ -8,7 +8,7 @@ import * as ai from "./services/ai.mjs";
 import * as settings from "./services/settings.mjs";
 import * as store from "./services/store.mjs";
 import * as passport from "./services/passport.mjs";
-import { parseBrowserImport, IMPORT_LIMITS } from "./services/migration.mjs";
+import { parseBrowserImportFiles, IMPORT_LIMITS } from "./services/migration.mjs";
 import { initializeSecureStorage, migrateLegacyJsonFile, readEncryptedJson } from "./services/secure-json.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -614,17 +614,23 @@ handle("migration:select", async (event) => {
   const win = windowFrom(event);
   const selection = await dialog.showOpenDialog(win, {
     title: "Import browser data",
-    properties: ["openFile"],
-    filters: [{ name: "Browser exports", extensions: ["html", "htm", "json"] }],
+    properties: ["openFile", "multiSelections"],
+    filters: [{ name: "Browser data", extensions: ["html", "htm", "json", "sqlite", "db"] }],
   });
-  if (selection.canceled || !selection.filePaths[0]) return null;
-  const selectedPath = selection.filePaths[0];
-  const stat = await fs.promises.stat(selectedPath);
-  if (!stat.isFile() || stat.size > IMPORT_LIMITS.maxFileBytes) {
-    throw new Error("Choose a browser export file smaller than 20 MB.");
+  if (selection.canceled || !selection.filePaths.length) return null;
+  if (selection.filePaths.length > IMPORT_LIMITS.maxFiles) {
+    throw new Error(`Choose no more than ${IMPORT_LIMITS.maxFiles} files at once.`);
   }
-  const source = await fs.promises.readFile(selectedPath, "utf8");
-  const parsed = parseBrowserImport(source, path.basename(selectedPath));
+  let totalBytes = 0;
+  for (const selectedPath of selection.filePaths) {
+    const stat = await fs.promises.stat(selectedPath);
+    if (!stat.isFile()) throw new Error("Every selected item must be a regular file.");
+    totalBytes += stat.size;
+    if (stat.size > IMPORT_LIMITS.maxFileBytes || totalBytes > IMPORT_LIMITS.maxFileBytes * IMPORT_LIMITS.maxFiles) {
+      throw new Error("The selected browser data exceeds the per-file or combined size limit.");
+    }
+  }
+  const parsed = await parseBrowserImportFiles(selection.filePaths);
   const token = randomUUID();
   pendingBrowserImports.set(token, { parsed, createdAt: Date.now() });
   for (const [key, value] of pendingBrowserImports) {
@@ -632,7 +638,7 @@ handle("migration:select", async (event) => {
   }
   return {
     token,
-    filename: path.basename(selectedPath),
+    filename: selection.filePaths.map((file) => path.basename(file)).join(", "),
     bookmarks: parsed.bookmarks.length,
     history: parsed.history.length,
   };
