@@ -28,6 +28,7 @@ const browsingSessions = new Map();
 const siteAllowlistBySession = new Map();
 const siteFilterIdsBySession = new Map();
 const permissionGrantsBySession = new WeakMap();
+const privacyHeadersConfigured = new WeakSet();
 const AD_FILTER_LISTS = [
   "https://easylist.to/easylist/easylist.txt",
   "https://easylist.to/easylist/easyprivacy.txt",
@@ -192,7 +193,30 @@ async function applyAdBlocking(browserSession, enabled = settings.publicSettings
   }
 }
 
+function configurePrivacyHeaders(browserSession) {
+  if (privacyHeadersConfigured.has(browserSession)) return;
+  privacyHeadersConfigured.add(browserSession);
+  browserSession.webRequest.onBeforeSendHeaders({ urls: ["<all_urls>"] }, (details, callback) => {
+    const requestHeaders = { ...details.requestHeaders };
+    requestHeaders.DNT = "1";
+    requestHeaders["Sec-GPC"] = "1";
+
+    const refererKey = Object.keys(requestHeaders).find((key) => key.toLowerCase() === "referer");
+    if (refererKey) {
+      try {
+        const referer = new URL(requestHeaders[refererKey]);
+        const target = new URL(details.url);
+        if (referer.origin !== target.origin) requestHeaders[refererKey] = referer.origin + "/";
+      } catch {
+        delete requestHeaders[refererKey];
+      }
+    }
+    callback({ requestHeaders });
+  });
+}
+
 function configureSitePermissions(browserSession) {
+  if (permissionGrantsBySession.has(browserSession)) return;
   const grants = new Map();
   const supported = new Set(["media", "geolocation", "notifications"]);
   permissionGrantsBySession.set(browserSession, grants);
@@ -306,6 +330,7 @@ async function createWindow({ private: isPrivate = false } = {}) {
   // or freshly downloaded engine is ready, and the UI reports its loading state.
   void applyAdBlocking(browserSession, settings.publicSettings().adBlockingEnabled, isPrivate);
   configureSitePermissions(browserSession);
+  configurePrivacyHeaders(browserSession);
   const win = new BrowserWindow({
     width: 1440,
     height: 920,
