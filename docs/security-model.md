@@ -1,0 +1,54 @@
+# Security Model
+
+This document describes the current security boundaries and known limitations. It is an implementation overview, not a certification or guarantee that every threat is prevented.
+
+## Assets
+
+Ordinal is designed to protect:
+
+- Saved browser history, conversations, memory, projects, settings, and provider credentials.
+- The local application bridge and privileged main-process operations.
+- Browser session separation, including private windows.
+- User choice over website permissions and per-site network protection.
+
+## Trust boundaries
+
+### Local application and remote websites
+
+The local React application is trusted to present the browser interface. Website content is untrusted. Remote webviews are configured without Node.js integration or the local preload bridge, with web security enabled and nested webviews disabled. Navigation and external URL handling are constrained by main-process policy.
+
+### IPC
+
+Privileged IPC is intended for the trusted local application frame. Handlers validate the sender and reject blocked operations from private windows. The preload bridge exposes narrow methods rather than raw Electron objects.
+
+### Website permissions
+
+Permissions are denied by default. Supported secure-origin, top-level requests can prompt the user. Grants are session-scoped; unsupported permission types are denied.
+
+### Local data at rest
+
+Application JSON profile data is encrypted with AES-256-GCM. A randomly generated profile key is protected using Electron's asynchronous `safeStorage` API and the operating-system credential store. Writes use an atomic replacement strategy. Legacy plaintext and prior encrypted formats are migrated before normal use. If encrypted data exists but its key cannot be recovered, startup fails closed instead of silently replacing the data.
+
+Linux users should use GNOME Keyring or KWallet. Electron's `basic_text` fallback offers weaker protection; the application surfaces this condition and does not store hosted provider credentials when the backend is not protected.
+
+### Private windows
+
+Private windows use isolated, non-persistent sessions and clear their session storage/cache when closed. They do not write history, conversations, memory, projects, settings, or usage into the regular application profile.
+
+## Network and provider privacy
+
+Ordinal sends Do Not Track and Global Privacy Control signals and reduces cross-site referrer detail. Ad/tracker filtering uses EasyList and EasyPrivacy lists.
+
+Local Ollama endpoints may use loopback HTTP. Remote Ollama endpoints must use HTTPS, and URLs containing embedded credentials are rejected. When a user selects a hosted AI provider, the prompt and page context they submit are sent to that provider and are governed by its policies.
+
+## Known limitations
+
+- Private browsing is not anonymity. Websites, network operators, and internet providers can still observe connections.
+- Chromium-managed cookies and website storage are not all covered by the application's encrypted JSON profile store.
+- The application depends on Electron/Chromium and the host operating system; updates remain essential.
+- Automated CI and smoke tests do not replace manual testing, independent security review, or penetration testing.
+- Windows and macOS need release-specific manual validation in addition to Linux CI.
+
+## Security reporting
+
+Please use GitHub's private vulnerability reporting or Security Advisories feature when available. Do not publish exploit details or secrets in public issues. See [SECURITY.md](../SECURITY.md).
