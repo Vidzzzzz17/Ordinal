@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  Bookmark,
   Ellipsis,
   Globe,
   Lock,
@@ -34,6 +35,8 @@ interface ContentToolbarProps {
   onAskPage: () => void;
   onOpenSettings: () => void;
   onNewPrivate: () => void;
+  isBookmarked: boolean;
+  onToggleBookmark: () => void;
 }
 
 export function ContentToolbar({
@@ -53,6 +56,8 @@ export function ContentToolbar({
   onAskPage,
   onOpenSettings,
   onNewPrivate,
+  isBookmarked,
+  onToggleBookmark,
 }: ContentToolbarProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -83,6 +88,18 @@ export function ContentToolbar({
       />
 
       <div className="ct-actions">
+        {!privateMode && tab.kind === "web" && /^https?:\/\//i.test(tab.url) && (
+          <button
+            type="button"
+            className={`ask-btn ${isBookmarked ? "is-on" : ""}`}
+            aria-label={isBookmarked ? "Remove bookmark" : "Bookmark this page"}
+            title={isBookmarked ? "Remove bookmark" : "Bookmark this page"}
+            onClick={onToggleBookmark}
+          >
+            <Bookmark size={12} fill={isBookmarked ? "currentColor" : "none"} />
+            <span>{isBookmarked ? "Saved" : "Save"}</span>
+          </button>
+        )}
         {siteProtection && (
           <button
             type="button"
