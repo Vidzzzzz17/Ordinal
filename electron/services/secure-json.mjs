@@ -79,6 +79,33 @@ export function writeEncryptedJson(filePath, value) {
   atomicWrite(filePath, JSON.stringify({ format: DATA_FORMAT, payload }));
 }
 
+export async function migrateLegacyJsonFile(filePath) {
+  let raw;
+  try { raw = fs.readFileSync(filePath, "utf8"); }
+  catch (error) { if (error?.code === "ENOENT") return; throw error; }
+
+  const stored = JSON.parse(raw);
+  if (stored?.format === DATA_FORMAT) return;
+
+  let data;
+  if (stored?.format === LEGACY_FORMAT) {
+    const decrypted = await safeStorage.decryptStringAsync(Buffer.from(stored.payload, "base64"));
+    data = JSON.parse(decrypted.result);
+  } else {
+    data = stored;
+  }
+
+  if (path.basename(filePath) === "settings.json") {
+    for (const field of LEGACY_SECRET_FIELDS) {
+      if (typeof data[field] === "string" && data[field] && !data[field].startsWith("aesgcm:v1:")) {
+        const decrypted = await safeStorage.decryptStringAsync(Buffer.from(data[field], "base64"));
+        data[field] = encryptString(decrypted.result);
+      }
+    }
+  }
+  writeEncryptedJson(filePath, data);
+}
+
 export async function initializeSecureStorage(userDataPath) {
   if (masterKey) return;
   const available = await safeStorage.isAsyncEncryptionAvailable();
@@ -103,36 +130,20 @@ export async function initializeSecureStorage(userDataPath) {
     }
   } catch (error) {
     if (error?.code !== "ENOENT") throw error;
+    for (const name of ["settings.json", "loom-data.json"]) {
+      const existingPath = path.join(userDataPath, name);
+      if (!fs.existsSync(existingPath)) continue;
+      const existing = JSON.parse(fs.readFileSync(existingPath, "utf8"));
+      if (existing?.format === DATA_FORMAT) {
+        throw new Error("Loom's encrypted profile key is missing. Refusing to overwrite data that cannot be decrypted.");
+      }
+    }
     masterKey = randomBytes(32);
     const encryptedKey = await safeStorage.encryptStringAsync(masterKey.toString("base64"));
     writeKeyFile(keyPath, encryptedKey);
   }
 
   for (const name of ["settings.json", "loom-data.json"]) {
-    const filePath = path.join(userDataPath, name);
-    let raw;
-    try { raw = fs.readFileSync(filePath, "utf8"); }
-    catch (error) { if (error?.code === "ENOENT") continue; throw error; }
-
-    const stored = JSON.parse(raw);
-    if (stored?.format === DATA_FORMAT) continue;
-
-    let data;
-    if (stored?.format === LEGACY_FORMAT) {
-      const decrypted = await safeStorage.decryptStringAsync(Buffer.from(stored.payload, "base64"));
-      data = JSON.parse(decrypted.result);
-    } else {
-      data = stored;
-    }
-
-    if (name === "settings.json") {
-      for (const field of LEGACY_SECRET_FIELDS) {
-        if (typeof data[field] === "string" && data[field] && !data[field].startsWith("aesgcm:v1:")) {
-          const decrypted = await safeStorage.decryptStringAsync(Buffer.from(data[field], "base64"));
-          data[field] = encryptString(decrypted.result);
-        }
-      }
-    }
-    writeEncryptedJson(filePath, data);
+    await migrateLegacyJsonFile(path.join(userDataPath, name));
   }
 }
