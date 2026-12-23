@@ -82,11 +82,15 @@ jobs:
               dpkg-deb --info release/*.deb
               ;;
           esac
-          if [ "${{ runner.os }}" = "Windows" ]; then
-            powershell -NoProfile -Command "Get-ChildItem release -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { \"$($_.Hash)  $($_.Path | Split-Path -Leaf)\" } | Set-Content release/SHA256SUMS.txt"
-          else
-            (cd release && shasum -a 256 * > SHA256SUMS.txt)
-          fi
+          node --input-type=module -e '
+            import { createHash } from "node:crypto";
+            import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+            import path from "node:path";
+            const dir = "release";
+            const files = readdirSync(dir).filter((name) => name !== "SHA256SUMS.txt").sort();
+            const lines = files.map((name) => createHash("sha256").update(readFileSync(path.join(dir, name))).digest("hex") + "  " + name);
+            writeFileSync(path.join(dir, "SHA256SUMS.txt"), lines.join("\\n") + "\\n");
+          '
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
