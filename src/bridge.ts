@@ -55,6 +55,18 @@ export interface BrowserBookmark {
   importedAt: number;
 }
 
+export interface DownloadRecord {
+  id: string;
+  filename: string;
+  savePath: string;
+  url: string;
+  state: "started" | "progress" | "interrupted" | "completed" | "cancelled";
+  receivedBytes: number;
+  totalBytes: number;
+  startedAt: number;
+  completedAt?: number;
+}
+
 export interface UpdateState {
   status: "idle" | "unavailable" | "checking" | "current" | "downloading" | "downloaded" | "error";
   currentVersion: string;
@@ -159,6 +171,11 @@ interface LoomBridge {
     delete: () => Promise<boolean>;
   };
   browser: { openTab: (url: string) => Promise<boolean> };
+  downloads: {
+    list: () => Promise<DownloadRecord[]>;
+    cancel: (id: string) => Promise<boolean>;
+    reveal: (id: string) => Promise<boolean>;
+  };
   shell: { openExternal: (url: string) => Promise<void> };
   onOpenTab: (callback: (url: string) => void) => () => void;
   onDownloadEvent: (callback: (event: { state: string; filename: string; receivedBytes: number; totalBytes: number; savePath?: string }) => void) => () => void;
