@@ -210,11 +210,13 @@ export function SettingsModal({
               <SectionLabel>Your Loom</SectionLabel>
               {!settings.secureStorageProtected && (
                 <div className="settings-card" role="status">
-                  <div className="settings-card-title">Local encryption needs attention</div>
-                  <div className="settings-card-copy">
-                    Current system keyring backend: {settings.secureStorageBackend}. Loom encrypts profile files,
-                    but this backend does not provide strong OS-backed protection. Configure a desktop credential
-                    store for stronger protection.
+                  <div className="setting-info" style={{ padding: "12px 0" }}>
+                    <div className="setting-name">Local encryption needs attention</div>
+                    <div className="setting-desc full">
+                      Current system keyring backend: {settings.secureStorageBackend}. Loom encrypts profile files,
+                      but this backend does not provide strong OS-backed protection. Configure a desktop credential
+                      store for stronger protection.
+                    </div>
                   </div>
                 </div>
               )}
