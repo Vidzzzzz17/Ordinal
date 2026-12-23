@@ -785,40 +785,39 @@ export function SettingsModal({
                   </div>
                 )}
                 {importMessage && <div className="setting-desc full" role="status" aria-live="polite">{importMessage}</div>}
-                {bookmarks.length > 0 && (
-                  <div className="settings-card">
-                    <div className="setting-name">Saved bookmarks · {bookmarks.length}</div>
-                    <div className="memory-list">
-                      {bookmarks.slice(0, 8).map((bookmark) => (
-                        <div className="memory-item" key={bookmark.id}>
-                          <span className="memory-mark">↗</span>
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div className="memory-text">{bookmark.title}</div>
-                            <div className="memory-meta">{hostOf(bookmark.url)}</div>
-                          </div>
-                          <button type="button" className="btn" onClick={() => window.loom?.browser.openTab(bookmark.url)}>Open</button>
-                          <button
-                            type="button"
-                            className="btn"
-                            aria-label={`Remove bookmark ${bookmark.title}`}
-                            title="Remove bookmark"
-                            onClick={async () => {
-                              try {
-                                await window.loom?.bookmarks.remove(bookmark.id);
-                                setBookmarks((current) => current.filter((item) => item.id !== bookmark.id));
-                                setFlash("Bookmark removed");
-                              } catch (error) {
-                                setFlash(String((error as Error)?.message ?? error));
-                              }
-                            }}
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
+                <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Bookmarks · {bookmarks.length}</div>
+                    <div className="setting-desc">Search, open, rename, or remove your saved bookmarks.</div>
                   </div>
-                )}
+                  <button type="button" className="btn" onClick={async () => { try { setBookmarks(await window.loom!.bookmarks.list(5000)); } catch (error) { setFlash(String((error as Error)?.message ?? error)); } }}>Refresh</button>
+                </div>
+                <input className="input" aria-label="Search bookmarks" placeholder="Search bookmarks by title or address…" value={bookmarkSearch} onChange={(event) => setBookmarkSearch(event.target.value)} />
+                <div className="memory-list">
+                  {bookmarks.length === 0 && <div className="model-empty">No bookmarks saved yet. Use Save in the address bar to add one.</div>}
+                  {bookmarks.filter((bookmark) => (bookmark.title + " " + bookmark.url).toLowerCase().includes(bookmarkSearch.trim().toLowerCase())).map((bookmark) => (
+                    <div className="memory-item" key={bookmark.id}>
+                      <span className="memory-mark">↗</span>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        {editingBookmarkId === bookmark.id ? <input className="input" aria-label="Bookmark title" value={bookmarkTitleDraft} onChange={(event) => setBookmarkTitleDraft(event.target.value)} /> : <div className="memory-text">{bookmark.title || bookmark.url}</div>}
+                        <div className="memory-meta">{hostOf(bookmark.url)} · {bookmark.url}</div>
+                      </div>
+                      {editingBookmarkId === bookmark.id ? (
+                        <>
+                          <button type="button" className="btn" disabled={bookmarkBusy || !bookmarkTitleDraft.trim()} onClick={async () => { setBookmarkBusy(true); try { const updated = await window.loom!.bookmarks.add({ url: bookmark.url, title: bookmarkTitleDraft.trim() }); if (updated.id !== bookmark.id) await window.loom!.bookmarks.remove(bookmark.id); setBookmarks(await window.loom!.bookmarks.list(5000)); setEditingBookmarkId(null); setFlash("Bookmark renamed"); } catch (error) { setFlash(String((error as Error)?.message ?? error)); } finally { setBookmarkBusy(false); } }}>Save</button>
+                          <button type="button" className="btn" onClick={() => setEditingBookmarkId(null)}>Cancel</button>
+                        </>
+                      ) : (
+                        <>
+                          <button type="button" className="btn" onClick={() => window.loom?.browser.openTab(bookmark.url)}>Open</button>
+                          <button type="button" className="btn" onClick={() => { setEditingBookmarkId(bookmark.id); setBookmarkTitleDraft(bookmark.title); }}>Rename</button>
+                          <button type="button" className="btn btn-quiet" aria-label={"Remove bookmark " + bookmark.title} onClick={async () => { try { await window.loom!.bookmarks.remove(bookmark.id); setBookmarks((current) => current.filter((item) => item.id !== bookmark.id)); setFlash("Bookmark removed"); } catch (error) { setFlash(String((error as Error)?.message ?? error)); } }}><Trash2 size={12} /></button>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                  {bookmarks.length > 0 && bookmarks.filter((bookmark) => (bookmark.title + " " + bookmark.url).toLowerCase().includes(bookmarkSearch.trim().toLowerCase())).length === 0 && <div className="model-empty">No bookmarks match that search.</div>}
+                </div>
                 <div className="setting-row">
                   <div className="setting-info">
                     <div className="setting-name">Forget browsing history</div>
