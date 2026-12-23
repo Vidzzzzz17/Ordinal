@@ -33,7 +33,7 @@ mac:
     - target: dmg
       arch:
         - universal
-    - target: zip
+    - target: pkg
       arch:
         - universal
   artifactName: ${productName}-${version}-mac-universal.${ext}
