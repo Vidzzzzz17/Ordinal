@@ -79,6 +79,10 @@ interface LoomBridge {
   platform: string;
   private: boolean;
   privatePartition: string;
+  permissions: {
+    list: () => Promise<{ origin: string; permission: "media" | "geolocation" | "notifications" }[]>;
+    revoke: (origin: string, permission: "media" | "geolocation" | "notifications") => Promise<boolean>;
+  };
   protection: {
     siteState: (url: string) => Promise<SiteProtectionState>;
     setSite: (url: string, allowed: boolean) => Promise<SiteProtectionState>;
