@@ -1,0 +1,652 @@
+const $ = (id) => document.getElementById(id);
+let state = {
+  tabs: [],
+  bookmarks: [],
+  active: "",
+  blockEnabled: true,
+  count: 0,
+  privateMode: false,
+};
+let lastActive = "",
+  toastTimer,
+  returnTo;
+const phone = matchMedia("(max-width:900px)");
+const activeTab = () => state.tabs.find((t) => t.id === state.active);
+const isAndroid = !!window.LoomAndroid;
+function toast(text) {
+  clearTimeout(toastTimer);
+  $("toast").textContent = text;
+  $("toast").hidden = false;
+  toastTimer = setTimeout(() => ($("toast").hidden = true), 3000);
+}
+async function call(action, payload) {
+  if (action === "closeTab") rememberClosed(payload);
+  if (action === "clear") closedTabs.length = 0;
+  if (window.loom) {
+    const result = await window.loom.call(action, payload);
+    if (result?.tabs) render(result);
+    if (result?.error && ["navigate","new"].includes(action)) toast(result.error);
+    return result;
+  }
+  if (isAndroid) {
+    window.LoomAndroid.call(action, JSON.stringify(payload ?? null));
+    return;
+  }
+  if (["navigate", "new"].includes(action) && payload) {
+    const raw = payload.trim();
+    const url = /^https?:\/\//i.test(raw)
+      ? raw
+      : /^[\w-]+(\.[\w-]+)+(?:[/:].*)?$/.test(raw)
+        ? "https://" + raw
+        : "https://duckduckgo.com/?q=" + encodeURIComponent(raw);
+    window.open(url, "_blank", "noopener");
+    return;
+  }
+  if (action === "new") {
+    state.tabs.push({ id: Date.now().toString(), title: "New tab", url: "" });
+    state.active = state.tabs.at(-1).id;
+  }
+  if (action === "select") state.active = payload;
+  if (action === "closeTab") {
+    state.tabs = state.tabs.filter((t) => t.id !== payload);
+    if (state.active === payload) state.active = state.tabs.at(-1)?.id;
+    if (!state.tabs.length) return call("new");
+  }
+  if (action === "blocking")
+    return toast("Blocking requires the installed browser.");
+  if (action === "private")
+    return toast("Private windows require the installed browser.");
+  if (action === "clear")
+    return toast("No website data is stored in this preview.");
+  render(state);
+}
+function element(tag, text, cls) {
+  const el = document.createElement(tag);
+  if (text) el.textContent = text;
+  if (cls) el.className = cls;
+  return el;
+}
+function button(label, handler, cls = "side-link", name) {
+  const b = element("button", label, cls);
+  if (name) b.prepend(icon(name));
+  b.onclick = handler;
+  return b;
+}
+function updateIcon(el, name) {
+  if (el.dataset.icon === name) return;
+  el.dataset.icon = name;
+  el.replaceChildren(icon(name));
+}
+function render(s) {
+  state = s;
+  document.title = s.appLabel || "Ordinal";
+  if (s.privateMode) document.body.dataset.art = "meadow";
+  document.body.dataset.platform = s.platform || "preview";
+  document.body.classList.toggle("private", s.privateMode);
+  if (window.loom) {
+    $("address").placeholder = s.searchProvider === "substrate" ? "Search Substrate or enter an address" : "Search the web or enter an address";
+    $("search").placeholder = searchMode === "ask" ? "Ask Ordinal" : s.searchProvider === "substrate" ? "Search Substrate or enter an address" : "Search the web or enter an address";
+  }
+  $("spaces").hidden = s.privateMode;
+  $("tab-count").textContent = s.tabs.length;
+  $("mobile-tabs").textContent = s.tabs.length;
+  $("shield").classList.toggle("paused", !s.blockEnabled);
+  const hits = s.protection?.hits || 0;
+  const shield = $("shield");
+  shield.title = s.blockEnabled
+    ? "Ad and tracker blocking · " + hits + " blocked on this page"
+    : "Ad and tracker blocking off";
+  shield.setAttribute("aria-label", shield.title);
+  shield.dataset.count =
+    s.blockEnabled && hits ? (hits > 99 ? "99+" : String(hits)) : "";
+  updateProtectionStats();
+  updateIcon($("shield"), s.blockEnabled ? "shield-check" : "shield-off");
+  renderPanes(s);
+  const t = activeTab(),
+    changed = lastActive !== s.active;
+  if (changed) {
+    $("ai-context").checked = false;
+    $("search").value = "";
+    $("search-form").classList.remove("has-text");
+  }
+  $("tabs").replaceChildren();
+  for (const tab of s.tabs) {
+    const row = element(
+      "div",
+      null,
+      "tab" + (tab.id === s.active ? " active" : ""),
+    );
+    row.setAttribute("role", "button");
+    row.tabIndex = 0;
+    row.title = tab.title;
+    if (s.panes?.includes(tab.id)) row.classList.add("paired");
+    row.setAttribute("aria-current", String(tab.id === s.active));
+    const glyph = tab.loading
+      ? icon("loader-circle")
+      : tab.url
+        ? icon("globe")
+        : element("img");
+    if (tab.loading) glyph.classList.add("spin");
+    else if (!tab.url) {
+      glyph.src = "mark.svg";
+      glyph.alt = "";
+    }
+    const close = button(
+      "",
+      (e) => {
+        e.stopPropagation();
+        call("closeTab", tab.id);
+      },
+      "",
+      "x",
+    );
+    close.setAttribute("aria-label", "Close " + tab.title);
+    row.append(
+      glyph,
+      element("span", tab.title || tab.url, "tab-title"),
+      close,
+    );
+    row.onclick = () => {
+      drawer(false);
+      call("select", tab.id);
+    };
+    row.onkeydown = (e) => {
+      if (e.target === row && ["Enter", " "].includes(e.key)) {
+        e.preventDefault();
+        row.click();
+      }
+    };
+    $("tabs").append(row);
+  }
+  if (changed)
+    $("tabs").querySelector(".active")?.scrollIntoView({ block: "nearest" });
+  if (changed || document.activeElement !== $("address"))
+    $("address").value = t?.url || "";
+  updateIcon(
+    $("address-icon"),
+    t?.url?.startsWith("https://")
+      ? "lock-keyhole"
+      : t?.url
+        ? "globe"
+        : "search",
+  );
+  $("home").hidden = !!t?.url;
+  $("website").hidden = !t?.url;
+  $("loading-line").hidden = !t?.loading;
+  $("mobile-back").disabled = $("back").disabled = !t?.canBack;
+  $("mobile-forward").disabled = $("forward").disabled = !t?.canForward;
+  updateIcon($("reload"), t?.loading ? "x" : "rotate-cw");
+  $("reload").disabled = !t?.url;
+  $("reload").title = t?.loading ? "Stop" : "Reload";
+  $("star").disabled = !t?.url;
+  $("star").classList.toggle(
+    "saved",
+    s.bookmarks.some((b) => b.url === t?.url),
+  );
+  $("star").setAttribute(
+    "aria-pressed",
+    String($("star").classList.contains("saved")),
+  );
+  $("quick-summary").hidden = $("ai-context").parentElement.hidden = !!window.LoomAndroid || !t?.url;
+  if(window.LoomAndroid) { $("attach-tabs").parentElement.hidden = true; $("ai-messages").querySelector(".ai-empty p")?.replaceChildren("Type a question; review and run it in the offline local model app."); }
+  if (typeof updateAIContext === "function") updateAIContext();
+  if (
+    changed &&
+    !t?.url &&
+    !phone.matches &&
+    $("modal-backdrop").hidden &&
+    !document.body.classList.contains("with-ai")
+  )
+    $("search").focus();
+  lastActive = s.active;
+}
+window.loomReceive = render;
+function drawer(open) {
+  document.body.classList.toggle("drawer", open);
+  $("shade").hidden = !open;
+  $("sidebar").inert = phone.matches && !open;
+  $("mobile-tabs").setAttribute("aria-expanded", String(open));
+  if (open || $("modal-backdrop").hidden) call("overlay", open);
+}
+function rail(hide) {
+  if (phone.matches) return drawer(!hide);
+  document.body.classList.toggle("collapsed", hide);
+  call("collapse", hide);
+}
+$("collapse").onclick = () => rail(true);
+$("expand").onclick = () => rail(false);
+$("shade").onclick = () => drawer(false);
+$("mobile-tabs").onclick = () => drawer(true);
+phone.onchange = () => {
+  drawer(false);
+  document.body.classList.remove("collapsed");
+  call("collapse", false);
+};
+$("sidebar").inert = phone.matches;
+function closeModal() {
+  if ($("modal-backdrop").hidden) {
+    if (!$("shade").hidden) drawer(false);
+    return;
+  }
+  $("modal-backdrop").hidden = true;
+  call("overlay", false);
+  returnTo?.focus();
+}
+function modal(title) {
+  if ($("modal-backdrop").hidden) returnTo = document.activeElement;
+  $("modal-backdrop").hidden = false;
+  drawer(false);
+  call("overlay", true);
+  $("modal-title").textContent = title;
+  $("modal-body").replaceChildren();
+  $("modal-close").focus();
+  return $("modal-body");
+}
+function updateProtectionStats() {
+  const summary = $("protection-total"),
+    p = state.protection;
+  if (!summary || !p || $("modal-backdrop").hidden) return;
+  if (summary.dataset.site !== p.site) {
+    closeModal();
+    return;
+  }
+  summary.textContent = p.site
+    ? p.hits.toLocaleString() + " blocked on this page"
+    : state.count.toLocaleString() + " blocked in this window";
+  const list = $("blocked-domains");
+  summary.parentElement.classList.toggle("empty", !p.domains.length);
+  list.replaceChildren();
+  for (const [domain, n] of [...p.domains].sort((a, b) => b[1] - a[1])) {
+    const row = element("div", null, "row");
+    row.append(element("span", domain), element("b", String(n)));
+    list.append(row);
+  }
+  if (p.domains.length === 30)
+    list.append(element("small", "Showing the first 30 domains."));
+}
+function privacy() {
+  const body = modal("Ads & trackers");
+  const p = state.protection;
+  if (!p) {
+    body.append(
+      element("p", "Open the installed browser to manage ad blocking."),
+    );
+    return;
+  }
+  const site = p.site;
+  const identity = element("div", null, "shield-site");
+  identity.append(
+    icon(state.blockEnabled ? "shield-check" : "shield-off"),
+    element("strong", site || "Default protection"),
+  );
+  const stats = element("details", null, "shield-stats");
+  const summary = element("summary");
+  summary.id = "protection-total";
+  summary.dataset.site = site;
+  const list = element("div");
+  list.id = "blocked-domains";
+  stats.append(summary, list);
+  body.append(identity, stats);
+  updateProtectionStats();
+  const choices = element("div", null, "shield-modes");
+  const modes = [
+    ["standard", "Standard", "Block known third-party ads and trackers."],
+    [
+      "aggressive",
+      "Aggressive",
+      "Also filter ads served by this site. Some pages may break.",
+    ],
+    [
+      "off",
+      "Off",
+      site
+        ? "Allow ads and trackers on this site."
+        : "Allow ads and trackers by default.",
+    ],
+  ];
+  if (site)
+    modes.unshift([
+      "default",
+      "Use default",
+      modes.find((m) => m[0] === p.defaultMode)[1],
+    ]);
+  let selected = site && !p.overridden ? "default" : p.mode;
+  const initial = selected;
+  const apply = button(
+    site ? "Apply and reload" : "Save default",
+    async () => {
+      if (state.protection?.site !== site) return closeModal();
+      closeModal();
+      await call("blocking", { site, mode: selected });
+      if (!site) toast("Default protection updated.");
+    },
+    "secondary",
+  );
+  apply.id = "apply-mode";
+  apply.disabled = true;
+  for (const [value, title, description] of modes) {
+    const label = element("label");
+    const radio = element("input");
+    radio.type = "radio";
+    radio.name = "protection";
+    radio.value = value;
+    radio.checked = selected === value;
+    radio.onchange = () => {
+      selected = value;
+      apply.disabled = selected === initial;
+    };
+    const copy = element("span", title);
+    copy.append(element("small", description));
+    label.append(copy, radio);
+    choices.append(label);
+  }
+  body.append(choices, apply);
+  const caption = state.privateMode
+    ? "Changes last until this private window closes."
+    : site
+      ? "This choice applies to this hostname. Change the default from a new tab."
+      : "Sites with a saved choice keep their setting.";
+  body.append(element("small", caption, "shield-note"));
+  const sources = element("details", null, "shield-info");
+  sources.append(
+    element("summary", "About these filters"),
+    element(
+      "p",
+      p.ruleCount.toLocaleString() +
+        " domain rules from HaGeZi Multi Light and Ordinal, plus filters for ad spaces. Lists ship with browser updates. Embedded video ads may still appear.",
+    ),
+  );
+  body.append(sources);
+  if (!state.privateMode)
+    body.append(
+      button("Open private window", openPrivate, "side-link", "glasses"),
+    );
+}
+function openPrivate() {
+  closeModal();
+  drawer(false);
+  call("private");
+}
+function companion(name, alt) {
+  const img = element("img", null, "companion");
+  img.src = name + ".svg";
+  img.alt = alt;
+  return img;
+}
+function about() {
+  const body = modal(state.appLabel || "Ordinal");
+  const group = element("div", null, "companions");
+  group.append(
+    companion("pip", "Pip the dog"),
+    companion("miso", "Miso the cat reading"),
+    companion("fig", "Fig the bird"),
+  );
+  body.append(
+    group,
+    element("p", state.workspacePreview
+      ? "Version " + state.appVersion + " · Test build with separate browsing data."
+      : "Version " + (state.appVersion || "0.6.0") + " · Preview for Windows and Android."),
+    element(
+      "p",
+      window.loom ? "Search provider and Ask model can be selected in Settings. Substrate Search is local-only." : "Search uses DuckDuckGo. Ask uses a model you connect through Ollama.",
+    ),
+  );
+}
+function vpnSetup() {
+  const body = modal("VPN setup");
+  const platform = isAndroid ? "Android" : "Windows";
+  const guide =
+    "https://protonvpn.com/free-vpn/" + (isAndroid ? "android" : "windows");
+  body.append(
+    element(
+      "p",
+      isAndroid
+        ? "Ordinal does not include a VPN. Proton VPN Free is a separate app; on Android you can continue as a guest."
+        : "Ordinal does not include a VPN. Proton VPN Free is a separate app; on Windows it requires a free Proton account.",
+    ),
+    element(
+      "p",
+      "Install and connect in Proton VPN. If you already have a VPN, open your device’s settings to manage it. Ordinal cannot start a tunnel or verify it is active.",
+    ),
+    button(
+      "Open Proton VPN Free setup for " + platform,
+      () => {
+        closeModal();
+        call("new", guide);
+      },
+      "secondary",
+    ),
+  );
+  if (isAndroid || window.loom) {
+    body.append(button("Open device VPN settings", async () => {
+      const result = await call("vpn-settings", null).catch(() => ({ opened: false }));
+      if (!isAndroid && !result?.opened)
+        toast("Open Windows Settings → Network & internet → VPN.");
+    }, "secondary"));
+  }
+}
+function settings() {
+  const body = modal("Settings");
+  if (!state.privateMode)
+    body.append(
+      button("Wallpaper", appearance, "side-link", "image"),
+      button("Model connection", aiSettings, "side-link", "settings-2"),
+      ...(window.loom && state.searchSupported ? [button("Search provider", searchSettings, "side-link", "search")] : []),
+    );
+  body.append(
+    button("Privacy and blocking", privacy, "side-link", "shield-check"),
+    button("VPN setup", vpnSetup, "side-link", "shield-check"),
+    button("About Ordinal", about, "side-link", "circle-help"),
+    element(
+      "p",
+      "Camera, microphone, location and notifications are disabled in this preview.",
+    ),
+  );
+  const clear = button(
+    "Clear cookies and cache",
+    () => {
+      clear.textContent = "Confirm clearing website data";
+      clear.onclick = async () => {
+        await call("clear");
+        closeModal();
+        toast("Website data cleared.");
+      };
+    },
+    "secondary",
+  );
+  body.append(clear);
+}
+async function searchSettings(){
+  const body=modal("Search provider");
+  body.append(element("p","DuckDuckGo searches the web. Substrate Search runs on this PC and searches its local indexed collection, not the entire internet. Queries stay local; no automatic web fallback. Private windows always use their ordinary web search."));
+  const note=element("p","Checking Search companion…");
+  body.append(note);
+  const update=async()=>{
+    const info=await call("search-status");
+    note.textContent=(info.provider==="substrate"?"Substrate Search selected":"Web search selected")+" · "+(info.running?"Local companion running":info.bundled?"Local companion bundled; start it below":"Select the verified standalone Substrate Search 0.8 EXE to start.");
+  };
+  body.append(button("Use web search (DuckDuckGo)",async()=>{await call("search-provider","web");await update();},"secondary"),
+  button("Use Substrate Search",async()=>{await call("search-provider","substrate");await update();},"secondary"),
+  button("Start local Search",async()=>{note.textContent="Starting verified companion…";const r=await call("search-start","start");if(r.error){note.textContent=r.error;return;}await update();},"secondary"),
+  button("Stop local Search",async()=>{await call("search-stop");await update();},"secondary"));
+  await update();
+}
+function appearance() {
+  const body = modal("Wallpaper");
+  for (const [id, label] of Object.entries({
+    reef: "Coral Reef",
+    garden: "Wild Garden",
+    tide: "High Tide",
+    meadow: "Kite Hill",
+    orchard: "Cypress Grove",
+    paper: "Paper",
+  })) {
+    const b = button(
+      label,
+      () => {
+        document.body.dataset.art = id;
+        try {
+          localStorage.setItem("ordinal-art", id);
+        } catch {}
+        closeModal();
+      },
+      "side-link art-option",
+    );
+    b.dataset.art = id;
+    if (id === document.body.dataset.art) b.append(icon("check"));
+    body.append(b);
+  }
+}
+try {
+  document.body.dataset.art = localStorage.getItem("ordinal-art") || "reef";
+} catch {
+  document.body.dataset.art = "reef";
+}
+function showBookmarks() {
+  const body = modal("Bookmarks");
+  if (!state.bookmarks.length)
+    body.append(
+      companion("miso", "Miso reading"),
+      element(
+        "p",
+        "Select the bookmark icon in the address bar to save a page here.",
+      ),
+    );
+  for (const b of state.bookmarks) {
+    const btn = button(
+      b.title,
+      () => {
+        closeModal();
+        call("new", b.url);
+      },
+      "bookmark-link",
+    );
+    btn.append(element("small", b.url));
+    body.append(btn);
+  }
+}
+function newTab() {
+  if (aiOpen && phone.matches) closeAI();
+  drawer(false);
+  call("new");
+}
+for (const id of ["back", "forward", "minimize", "maximize", "close"])
+  $(id).onclick = () => call(id);
+for (const id of ["back", "forward"])
+  $("mobile-" + id).onclick = () => call(id);
+$("new").onclick = $("mobile-new").onclick = newTab;
+$("mobile-tools").onclick = () => {
+  const m = modal("Ordinal");
+  m.append(
+    button("Find or run", palette, "side-link", "search"),
+    button("Tab Library", showTabLibrary, "side-link", "globe"),
+    button("Split view", splitPicker, "side-link", "panel-left"),
+  );
+  if (!state.privateMode)
+    m.append(
+      button("Bookmarks", showBookmarks, "side-link", "bookmark"),
+      button("Private window", openPrivate, "side-link", "glasses"),
+    );
+  m.append(
+    button("Privacy", privacy, "side-link", "shield-check"),
+    button("Settings", settings, "side-link", "settings"),
+  );
+};
+$("reload").onclick = () => call(activeTab()?.loading ? "stop" : "reload");
+$("address-form").onsubmit = (e) => {
+  e.preventDefault();
+  const raw = $("address").value.trim();
+  if (raw) call("navigate", raw);
+  $("address").blur();
+};
+$("address").onfocus = () => $("address").select();
+$("address").onblur = () => {
+  $("address").value = activeTab()?.url || "";
+  if ($("modal-backdrop").hidden && $("shade").hidden) call("overlay", false);
+};
+$("star").onclick = () => call("bookmark");
+$("shield").onclick = privacy;
+$("settings").onclick = settings;
+$("bookmarks").onclick = showBookmarks;
+$("appearance").onclick = appearance;
+$("pip").onclick = about;
+$("private").onclick = openPrivate;
+$("modal-close").onclick = closeModal;
+$("modal-backdrop").onclick = (e) => {
+  if (e.target === $("modal-backdrop")) closeModal();
+};
+document.querySelectorAll("[data-url]").forEach((b) => {
+  b.removeAttribute("title");
+  b.onclick = () => {
+    drawer(false);
+    call("new", b.dataset.url);
+  };
+});
+function shortcut(key) {
+  if (!$("modal-backdrop").hidden) return;
+  if (key === "k") palette();
+  if (key === "tab-library") showTabLibrary();
+  if (key === "reopen") reopen();
+  if (key === "l") {
+    $("address").focus();
+    $("address").select();
+  }
+  if (key === "t") newTab();
+  if (key === "w") call("closeTab", state.active);
+  if (key === "j") aiOpen ? closeAI() : openAI();
+  if (key === "s") rail(!document.body.classList.contains("collapsed"));
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (!$("modal-backdrop").hidden || !$("shade").hidden) closeModal();
+    else if (document.activeElement === $("address")) $("address").blur();
+    else if (aiOpen) closeAI();
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
+    e.preventDefault();
+    shortcut("tab-library");
+    return;
+  }
+  if (
+    (e.ctrlKey || e.metaKey) &&
+    ["l", "t", "w", "j", "s", "k"].includes(e.key.toLowerCase())
+  ) {
+    e.preventDefault();
+    shortcut(
+      e.shiftKey && e.key.toLowerCase() === "t"
+        ? "reopen"
+        : e.key.toLowerCase(),
+    );
+  }
+  if (e.key === "Tab" && !$("modal-backdrop").hidden) {
+    const els = $("modal-backdrop").querySelectorAll(
+      "button:not(:disabled),input:not(:disabled):not([hidden]),textarea,select",
+    );
+    const first = els[0],
+      last = els[els.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+});
+function dateStamp() {
+  $("date").textContent = new Date().toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
+}
+dateStamp();
+setInterval(dateStamp, 60000);
+setupWorkspace();
+if (window.loom) {
+  window.loom.subscribe(render);
+  window.loom.onFocusAddress((key) => shortcut(key || "l"));
+  call("init");
+} else if (isAndroid) call("init");
+else call("new");

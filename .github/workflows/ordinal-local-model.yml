@@ -1,0 +1,28 @@
+name: Ordinal local model candidate
+on:
+  push:
+    branches: [feature/ordinal-local-model]
+permissions:
+  contents: read
+jobs:
+  windows-local:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: loom
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm test
+      - run: npm start -- --smoke-test
+      - name: Reset fixture-only app profile
+        shell: pwsh
+        run: Remove-Item -LiteralPath tools/test-profile -Recurse -Force -ErrorAction SilentlyContinue
+      - name: Real CPU inference with verified pinned downloads
+        run: npm start -- --local-model-smoke

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 102" fill="#fffdf6" stroke="#23241f" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+<title>Pip</title>
+<path d="M13 87q54 4 131-1" stroke-width="2.4"/>
+<path d="M39 76C6 79 5 52 15 56Q25 67 41 60Z"/>
+<path d="M29 80Q20 60 40 43C55 32 80 34 100 57L95 85L34 86Z"/>
+<path fill="#23241f" d="M33 50Q45 33 70 39Q64 66 44 64Z"/>
+<path d="M39 66Q51 57 57 76C69 75 72 85 66 86L35 86"/>
+<path d="M76 72Q86 68 90 79C102 74 108 84 103 86H73"/>
+<path fill="#f56b2c" d="M81 54L64 63L76 66L66 77Q83 77 89 66L106 70L107 61Z"/>
+<path d="M87 60C85 25 104 20 121 30Q132 36 131 52L145 54C157 61 141 76 120 73Q103 82 87 60Z"/>
+<path d="M101 32C80 25 69 62 83 68Q102 75 101 32Z" fill="#23241f"/>
+<path d="M117 46L117 49M140 54Q139 61 147 61Q156 50 140 54Z" fill="#23241f"/>
+<path d="M130 65Q123 69 120 63M102 27L99 21M106 26L107 19"/>
+<path d="M111 81Q125 70 131 84Q130 88 106 86"/>
+<path d="M142 30Q152 21 144 18Q140 17 139 22Q133 16 131 22Q130 26 142 30Z" fill="#f3602b" stroke="none"/>
+</svg>

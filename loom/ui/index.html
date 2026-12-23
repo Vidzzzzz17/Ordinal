@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'none'"
+    />
+    <title>Ordinal</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="theme.css" />
+    <link rel="stylesheet" href="ai.css" />
+  </head>
+  <body>
+    <button id="shade" aria-label="Close tabs" hidden></button>
+    <aside class="sidebar" id="sidebar" aria-label="Tabs and tools">
+      <header class="brand">
+        <img src="mark.svg" alt="" />Ordinal<button
+          id="collapse"
+          data-icon="panel-left"
+          title="Hide sidebar"
+        ></button>
+      </header>
+      <div class="side-scroll">
+        <div class="pins" aria-label="Shortcuts">
+          <button
+            data-url="https://mail.google.com"
+            data-icon="Gmail"
+            title="Gmail"
+          ></button>
+          <button
+            data-url="https://github.com"
+            data-icon="Github"
+            title="GitHub"
+          ></button>
+          <button
+            data-url="https://youtube.com"
+            data-icon="Youtube"
+            title="YouTube"
+          ></button>
+          <button
+            data-url="https://open.spotify.com"
+            data-icon="Spotify"
+            title="Spotify"
+          ></button>
+          <button
+            data-url="https://www.figma.com"
+            data-icon="Figma"
+            title="Figma"
+          ></button>
+          <button
+            data-url="https://wikipedia.org"
+            data-icon="Wikipedia"
+            title="Wikipedia"
+          ></button>
+        </div>
+        <button class="side-link" id="new" data-icon="plus">
+          New tab<kbd>Ctrl T</kbd>
+        </button>
+        <button class="side-link" id="commands" data-icon="search">
+          Find or run<kbd>Ctrl K</kbd>
+        </button>
+        <button class="side-link" id="spaces" data-icon="panels-top-left" hidden>
+          Spaces
+        </button>
+        <div class="section-label">Tabs <span id="tab-count"></span></div>
+        <div id="tabs"></div>
+      </div>
+      <div class="side-bottom">
+        <button id="pip" title="About Ordinal">
+          <img src="pip.svg" alt="Pip the dog" />
+        </button>
+        <button class="side-link" id="bookmarks" data-icon="bookmark">
+          Bookmarks
+        </button>
+        <button class="side-link" id="private" data-icon="glasses">
+          Private window
+        </button>
+        <button class="side-link" id="settings" data-icon="settings">
+          Settings
+        </button>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="toolbar">
+        <button
+          id="expand"
+          data-icon="panel-left"
+          title="Show sidebar"
+        ></button>
+        <button id="back" data-icon="arrow-left" title="Back"></button>
+        <button id="forward" data-icon="arrow-right" title="Forward"></button>
+        <button id="reload" data-icon="rotate-cw" title="Reload"></button>
+        <form id="address-form" class="address">
+          <span id="address-icon" data-icon="search"></span>
+          <input
+            id="address"
+            type="text"
+            aria-label="Address"
+            placeholder="Search or enter an address"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            enterkeyhint="go"
+          />
+          <button
+            type="button"
+            id="star"
+            data-icon="bookmark"
+            title="Bookmark this page"
+          ></button>
+        </form>
+        <button
+          id="shield"
+          title="Ad and tracker blocking"
+          data-icon="shield-check"
+        ></button>
+        <button
+          id="toolbar-ai"
+          title="Ask Ordinal (Ctrl J)"
+          data-icon="message-circle"
+        >
+          Ask
+        </button>
+        <button id="split" title="Split view" data-icon="panel-left"></button>
+        <div class="window-controls">
+          <button id="minimize" data-icon="minus" title="Minimize"></button>
+          <button id="maximize" data-icon="square" title="Maximize"></button>
+          <button id="close" data-icon="x" title="Close window"></button>
+        </div>
+      </header>
+      <section class="home" id="home">
+        <div class="welcome">
+          <img class="wordmark" src="ordinal.svg" alt="Ordinal" />
+          <div class="private-label" data-icon="glasses">Private browsing</div>
+          <form class="search-card" id="search-form">
+            <div class="entry" data-icon="search">
+              <input
+                id="search"
+                placeholder="Search the web or enter an address"
+                aria-label="Search or enter an address"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                enterkeyhint="go"
+              />
+            </div>
+            <div class="search-actions">
+              <div class="switch" role="group" aria-label="Search mode">
+                <button
+                  type="button"
+                  id="mode-web"
+                  class="selected"
+                  aria-pressed="true"
+                  data-icon="globe"
+                >
+                  Web
+                </button>
+                <button
+                  type="button"
+                  id="mode-ask"
+                  aria-pressed="false"
+                  data-icon="message-circle"
+                >
+                  Ask
+                </button>
+              </div>
+              <button
+                type="submit"
+                class="go"
+                data-icon="arrow-right"
+                aria-label="Go"
+              ></button>
+            </div>
+          </form>
+          <p id="private-note">
+            Cookies and site data are kept separate. Websites can still see your
+            visits.
+          </p>
+        </div>
+        <div class="home-foot">
+          <time id="date"></time
+          ><button
+            id="appearance"
+            data-icon="image"
+            title="Choose wallpaper"
+          ></button>
+        </div>
+      </section>
+      <section id="website" hidden>
+        <div id="pane-bar" hidden>
+          <button id="pane-first"></button><button id="pane-second"></button
+          ><button id="swap" title="Swap panes" data-icon="arrow-right"></button
+          ><button id="unsplit" title="Exit split" data-icon="x"></button>
+        </div>
+        <div id="loading-line" hidden></div>
+      </section>
+      <nav class="mobile" aria-label="Browser">
+        <button id="mobile-back" title="Go back" data-icon="arrow-left"></button
+        ><button
+          id="mobile-forward"
+          title="Go forward"
+          data-icon="arrow-right"
+        ></button
+        ><button id="mobile-new" data-icon="plus" title="New tab"></button
+        ><button id="mobile-tabs" title="Show tabs"></button
+        ><button
+          id="mobile-tools"
+          title="More options"
+          data-icon="ellipsis"
+        ></button>
+      </nav>
+    </main>
+    <aside id="ai-panel" hidden aria-label="Ask Ordinal">
+      <header>
+        <b>Ask Ordinal</b
+        ><button
+          id="ai-settings"
+          title="Model settings"
+          data-icon="settings-2"
+        ></button
+        ><button id="ai-close" title="Close Ask" data-icon="x"></button>
+      </header>
+      <button id="ai-model-name">Checking Ollama…</button>
+      <div id="ai-messages" role="log" aria-live="polite">
+        <div class="ai-empty">
+          <img src="fig.svg" alt="" />
+          <h2>What would you like to know?</h2>
+          <p>Ask a question or attach up to three tabs.</p>
+        </div>
+      </div>
+      <button id="skills" data-icon="panels-top-left">Saved prompts</button>
+      <div class="context-tools">
+        <button id="attach-tabs" data-icon="paperclip">
+          Attach tabs <span id="context-count"></span></button
+        ><button id="quick-summary">Summarize page</button>
+        <button id="compare-tabs" hidden>Compare attached tabs</button>
+      </div>
+      <div id="ai-attachments" aria-label="Attachments for next question" hidden></div>
+      <form id="ai-form">
+        <label class="context-check"
+          ><input id="ai-context" type="checkbox" /> Include current page
+          text</label
+        >
+        <div class="ai-composer">
+          <textarea
+            id="ai-question"
+            rows="3"
+            placeholder="Ask Ordinal"
+            aria-label="Message Ordinal"
+          ></textarea
+          ><button
+            class="go"
+            id="ai-send"
+            data-icon="arrow-up"
+            aria-label="Send question"
+          ></button>
+        </div>
+        <div class="ai-footnote">
+          <span>Answers can be inaccurate.</span
+          ><button type="button" id="ai-reset">Clear chat</button>
+        </div>
+      </form>
+    </aside>
+    <div id="modal-backdrop" hidden>
+      <section
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title"
+      >
+        <header>
+          <h2 id="modal-title"></h2>
+          <button id="modal-close" data-icon="x" title="Close dialog"></button>
+        </header>
+        <div id="modal-body"></div>
+      </section>
+    </div>
+    <div id="toast" role="status" hidden></div>
+    <script src="icons.js"></script>
+    <script src="spaces-data.js"></script>
+    <script src="spaces.js"></script>
+    <script src="tab-library.js"></script>
+    <script src="workspace.js"></script>
+    <script src="app.js"></script>
+    <script src="ai.js"></script>
+    <script src="interactions.js"></script>
+  </body>
+</html>
