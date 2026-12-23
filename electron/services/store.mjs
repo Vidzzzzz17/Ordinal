@@ -28,17 +28,7 @@ function persist() {
 
 const bookmarkStore = createBookmarkStore({ getData: load, persist, normalizeUrl: safeStoredUrl });
 
-function safeStoredUrl(value) {
-  const raw = String(value ?? "").trim();
-  if (!raw || raw.length > 8192) return "";
-  try {
-    const url = new URL(raw);
-    if ((url.protocol !== "http:" && url.protocol !== "https:") || !url.hostname || url.username || url.password) return "";
-    return url.href;
-  } catch {
-    return "";
-  }
-}
+const safeStoredUrl = normalizeBookmarkUrl;
 
 export function addVisit({ url, title }) {
   const cleanUrl = safeStoredUrl(url);
