@@ -89,6 +89,7 @@ export function createUpdateController({
       });
     }
     if (inFlightCheck) return inFlightCheck;
+    if (state.status === "downloading" || state.status === "downloaded") return { ...state };
 
     emit({ status: "checking", percent: 0, message: "Checking for a newer version…" });
     inFlightCheck = (async () => {
