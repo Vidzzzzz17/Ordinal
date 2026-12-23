@@ -7,7 +7,7 @@ import { ElectronBlocker, parseFilters } from "@ghostery/adblocker-electron";
 import * as ai from "./services/ai.mjs";
 import * as settings from "./services/settings.mjs";
 import * as store from "./services/store.mjs";
-import { readEncryptedJson } from "./services/secure-json.mjs";
+import { initializeSecureStorage, readEncryptedJson } from "./services/secure-json.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isSmoke = process.env.LOOM_SMOKE === "1";
@@ -618,7 +618,7 @@ async function runSmoke(win) {
     const encryptedProfilePath = path.join(app.getPath("userData"), "loom-data.json");
     const encryptedProfileText = fs.readFileSync(encryptedProfilePath, "utf8");
     const encryptedProfile = JSON.parse(encryptedProfileText);
-    if (encryptedProfile.format !== "loom-encrypted-json-v1" || encryptedProfileText.includes(storageMarker)) {
+    if (encryptedProfile.format !== "loom-encrypted-json-v2" || encryptedProfileText.includes(storageMarker)) {
       throw new Error("Browsing history and AI data are not encrypted at rest.");
     }
     const decryptedProfile = readEncryptedJson(encryptedProfilePath, {});
@@ -631,7 +631,7 @@ async function runSmoke(win) {
     const migratedProfile = readEncryptedJson(legacyProfilePath, {});
     const migratedText = fs.readFileSync(legacyProfilePath, "utf8");
     if (migratedProfile.marker !== legacyMarker || migratedText.includes(legacyMarker) ||
-        JSON.parse(migratedText).format !== "loom-encrypted-json-v1") {
+        JSON.parse(migratedText).format !== "loom-encrypted-json-v2") {
       throw new Error("Legacy plaintext profile data was not migrated to encrypted storage.");
     }
     fs.rmSync(legacyProfilePath, { force: true });
@@ -641,7 +641,7 @@ async function runSmoke(win) {
     settings.setPreference({ adBlockingAllowlist: settings.publicSettings().adBlockingAllowlist });
     const encryptedSettingsPath = path.join(app.getPath("userData"), "settings.json");
     const encryptedSettingsText = fs.readFileSync(encryptedSettingsPath, "utf8");
-    if (JSON.parse(encryptedSettingsText).format !== "loom-encrypted-json-v1") {
+    if (JSON.parse(encryptedSettingsText).format !== "loom-encrypted-json-v2") {
       throw new Error("Browser settings are not encrypted at rest.");
     }
 
@@ -865,6 +865,14 @@ async function runSmoke(win) {
 }
 
 app.whenReady().then(async () => {
+  try {
+    await initializeSecureStorage(app.getPath("userData"));
+  } catch (error) {
+    dialog.showErrorBox("Loom secure storage unavailable", String(error?.message ?? error));
+    app.quit();
+    return;
+  }
+
   nativeTheme.on("updated", () => {
     for (const win of windows) {
       if (!win.isDestroyed()) win.setBackgroundColor(backgroundForTheme());
