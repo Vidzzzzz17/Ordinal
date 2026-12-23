@@ -83,7 +83,7 @@ try {
     const profile = path.join(root, relativePath);
     await fs.promises.mkdir(profile, { recursive: true });
     await fs.promises.writeFile(path.join(profile, "places.sqlite"), "SQLite fixture");
-    await fs.promises.writeFile(path.join(root, "profiles.ini"), `[Profile0]\\nName=${profileName}\\nIsRelative=1\\nPath=${relativePath}\\n`);
+    await fs.promises.writeFile(path.join(root, "profiles.ini"), `[Profile0]\nName=${profileName}\nIsRelative=1\nPath=${relativePath}\n`);
   };
 
   // Windows: cover the remaining Chromium-family locations, including packaged Arc.
