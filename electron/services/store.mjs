@@ -2,6 +2,7 @@ import { app } from "electron";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { readEncryptedJson, writeEncryptedJson } from "./secure-json.mjs";
+import { createBookmarkStore, normalizeBookmarkUrl } from "./bookmarks.mjs";
 
 const file = () => path.join(app.getPath("userData"), "loom-data.json");
 let cache = null;
@@ -26,9 +27,8 @@ function persist() {
   writeEncryptedJson(file(), cache);
 }
 
-const bookmarkStore = createBookmarkStore({ getData: load, persist, normalizeUrl: safeStoredUrl });
-
 const safeStoredUrl = normalizeBookmarkUrl;
+const bookmarkStore = createBookmarkStore({ getData: load, persist, normalizeUrl: safeStoredUrl });
 
 export function addVisit({ url, title }) {
   const cleanUrl = safeStoredUrl(url);
