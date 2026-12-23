@@ -207,7 +207,7 @@ export function SettingsModal({
           </nav>
           <div className="settings-content" ref={scrollRef}>
             <section id="stats" ref={(el) => { sectionRefs.current.stats = el; }}>
-              <SectionLabel>Your Loom</SectionLabel>
+              <SectionLabel>Your Ordinal</SectionLabel>
               {!settings.secureStorageProtected && (
                 <div className="settings-card" role="status">
                   <div className="setting-info" style={{ padding: "12px 0" }}>
