@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Bookmark,
   Ellipsis,
+  Download,
   Globe,
   Lock,
   RotateCw,
@@ -35,6 +36,7 @@ interface ContentToolbarProps {
   onAskPage: () => void;
   onOpenSettings: () => void;
   onNewPrivate: () => void;
+  onOpenDownloads: () => void;
   isBookmarked: boolean;
   onToggleBookmark: () => void;
 }
@@ -56,6 +58,7 @@ export function ContentToolbar({
   onAskPage,
   onOpenSettings,
   onNewPrivate,
+  onOpenDownloads,
   isBookmarked,
   onToggleBookmark,
 }: ContentToolbarProps) {
@@ -139,6 +142,17 @@ export function ContentToolbar({
                 >
                   <ShieldCheck size={14} /> New private window
                   <Kbd>{modKey()}⇧N</Kbd>
+                </button>
+                <button
+                  type="button"
+                  className="menu-row"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenDownloads();
+                  }}
+                >
+                  <Download size={14} /> Downloads
+                  <Kbd>Ctrl J</Kbd>
                 </button>
                 <button
                   type="button"
