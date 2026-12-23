@@ -36,6 +36,13 @@ const siteFilterIdsBySession = new Map();
 const permissionGrantsBySession = new WeakMap();
 const privacyHeadersConfigured = new WeakSet();
 const downloadSessions = new WeakSet();
+const downloadRecords = new Map();
+const downloadItems = new Map();
+const MAX_DOWNLOAD_RECORDS = 100;
+
+function publishDownloadRecord(win, record) {
+  if (win && !win.isDestroyed()) win.webContents.send("browser:download-event", { ...record });
+}
 const updateState = {
   status: "idle",
   currentVersion: app.getVersion(),
@@ -135,18 +142,44 @@ function configureDownloads(browserSession) {
         }
         item.setSavePath(filePath);
         item.resume();
+        const id = randomUUID();
+        const isPrivate = browsingSessions.get(browserSession) === true;
+        const record = {
+          id,
+          filename: path.basename(filePath),
+          savePath: filePath,
+          url: item.getURL(),
+          state: "started",
+          receivedBytes: item.getReceivedBytes(),
+          totalBytes: item.getTotalBytes(),
+          startedAt: Date.now(),
+        };
+        if (!isPrivate) {
+          downloadRecords.set(id, record);
+          downloadItems.set(id, item);
+          while (downloadRecords.size > MAX_DOWNLOAD_RECORDS) {
+            const oldest = downloadRecords.keys().next().value;
+            downloadRecords.delete(oldest);
+            downloadItems.delete(oldest);
+          }
+        }
         const send = (state) => {
-          if (!win.isDestroyed()) win.webContents.send("browser:download-event", {
+          const payload = {
+            ...record,
             state,
-            filename: path.basename(filePath),
             receivedBytes: item.getReceivedBytes(),
             totalBytes: item.getTotalBytes(),
-            savePath: state === "completed" ? filePath : undefined,
-          });
+            completedAt: state === "completed" ? Date.now() : undefined,
+          };
+          if (!isPrivate) downloadRecords.set(id, payload);
+          publishDownloadRecord(win, payload);
         };
         send("started");
         item.on("updated", (_event, state) => send(state === "interrupted" ? "interrupted" : "progress"));
-        item.once("done", (_event, state) => send(state));
+        item.once("done", (_event, state) => {
+          send(state);
+          downloadItems.delete(id);
+        });
       })
       .catch((error) => {
         console.error("DOWNLOAD DIALOG:", error);
@@ -839,6 +872,29 @@ handle("bookmarks:list", (_event, limit) => store.listBookmarks(limit));
 handle("bookmarks:add", (_event, bookmark) => store.addBookmark(bookmark ?? {}));
 handle("bookmarks:remove", (_event, id) => store.removeBookmark(id));
 handle("bookmarks:find", (_event, url) => store.findBookmark(url));
+
+handle("downloads:list", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed() || win.__loomPrivate) return [];
+  return [...downloadRecords.values()].sort((a, b) => b.startedAt - a.startedAt);
+});
+handle("downloads:cancel", (event, id) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed() || win.__loomPrivate) throw new Error("Downloads are unavailable in private windows.");
+  const key = String(id ?? "");
+  const item = downloadItems.get(key);
+  if (!item || item.isDone()) return false;
+  item.cancel();
+  return true;
+});
+handle("downloads:reveal", (event, id) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed() || win.__loomPrivate) throw new Error("Downloads are unavailable in private windows.");
+  const record = downloadRecords.get(String(id ?? ""));
+  if (!record || record.state !== "completed") throw new Error("This download is not ready to open.");
+  shell.showItemInFolder(record.savePath);
+  return true;
+});
 
 handle("browser:openTab", (event, url) => {
   const safeUrl = safeHttpUrl(url);
