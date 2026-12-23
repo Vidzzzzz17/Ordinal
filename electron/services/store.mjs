@@ -10,6 +10,7 @@ function load() {
   if (cache) return cache;
   cache = readEncryptedJson(file(), {});
   cache.history ??= [];
+  cache.bookmarks ??= [];
   cache.threads ??= [];
   cache.memory ??= [];
   cache.projects ??= [];
@@ -226,4 +227,43 @@ export function memoryContext() {
     notes: data.memory.slice(0, 12).map((note) => ({ text: note.text, title: note.title })),
     threads: data.threads.slice(0, 5).map((thread) => thread.title),
   };
+}
+
+export function importBrowserData({ bookmarks = [], history = [] } = {}) {
+  const data = load();
+  const bookmarkMap = new Map(data.bookmarks.map((item) => [item.url, item]));
+  let importedBookmarks = 0;
+  for (const item of bookmarks.slice(0, 5000)) {
+    const url = String(item?.url ?? "").trim();
+    if (!/^https?:\/\//i.test(url) || bookmarkMap.has(url)) continue;
+    bookmarkMap.set(url, {
+      id: randomUUID(),
+      url,
+      title: String(item?.title ?? url).slice(0, 300),
+      addedAt: Number(item?.addedAt) || Date.now(),
+      importedAt: Date.now(),
+    });
+    importedBookmarks += 1;
+  }
+  data.bookmarks = [...bookmarkMap.values()].slice(-5000);
+
+  const historyMap = new Map(data.history.map((item) => [item.url, item]));
+  let importedHistory = 0;
+  for (const item of history.slice(0, 5000)) {
+    const url = String(item?.url ?? "").trim();
+    if (!/^https?:\/\//i.test(url)) continue;
+    if (!historyMap.has(url)) importedHistory += 1;
+    historyMap.set(url, {
+      url,
+      title: String(item?.title ?? url).slice(0, 300),
+      ts: Number(item?.ts) || Date.now(),
+    });
+  }
+  data.history = [...historyMap.values()].sort((a, b) => b.ts - a.ts).slice(0, 400);
+  persist();
+  return { importedBookmarks, importedHistory, totalBookmarks: data.bookmarks.length };
+}
+
+export function listBookmarks(limit = 5000) {
+  return load().bookmarks.slice(0, Math.max(1, Math.min(5000, Number(limit) || 5000)));
 }
