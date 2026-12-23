@@ -68,6 +68,13 @@ contextBridge.exposeInMainWorld("loom", {
     add: (entry) => invoke("usage:add", entry),
     list: (limit) => invoke("usage:list", limit),
   },
+  migration: {
+    select: () => invoke("migration:select"),
+    commit: (token) => invoke("migration:commit", token),
+  },
+  bookmarks: {
+    list: (limit) => invoke("bookmarks:list", limit),
+  },
   passport: {
     get: () => invoke("passport:get"),
     update: (patch) => invoke("passport:update", patch),
