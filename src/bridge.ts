@@ -39,6 +39,14 @@ export interface BrowserImportPreview {
   sources?: string[];
 }
 
+export interface DetectedBrowserProfile {
+  id: string;
+  browser: "Chrome" | "Edge" | "Firefox" | "Brave" | "Arc";
+  profileName: string;
+  bookmarksAvailable: boolean;
+  historyAvailable: boolean;
+}
+
 export interface BrowserBookmark {
   id: string;
   url: string;
@@ -119,6 +127,8 @@ interface LoomBridge {
     list: (limit?: number) => Promise<UsageEntry[]>;
   };
   migration: {
+    discover: () => Promise<DetectedBrowserProfile[]>;
+    selectDiscovered: (profileIds: string[]) => Promise<BrowserImportPreview>;
     select: () => Promise<BrowserImportPreview | null>;
     commit: (token: string) => Promise<{ importedBookmarks: number; importedHistory: number; totalBookmarks: number }>;
   };
