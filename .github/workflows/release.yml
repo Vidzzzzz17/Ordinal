@@ -58,9 +58,48 @@ jobs:
       - name: Build renderer
         run: npm run build
 
-      - name: Build native installer
+      - name: Require signing credentials for version-tag releases
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
-        run: npx --yes electron-builder@26.0.12 --config electron-builder.yml ${{ matrix.args }}
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          case "${{ matrix.platform }}" in
+            "Windows x64")
+              test -n "$WIN_CSC_LINK" || { echo "::error::Missing WIN_CSC_LINK"; exit 1; }
+              test -n "$WIN_CSC_KEY_PASSWORD" || { echo "::error::Missing WIN_CSC_KEY_PASSWORD"; exit 1; }
+              ;;
+            "macOS universal")
+              for key in MAC_CSC_LINK MAC_CSC_KEY_PASSWORD APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER; do
+                test -n "${!key}" || { echo "::error::Missing $key"; exit 1; }
+              done
+              ;;
+          esac
+
+      - name: Build native installer (signed on version tags)
+        shell: bash
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            npx --yes electron-builder@26.0.12 --config electron-builder.yml ${{ matrix.args }} --config.forceCodeSigning=true
+          else
+            npx --yes electron-builder@26.0.12 --config electron-builder.yml ${{ matrix.args }}
+          fi
 
       - name: Verify installer outputs and generate checksums
         shell: bash
@@ -71,11 +110,21 @@ jobs:
           case "${{ runner.os }}" in
             Windows)
               find release -maxdepth 1 -type f -name '*.exe' -size +1M | grep .
+              if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+                powershell -NoProfile -Command '$s = Get-AuthenticodeSignature (Get-ChildItem release -Filter *.exe | Select-Object -First 1).FullName; if ($s.Status -ne "Valid") { Write-Error "Installer signature is not valid"; exit 1 }; $s | Format-List Status,SignerCertificate'
+              fi
               ;;
             macOS)
               find release -maxdepth 1 -type f -name '*.dmg' -size +1M | grep .
               find release -maxdepth 1 -type f -name '*.zip' -size +1M | grep .
               hdiutil verify release/*.dmg
+              if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+                app="$(find release -type d -name 'Ordinal.app' -print -quit)"
+                test -n "$app"
+                codesign --verify --deep --strict --verbose=2 "$app"
+                spctl --assess --type execute --verbose "$app"
+                xcrun stapler validate release/*.dmg
+              fi
               ;;
             Linux)
               find release -maxdepth 1 -type f -name '*.AppImage' -size +1M | grep .
