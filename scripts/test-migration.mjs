@@ -30,7 +30,7 @@ try {
   const chromePath = path.join(directory, "History");
   const chrome = new DatabaseSync(chromePath);
   chrome.exec("CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT, last_visit_time INTEGER)");
-  chrome.prepare("INSERT INTO urls (url,title,last_visit_time) VALUES (?,?,?)").run("https://chrome.example/", "Chrome history", chromiumEpoch * 1000);
+  chrome.prepare("INSERT INTO urls (url,title,last_visit_time) VALUES (?,?,?)").run("https://chrome.example/", "Chrome history", BigInt(chromiumEpoch * 1000));
   chrome.close();
   const chromiumResult = await parseBrowserImportFile(chromePath);
   assert.equal(chromiumResult.history.length, 1);
@@ -42,7 +42,7 @@ try {
   firefox.exec("CREATE TABLE moz_places (id INTEGER PRIMARY KEY, url TEXT, title TEXT, last_visit_date INTEGER)");
   firefox.exec("CREATE TABLE moz_bookmarks (id INTEGER PRIMARY KEY, fk INTEGER, type INTEGER, title TEXT, dateAdded INTEGER)");
   firefox.prepare("INSERT INTO moz_places (id,url,title,last_visit_date) VALUES (?,?,?,?)").run(1, "https://firefox.example/", "Firefox page", 1_700_000_000_000_000);
-  firefox.prepare("INSERT INTO moz_bookmarks (id,fk,type,title,dateAdded) VALUES (?,?,?,?,?)").run(1, 1, 1, "Firefox bookmark", 1_700_000_000_000_000);
+  firefox.prepare("INSERT INTO moz_bookmarks (id,fk,type,title,dateAdded) VALUES (?,?,?,?,?)").run(1, 1, 1, "Firefox bookmark", 1_700_000_000_000_000n);
   firefox.close();
   const firefoxResult = await parseBrowserImportFile(firefoxPath);
   assert.equal(firefoxResult.history.length, 1);
