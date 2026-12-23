@@ -117,9 +117,15 @@ jobs:
               find release -maxdepth 1 -type f -name '*.dmg' -size +1M | grep .
               find release -maxdepth 1 -type f -name '*.zip' -size +1M | grep .
               hdiutil verify release/*.dmg
+              unzip -t release/*.zip
+              app="$(find release -type d -name 'Ordinal.app' -print -quit)"
+              test -n "$app"
+              binary="$app/Contents/MacOS/Ordinal"
+              test -f "$binary"
+              archs="$(lipo -archs "$binary")"
+              grep -qw arm64 <<< "$archs"
+              grep -qw x86_64 <<< "$archs"
               if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-                app="$(find release -type d -name 'Ordinal.app' -print -quit)"
-                test -n "$app"
                 codesign --verify --deep --strict --verbose=2 "$app"
                 spctl --assess --type execute --verbose "$app"
                 xcrun stapler validate release/*.dmg
@@ -137,7 +143,7 @@ jobs:
               .sort();
             if (files.length === 0) throw new Error("No installer files found to checksum.");
             const lines = files.map((name) => createHash("sha256").update(readFileSync(path.join(dir, name))).digest("hex") + "  " + name);
-            writeFileSync(path.join(dir, "SHA256SUMS.txt"), lines.join("\\n") + "\\n");
+            writeFileSync(path.join(dir, "SHA256SUMS.txt"), lines.join("\n") + "\n");
           '
 
       - name: Upload release artifacts
