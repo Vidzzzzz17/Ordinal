@@ -41,6 +41,10 @@ Ordinal sends Do Not Track and Global Privacy Control signals and reduces cross-
 
 Local Ollama endpoints may use loopback HTTP. Remote Ollama endpoints must use HTTPS, and URLs containing embedded credentials are rejected. When a user selects a hosted AI provider, the prompt and page context they submit are sent to that provider and are governed by its policies.
 
+## Browser data import
+
+Browser migration reads only a file explicitly selected through the native file picker. The importer enforces a 20 MB file limit, caps parsed records, accepts only HTTP(S) URLs without embedded credentials, and presents a preview before committing. The current importer handles exported bookmarks HTML and supported JSON bookmark/history data. It does not access browser profile databases, passwords, cookies, authentication tokens, extensions, or active sessions. Imported data is stored in the local encrypted application data file.
+
 ## Known limitations
 
 - Private browsing is not anonymity. Websites, network operators, and internet providers can still observe connections.
