@@ -28,7 +28,7 @@ jobs:
             args: --win nsis --x64
           - platform: macOS universal
             os: macos-latest
-            args: --mac dmg zip --universal
+            args: --mac dmg pkg --universal
           - platform: Linux x64
             os: ubuntu-latest
             args: --linux AppImage deb --x64
@@ -116,14 +116,16 @@ jobs:
               ;;
             macOS)
               find release -maxdepth 1 -type f -name '*.dmg' -size +1M | grep .
-              find release -maxdepth 1 -type f -name '*.zip' -size +1M | grep .
+              find release -maxdepth 1 -type f -name '*.pkg' -size +1M | grep .
               hdiutil verify release/*.dmg
+              pkgutil --check-signature release/*.pkg
               if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
                 app="$(find release -type d -name 'Ordinal.app' -print -quit)"
                 test -n "$app"
                 codesign --verify --deep --strict --verbose=2 "$app"
                 spctl --assess --type execute --verbose "$app"
                 xcrun stapler validate release/*.dmg
+                xcrun stapler validate release/*.pkg
               fi
               ;;
             Linux)
