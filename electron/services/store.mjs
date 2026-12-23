@@ -26,6 +26,8 @@ function persist() {
   writeEncryptedJson(file(), cache);
 }
 
+const bookmarkStore = createBookmarkStore({ getData: load, persist, normalizeUrl: safeStoredUrl });
+
 function safeStoredUrl(value) {
   const raw = String(value ?? "").trim();
   if (!raw || raw.length > 8192) return "";
@@ -277,43 +279,17 @@ export function importBrowserData({ bookmarks = [], history = [] } = {}) {
 }
 
 export function listBookmarks(limit = 5000) {
-  return load().bookmarks.slice(0, Math.max(1, Math.min(5000, Number(limit) || 5000)));
+  return bookmarkStore.list(limit);
 }
 
-
-export function addBookmark({ url, title }) {
-  const cleanUrl = safeStoredUrl(url);
-  if (!cleanUrl) throw new Error("Only valid http(s) pages can be bookmarked.");
-  const data = load();
-  const existing = data.bookmarks.find((item) => item.url === cleanUrl);
-  if (existing) {
-    existing.title = String(title ?? existing.title ?? cleanUrl).trim().slice(0, 300) || cleanUrl;
-    persist();
-    return existing;
-  }
-  const bookmark = {
-    id: randomUUID(),
-    url: cleanUrl,
-    title: String(title ?? cleanUrl).trim().slice(0, 300) || cleanUrl,
-    addedAt: Date.now(),
-  };
-  data.bookmarks.unshift(bookmark);
-  data.bookmarks = data.bookmarks.slice(0, 5000);
-  persist();
-  return bookmark;
+export function addBookmark(bookmark) {
+  return bookmarkStore.add(bookmark);
 }
 
 export function removeBookmark(id) {
-  const data = load();
-  const before = data.bookmarks.length;
-  data.bookmarks = data.bookmarks.filter((item) => item.id !== String(id));
-  if (data.bookmarks.length === before) return false;
-  persist();
-  return true;
+  return bookmarkStore.remove(id);
 }
 
 export function findBookmark(url) {
-  const cleanUrl = safeStoredUrl(url);
-  if (!cleanUrl) return null;
-  return load().bookmarks.find((item) => item.url === cleanUrl) ?? null;
+  return bookmarkStore.find(url);
 }
