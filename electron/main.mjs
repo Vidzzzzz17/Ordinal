@@ -7,7 +7,7 @@ import { ElectronBlocker, parseFilters } from "@ghostery/adblocker-electron";
 import * as ai from "./services/ai.mjs";
 import * as settings from "./services/settings.mjs";
 import * as store from "./services/store.mjs";
-import { initializeSecureStorage, readEncryptedJson } from "./services/secure-json.mjs";
+import { initializeSecureStorage, migrateLegacyJsonFile, readEncryptedJson } from "./services/secure-json.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isSmoke = process.env.LOOM_SMOKE === "1";
@@ -628,6 +628,7 @@ async function runSmoke(win) {
     const legacyProfilePath = path.join(app.getPath("userData"), "legacy-migration-smoke.json");
     const legacyMarker = "loom-legacy-migration-smoke-" + Date.now();
     fs.writeFileSync(legacyProfilePath, JSON.stringify({ marker: legacyMarker }), { mode: 0o600 });
+    await migrateLegacyJsonFile(legacyProfilePath);
     const migratedProfile = readEncryptedJson(legacyProfilePath, {});
     const migratedText = fs.readFileSync(legacyProfilePath, "utf8");
     if (migratedProfile.marker !== legacyMarker || migratedText.includes(legacyMarker) ||
