@@ -37,7 +37,7 @@ Private windows use isolated, non-persistent sessions and clear their session st
 
 ## Network and provider privacy
 
-Ordinal sends Do Not Track and Global Privacy Control signals and reduces cross-site referrer detail. Ad/tracker filtering uses EasyList and EasyPrivacy lists.
+Ordinal sends Do Not Track and Global Privacy Control signals and reduces cross-site referrer detail. Network filtering uses EasyList, EasyPrivacy, and selected uBlock filter lists through Ghostery's Electron-compatible engine. Regular sessions also enable cosmetic filtering; private sessions use a separate network-filtering engine. Users can pause protection per site, and those exceptions are isolated from private sessions. Filter data is cached locally and refreshed when older than 24 hours; if a refresh fails, Ordinal attempts to restore the last saved engine. A first-run failure before a valid cache exists can leave filtering unavailable, which is surfaced in Settings.
 
 Local Ollama endpoints may use loopback HTTP. Remote Ollama endpoints must use HTTPS, and URLs containing embedded credentials are rejected. When a user selects a hosted AI provider, the prompt and page context they submit are sent to that provider and are governed by its policies.
 
@@ -46,7 +46,7 @@ Local Ollama endpoints may use loopback HTTP. Remote Ollama endpoints must use H
 - Private browsing is not anonymity. Websites, network operators, and internet providers can still observe connections.
 - Chromium-managed cookies and website storage are not all covered by the application's encrypted JSON profile store.
 - The application depends on Electron/Chromium and the host operating system; updates remain essential.
-- Automated CI and smoke tests do not replace manual testing, independent security review, or penetration testing.
+- Automated CI and smoke tests do not replace manual testing, independent security review, or penetration testing. Current CI runs the Electron runtime smoke test on Linux and build/type-check checks on Windows and macOS; it does not yet run native Electron runtime smoke tests on all three platforms.
 - Windows and macOS need release-specific manual validation in addition to Linux CI.
 
 ## Security reporting
