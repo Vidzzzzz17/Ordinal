@@ -13,7 +13,7 @@ const jsonResult = parseBrowserImport(JSON.stringify({
 }), "export.json");
 assert.equal(jsonResult.history.length, 1);
 assert.equal(jsonResult.bookmarks.length, 1);
-assert.equal(parseBrowserImport(JSON.stringify([{ url: "file:///etc/passwd" }]), "history.json").history.length, 0);
+assert.throws(() => parseBrowserImport(JSON.stringify([{ url: "file:///etc/passwd" }]), "history.json"), /No supported/);
 assert.throws(() => parseBrowserImport("{bad", "history.json"), /Unsupported export/);
 assert.throws(() => parseBrowserImport("{}", "empty.json"), /No supported/);
 console.log("BROWSER MIGRATION TESTS OK");
