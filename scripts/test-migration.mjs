@@ -3,8 +3,27 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { parseBrowserImport, parseBrowserImportFile, parseBrowserImportFiles } from "../electron/services/migration.mjs";
+import { parseBrowserImport, parseBrowserImportFile, parseBrowserImportFiles, IMPORT_LIMITS } from "../electron/services/migration.mjs";
+import { buildSystemPrompt } from "../electron/services/ai-prompt.mjs";
 import { discoverInstalledBrowserProfiles } from "../electron/services/browser-discovery.mjs";
+
+// AI prompts must never receive stored browsing memory unless a future explicit
+// opt-in flow is implemented. Only request-attached page context is included.
+const privateHistoryMarker = "PRIVATE_BROWSING_HISTORY_DO_NOT_SHARE";
+const privateNoteMarker = "PRIVATE_SAVED_NOTE_DO_NOT_SHARE";
+const privateThreadMarker = "PRIVATE_THREAD_TITLE_DO_NOT_SHARE";
+const defaultPrompt = buildSystemPrompt({ agent: false });
+assert.ok(!defaultPrompt.includes(privateHistoryMarker));
+assert.ok(!defaultPrompt.includes(privateNoteMarker));
+assert.ok(!defaultPrompt.includes(privateThreadMarker));
+const explicitPagePrompt = buildSystemPrompt({
+  agent: false,
+  context: [{ title: "User attached page", url: "https://example.com/", text: "Explicitly attached content." }],
+});
+assert.ok(explicitPagePrompt.includes("Explicitly attached content."));
+assert.ok(!explicitPagePrompt.includes(privateHistoryMarker));
+assert.ok(IMPORT_LIMITS.maxFileBytes <= 25 * 1024 * 1024);
+assert.ok(IMPORT_LIMITS.maxTotalBytes <= 50 * 1024 * 1024);
 
 const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><DT><A HREF="https://example.com" ADD_DATE="1700000000">Example &amp; Docs</A><DT><A HREF="javascript:alert(1)">Bad link</A></DL>`;
 const htmlResult = parseBrowserImport(html, "bookmarks.htm");
@@ -148,6 +167,22 @@ try {
   assert.equal(allFive.bookmarks.length, 1, "five-browser import should merge and deduplicate bookmarks");
   assert.equal(allFive.sources.length, 9);
   await assert.rejects(() => parseBrowserImportFiles([]), /between 1 and/);
+
+  // Reject oversized individual files before reading/parsing them.
+  const oversizedPath = path.join(directory, "oversized-import.json");
+  await fs.promises.writeFile(oversizedPath, "");
+  await fs.promises.truncate(oversizedPath, IMPORT_LIMITS.maxFileBytes + 1);
+  await assert.rejects(() => parseBrowserImportFile(oversizedPath), /25 MB/);
+
+  // Three individually valid 20 MB files must fail the 50 MB aggregate cap.
+  const aggregatePaths = [];
+  for (let i = 0; i < 3; i += 1) {
+    const filePath = path.join(directory, `aggregate-${i}.json`);
+    await fs.promises.writeFile(filePath, "");
+    await fs.promises.truncate(filePath, 20 * 1024 * 1024);
+    aggregatePaths.push(filePath);
+  }
+  await assert.rejects(() => parseBrowserImportFiles(aggregatePaths), /50 MB/);
 } finally {
   await fs.promises.rm(directory, { recursive: true, force: true });
 }
