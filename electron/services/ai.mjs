@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getProviderKey, publicSettings } from "./settings.mjs";
+import { getProviderKey, normalizeOllamaUrl, publicSettings } from "./settings.mjs";
 import { memoryContext } from "./store.mjs";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1";
@@ -196,7 +196,7 @@ function sseLines(response, onDelta) {
 }
 
 async function streamOllama(input, model, onDelta, signal) {
-  const url = publicSettings().ollamaUrl || DEFAULT_OLLAMA_URL;
+  const url = normalizeOllamaUrl(publicSettings().ollamaUrl || DEFAULT_OLLAMA_URL);
   const response = await fetch(`${url}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -365,7 +365,7 @@ export async function test(payload) {
   const provider = payload?.provider ?? publicSettings().provider;
   const key = String(payload?.key ?? "").trim();
   const model = String(payload?.model ?? "").trim();
-  const url = String(payload?.url ?? "").trim().replace(/\/+$/, "") || publicSettings().ollamaUrl;
+  const url = normalizeOllamaUrl(String(payload?.url ?? "").trim() || publicSettings().ollamaUrl);
 
   try {
     if (provider === "gateway") {
