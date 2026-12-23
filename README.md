@@ -65,7 +65,7 @@ npm start
 
 ### Importing from another browser
 
-Open **Settings → Memory & data → Bring your browser data**. Ordinal supports Netscape-format bookmark exports (`.html` / `.htm`) from browsers such as Chrome, Edge, and Firefox, plus supported JSON exports containing `bookmarks` and/or `history` arrays. Select an export to preview its contents, then explicitly confirm the import. Imported bookmarks and recent history are stored locally in the encrypted application data store. Passwords, cookies, open tabs, extensions, and active sessions are not imported.
+Open **Settings → Memory & data → Bring your browser data**. Ordinal supports Chrome, Microsoft Edge, Brave and Arc Chromium profile files: select the profile's `Bookmarks` JSON file and `History` SQLite database together. For Firefox, select `places.sqlite`, which contains bookmarks and recent visit metadata. You can also select Netscape bookmark HTML exports (`.html` / `.htm`) and supported JSON bookmark/history exports. Select up to eight files in one preview, review the combined counts, then explicitly confirm the import. Close the source browser before selecting profile databases so SQLite can provide the most complete snapshot. The database is opened read-only; Ordinal does not modify the source profile. Imported bookmarks and recent per-site history are stored locally in Ordinal's encrypted application data store. Passwords, cookies, payment methods, extension data, active sessions, open tabs and other OS-protected credentials are intentionally excluded.
 
 ## AI providers
 
