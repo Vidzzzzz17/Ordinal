@@ -22,9 +22,10 @@ Notable product and security changes in Ordinal.
 - Chromium-managed cookies and website storage are not all covered by Ordinal's encrypted JSON profile store.
 
 ### Release status
-- The latest recorded CI run passed its Linux, Windows and macOS jobs.
-- The latest recorded installer workflow passed unsigned Windows x64 and macOS universal packaging validation.
-- Signed release verification and real-machine Windows/macOS install, upgrade, uninstall and runtime testing are separate release gates. Do not describe preview artifacts as signed or notarized.
+- The latest CI run on the release-preparation branch passed Linux and Windows; its macOS matrix job was cancelled and requires a clean rerun.
+- The latest installer workflow passed unsigned Windows x64 NSIS and macOS universal DMG/ZIP packaging validation, including package integrity checks and SHA-256 manifests.
+- No public version tag or GitHub release has been published. Unsigned CI artifacts are temporary previews, not public installers.
+- Public release remains gated on owner-managed Windows Authenticode and Apple Developer ID/notarization credentials, successful signed builds, and real-machine Windows/macOS install, upgrade, uninstall and runtime checks.
 
 ## Earlier work
 - Rebrand the desktop application from Loom to Ordinal while preserving legacy profile and session identifiers.
