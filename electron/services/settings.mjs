@@ -1,6 +1,6 @@
-import { app, safeStorage } from "electron";
+import { app } from "electron";
 import path from "node:path";
-import { readEncryptedJson, secureStorageStatus, writeEncryptedJson } from "./secure-json.mjs";
+import { decryptString, encryptString, readEncryptedJson, secureStorageStatus, writeEncryptedJson } from "./secure-json.mjs";
 
 const file = () => path.join(app.getPath("userData"), "settings.json");
 let cache = null;
@@ -38,7 +38,7 @@ function decrypt(field) {
   const s = readSettings();
   if (!s[field]) return "";
   try {
-    return safeStorage.decryptString(Buffer.from(s[field], "base64"));
+    return decryptString(s[field]);
   } catch {
     return "";
   }
@@ -57,7 +57,7 @@ export function setKey(provider, key) {
   if (!trimmed) return clearKey(provider);
   if (!secureStorageStatus().protected)
     throw new Error("Configure a secure OS credential store before saving hosted AI keys.");
-  s[field] = safeStorage.encryptString(trimmed).toString("base64");
+  s[field] = encryptString(trimmed);
   persist();
   return publicSettings();
 }
