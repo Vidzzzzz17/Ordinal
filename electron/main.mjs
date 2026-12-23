@@ -1049,7 +1049,7 @@ app.whenReady().then(async () => {
   try {
     await initializeSecureStorage(app.getPath("userData"));
   } catch (error) {
-    dialog.showErrorBox("Loom secure storage unavailable", String(error?.message ?? error));
+    dialog.showErrorBox("Ordinal secure storage unavailable", String(error?.message ?? error));
     app.quit();
     return;
   }
@@ -1083,7 +1083,7 @@ app.on("window-all-closed", () => {
 
 process.on("uncaughtException", (error) => {
   console.error("MAIN ERROR:", error);
-  if (!isSmoke) dialog.showErrorBox("Loom", String(error?.message ?? error));
+  if (!isSmoke) dialog.showErrorBox("Ordinal", String(error?.message ?? error));
 });
 
 process.on("unhandledRejection", (error) => {
