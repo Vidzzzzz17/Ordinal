@@ -143,7 +143,7 @@ export async function initializeSecureStorage(userDataPath) {
     writeKeyFile(keyPath, encryptedKey);
   }
 
-  for (const name of ["settings.json", "loom-data.json"]) {
+  for (const name of ["settings.json", "loom-data.json", "passport.json"]) {
     await migrateLegacyJsonFile(path.join(userDataPath, name));
   }
 }
