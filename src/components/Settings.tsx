@@ -641,16 +641,16 @@ export function SettingsModal({
                 <div className="setting-row">
                   <div className="setting-info">
                     <div className="setting-name">Bring your browser data</div>
-                    <div className="setting-desc">Import bookmarks from an HTML export or bookmarks and history from a supported JSON export. Data is previewed before it is added to this device.</div>
+                    <div className="setting-desc">Import from Chrome, Edge, Brave, Firefox or Arc. Choose one or more HTML/JSON exports or browser profile files (Chromium Bookmarks + History, or Firefox places.sqlite). Ordinal reads selected database files without writing to them and previews supported bookmarks/history before import. Close the source browser first for the most consistent snapshot.</div>
                   </div>
                   <button type="button" className="btn" disabled={importBusy} onClick={chooseBrowserExport}>
-                    {importBusy ? "Working…" : "Choose export"}
+                    {importBusy ? "Working…" : "Choose browser files"}
                   </button>
                 </div>
                 {importPreview && (
                   <div className="settings-card">
                     <div className="setting-name">Ready to import · {importPreview.filename}</div>
-                    <div className="setting-desc full">{importPreview.bookmarks} bookmarks and {importPreview.history} history entries found. Existing entries are kept; duplicates are skipped or updated. Passwords, cookies and active sessions are not imported.</div>
+                    <div className="setting-desc full">{importPreview.bookmarks} bookmarks and {importPreview.history} history entries found{importPreview.sources?.length ? ` · detected ${[...new Set(importPreview.sources)].join(", ")}` : ""}. Existing entries are kept and duplicates are consolidated. Passwords, cookies, payment data, extensions and active sessions are not imported.</div>
                     <div className="setting-row">
                       <button type="button" className="btn btn-primary" disabled={importBusy} onClick={confirmBrowserImport}>Import selected data</button>
                       <button type="button" className="btn" disabled={importBusy} onClick={() => setImportPreview(null)}>Cancel</button>
