@@ -97,6 +97,8 @@ jobs:
           set -euo pipefail
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             npx --yes electron-builder@26.0.12 --config electron-builder.yml ${{ matrix.args }} --config.forceCodeSigning=true
+          elif [[ "${{ runner.os }}" == "macOS" ]]; then
+            npx --yes electron-builder@26.0.12 --config electron-builder.yml ${{ matrix.args }} --config.mac.notarize=false
           else
             npx --yes electron-builder@26.0.12 --config electron-builder.yml ${{ matrix.args }}
           fi
