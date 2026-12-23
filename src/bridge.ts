@@ -178,7 +178,7 @@ interface LoomBridge {
   };
   shell: { openExternal: (url: string) => Promise<void> };
   onOpenTab: (callback: (url: string) => void) => () => void;
-  onDownloadEvent: (callback: (event: { state: string; filename: string; receivedBytes: number; totalBytes: number; savePath?: string }) => void) => () => void;
+  onDownloadEvent: (callback: (event: DownloadRecord) => void) => () => void;
 }
 
 declare global {
