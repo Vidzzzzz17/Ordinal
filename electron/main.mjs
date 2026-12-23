@@ -287,7 +287,8 @@ const PRIVATE_BLOCKED_CHANNELS = new Set([
   "threads:list", "threads:save", "threads:get", "threads:delete",
   "memory:add", "memory:list", "memory:update", "memory:remove", "memory:clear",
   "projects:list", "projects:save", "projects:delete",
-  "usage:add", "usage:list",\n  "passport:get", "passport:update", "passport:export", "passport:delete",
+  "usage:add", "usage:list",
+  "passport:get", "passport:update", "passport:export", "passport:delete",
 ]);
 
 function safeHttpUrl(value) {
