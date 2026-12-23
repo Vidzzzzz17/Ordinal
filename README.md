@@ -77,9 +77,9 @@ Version-tag releases are configured to fail closed unless signing credentials ar
 - `APPLE_API_KEY_ID`: App Store Connect API key ID.
 - `APPLE_API_ISSUER`: App Store Connect issuer UUID.
 
-The Apple account must have the appropriate Developer ID signing capability and notarization access. The release workflow verifies the Windows Authenticode signatures and the macOS Developer ID signature, Gatekeeper assessment, and stapled notarization ticket before artifacts can be published. A normal pull-request build is intentionally unsigned and is not a public release.
+The Apple account must have the appropriate Developer ID signing capability and notarization access. A manual signed validation run verifies both platforms before a version tag is pushed. A normal pull-request build is intentionally unsigned and is not a public release.
 
-A release maintainer with the required organizational authority should obtain and configure these credentials. Do not send signing secrets through chat, issues, or pull-request comments. See the [release workflow](.github/workflows/release.yml) for the exact checks.
+A release maintainer with the required organisational authority must obtain and configure these credentials. Do not send signing secrets through chat, issues, or pull-request comments. Follow the [step-by-step release signing setup](docs/release-signing.md) and inspect the [release workflow](.github/workflows/release.yml).
 
 ### Production build
 
