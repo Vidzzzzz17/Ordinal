@@ -79,11 +79,11 @@ try {
     await fs.promises.writeFile(path.join(profile, "Bookmarks"), "{}");
     await fs.promises.writeFile(path.join(profile, "History"), "SQLite fixture");
   };
-  const addFirefoxFixture = async (root, profileName = "test.default-release") => {
-    const profile = path.join(root, profileName);
+  const addFirefoxFixture = async (root, profileName = "test.default-release", relativePath = profileName) => {
+    const profile = path.join(root, relativePath);
     await fs.promises.mkdir(profile, { recursive: true });
     await fs.promises.writeFile(path.join(profile, "places.sqlite"), "SQLite fixture");
-    await fs.promises.writeFile(path.join(root, "profiles.ini"), `[Profile0]\\nName=${profileName}\\nIsRelative=1\\nPath=${profileName}\\n`);
+    await fs.promises.writeFile(path.join(root, "profiles.ini"), `[Profile0]\\nName=${profileName}\\nIsRelative=1\\nPath=${relativePath}\\n`);
   };
 
   // Windows: cover the remaining Chromium-family locations, including packaged Arc.
@@ -106,7 +106,7 @@ try {
     ["Brave", path.join(macSupport, "BraveSoftware", "Brave-Browser")],
     ["Arc", path.join(macSupport, "Arc", "User Data")],
   ]) await addChromiumFixture(root);
-  await addFirefoxFixture(path.join(macSupport, "Firefox", "Profiles"));
+  await addFirefoxFixture(path.join(macSupport, "Firefox"), "test.default-release", path.join("Profiles", "test.default-release"));
   const macProfiles = await discoverInstalledBrowserProfiles("darwin", macHome, {});
   for (const browser of ["Chrome", "Edge", "Brave", "Arc", "Firefox"]) {
     assert.ok(macProfiles.some((profile) => profile.browser === browser), `macOS discovery missed ${browser}`);
