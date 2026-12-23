@@ -38,4 +38,5 @@ mac:
         - universal
   artifactName: ${productName}-${version}-mac-universal.${ext}
   hardenedRuntime: true
+  notarize: true
   gatekeeperAssess: true
