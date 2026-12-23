@@ -132,7 +132,12 @@ interface LoomBridge {
     select: () => Promise<BrowserImportPreview | null>;
     commit: (token: string) => Promise<{ importedBookmarks: number; importedHistory: number; totalBookmarks: number }>;
   };
-  bookmarks: { list: (limit?: number) => Promise<BrowserBookmark[]> };
+  bookmarks: {
+    list: (limit?: number) => Promise<BrowserBookmark[]>;
+    add: (bookmark: { url: string; title?: string }) => Promise<BrowserBookmark>;
+    remove: (id: string) => Promise<boolean>;
+    find: (url: string) => Promise<BrowserBookmark | null>;
+  };
   passport: {
     get: () => Promise<PassportProfile>;
     update: (patch: Partial<Pick<PassportProfile, "displayName" | "username" | "bio" | "locale" | "avatarDataUrl" | "profileVisibility">> & { customization?: Partial<PassportProfile["customization"]> }) => Promise<PassportProfile>;
