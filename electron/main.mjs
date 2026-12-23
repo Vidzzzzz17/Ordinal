@@ -9,6 +9,7 @@ import * as settings from "./services/settings.mjs";
 import * as store from "./services/store.mjs";
 import * as passport from "./services/passport.mjs";
 import { parseBrowserImportFiles, IMPORT_LIMITS } from "./services/migration.mjs";
+import { discoverInstalledBrowserProfiles } from "./services/browser-discovery.mjs";
 import { initializeSecureStorage, migrateLegacyJsonFile, readEncryptedJson } from "./services/secure-json.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -32,6 +33,7 @@ const siteFilterIdsBySession = new Map();
 const permissionGrantsBySession = new WeakMap();
 const privacyHeadersConfigured = new WeakSet();
 const pendingBrowserImports = new Map();
+const discoveredBrowserProfiles = new Map();
 // Core lists: general ads, privacy/tracking, and uBlock's broad network rules.
 // Keep annoyance/cookie-wall lists opt-in later; they can break site functionality.
 const AD_FILTER_LISTS = [
@@ -610,6 +612,51 @@ handle("passport:update", (_event, patch) => passport.updatePassport(patch));
 handle("passport:export", () => passport.exportPassport());
 handle("passport:delete", () => passport.deletePassport());
 
+handle("migration:discover", async (event) => {
+  windowFrom(event);
+  discoveredBrowserProfiles.clear();
+  const found = await discoverInstalledBrowserProfiles();
+  return found.map((profile) => {
+    const id = randomUUID();
+    discoveredBrowserProfiles.set(id, profile);
+    return {
+      id,
+      browser: profile.browser,
+      profileName: profile.profileName,
+      bookmarksAvailable: profile.files.some((file) => path.basename(file) === "Bookmarks"),
+      historyAvailable: profile.files.some((file) => path.basename(file) === "History" || path.basename(file) === "places.sqlite"),
+    };
+  });
+});
+handle("migration:select-discovered", async (event, profileIds) => {
+  windowFrom(event);
+  if (!Array.isArray(profileIds) || profileIds.length < 1 || profileIds.length > IMPORT_LIMITS.maxFiles) {
+    throw new Error(`Choose between 1 and ${IMPORT_LIMITS.maxFiles} detected browser profiles.`);
+  }
+  const profiles = profileIds.map((id) => discoveredBrowserProfiles.get(String(id))).filter(Boolean);
+  if (profiles.length !== profileIds.length) throw new Error("The detected profile list expired. Scan again.");
+  const files = [...new Set(profiles.flatMap((profile) => profile.files))];
+  if (files.length > IMPORT_LIMITS.maxFiles) throw new Error(`Choose profiles containing no more than ${IMPORT_LIMITS.maxFiles} data files.`);
+  let totalBytes = 0;
+  for (const file of files) {
+    const stat = await fs.promises.stat(file);
+    if (!stat.isFile()) throw new Error("A detected browser data file is no longer available.");
+    totalBytes += stat.size;
+    if (stat.size > IMPORT_LIMITS.maxFileBytes || totalBytes > IMPORT_LIMITS.maxFileBytes * IMPORT_LIMITS.maxFiles) {
+      throw new Error("The detected browser data exceeds the import size limit.");
+    }
+  }
+  const parsed = await parseBrowserImportFiles(files);
+  const token = randomUUID();
+  pendingBrowserImports.set(token, { parsed, createdAt: Date.now() });
+  return {
+    token,
+    filename: profiles.map((profile) => `${profile.browser} · ${profile.profileName}`).join(", "),
+    bookmarks: parsed.bookmarks.length,
+    history: parsed.history.length,
+    sources: profiles.map((profile) => profile.browser),
+  };
+});
 handle("migration:select", async (event) => {
   const win = windowFrom(event);
   const selection = await dialog.showOpenDialog(win, {
