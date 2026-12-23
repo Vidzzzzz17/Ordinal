@@ -491,7 +491,7 @@ const releases = [
   [
     "0.3.0",
     "A new name and a new view",
-    "Loom became Ordinal. A painted landscape replaces the old dashboard, and Pip has found a spot beside the sidebar.",
+    "Ordinal introduced a refreshed desktop interface, replacing the early dashboard with a focused browser workspace.",
     "A quieter new tab",
     "Choose Kite Hill, Cypress Grove or plain Paper in Settings. Switch between Web and Ask in the same field.",
     "ordinal",
@@ -500,7 +500,7 @@ const releases = [
   [
     "0.2.0",
     "Ask across your tabs",
-    "The second Loom preview added a shared composer for web search and questions about open pages.",
+    "An early Ordinal preview added a shared composer for web search and questions about open pages.",
     "Choose your sources",
     "Attach up to three tabs and ask Ollama to compare the visible text. The model runs on a server you select.",
     null,
@@ -509,9 +509,9 @@ const releases = [
   [
     "0.1.0",
     "The first browser preview",
-    "The first Loom builds brought native browsing to Windows and Android.",
+    "The first Ordinal builds brought native browsing to desktop platforms.",
     "A starting point",
-    "The desktop app uses Electron and the phone app uses Android WebView.",
+    "The desktop app uses Electron and Chromium-based rendering.",
     null,
     "These early builds established the shared browser shell. Download the current version for the latest interface.",
   ],
@@ -599,7 +599,7 @@ function logEntry(row, os) {
     "</article>"
   );
 }
-const logNav = ["", "windows", "android"]
+const logNav = ["", "windows", "macos"]
   .map((key) =>
     link(
       "/changelog/" + (key ? key + "/" : ""),
@@ -792,15 +792,15 @@ doc("help", "Help", [
   ],
   [
     "Arrange a split",
-    "Open two websites. Select the split icon in the Windows toolbar, or More → Split view on your phone. Pick the second page. Select a pane header to direct navigation, use the arrow to swap or × to exit.",
+    "Open two websites and select Split view from the browser toolbar or window menu. Pick the second page. Select a pane header to direct navigation, use the arrow to swap or × to exit.",
   ],
   [
     "Find or run",
-    "Press Ctrl K on Windows or choose Find or run in the drawer. Type part of a URL, bookmark or action. Ctrl Shift T reopens a closed page in a regular window. Ctrl S folds the sidebar.",
+    "Press Ctrl K to open Find or run. Type part of a URL, bookmark or action. Ctrl Shift T reopens a closed page in a regular window. Ctrl S folds the sidebar.",
   ],
   [
     "Set up Ask",
-    "In Settings → Ollama connection, enter your server and installed model. The default address points to this device. For a phone connecting to another computer, use a reachable HTTPS endpoint. " +
+    "In Settings → Ollama connection, enter your server and installed model. The default address points to this device. For a device connecting to another computer, use a reachable HTTPS endpoint. " +
       link("https://ollama.com/download", "Get Ollama ↗"),
   ],
   [
@@ -809,7 +809,7 @@ doc("help", "Help", [
   ],
   [
     "When a site breaks",
-    "Try reloading the page. Choose Off in the shield and select Apply and reload to pause blocking for just this site. Some sites restrict embedded browsers. Android page downloads, camera and microphone access are unavailable in this preview.",
+    "Try reloading the page. Choose Off in the shield and select Apply and reload to pause blocking for just this site. Some sites restrict embedded browsers. Check the current platform release notes for feature availability and known limitations.",
   ],
 ]);
 const progress =
@@ -835,11 +835,10 @@ function platformCard(key) {
 page(
   "download",
   "Download",
-  '<div class="fade"></div><section class="lead"><h1>Get Ordinal</h1><p>Free preview · Version 0.6.0</p></section><section class="choices wrap">' +
+  '<div class="fade"></div><section class="lead"><h1>Get Ordinal</h1><p>Choose a platform to view its published installer.</p></section><section class="choices wrap">' +
     platformCard("windows") +
-    platformCard("android") +
+    platformCard("macos") +
     "</section>" +
-    progress +
     (workspace
       ? '<section class="article"><h2>Try Workspace Preview 0.6.1</h2><p>Try Spaces and tab comparison without replacing your existing Ordinal preview.</p>' +
         link("/workspace-preview/", "See the test builds →") + '</section>'
@@ -937,8 +936,8 @@ const specials = {
     "There are no open positions listed here. You can explore the preview and contribute through GitHub.",
     "commands",
     "Start with a small change",
-    "Read the setup notes in the browser folder. Run the tests and explain what changes for Windows and Android in your pull request. " +
-      link(branch + "/loom", "Open the browser source ↗"),
+    "Read the setup notes in the browser repository. Run the tests and explain the impact of your change in the pull request. " +
+      link(repo, "Open the browser source ↗"),
   ],
   newsletter: [
     "Follow the next release.",
@@ -974,11 +973,13 @@ for (const [key, [title, desc, pic, heading, copy]] of Object.entries(specials))
   );
 page(
   "status",
-  "Download status",
+  "Release status",
   '<section class="lead">' +
     bird +
-    '<h1>Download status</h1><p id="health" role="status">Checking release files…</p><button class="button" id="check">Check again</button></section><section class="article"><p>This checks that your browser can reach the release manifest and all download parts. The download itself also verifies the full file digest. This check does not test your Ollama service.</p>' +
-    link("/download/", "Go to downloads →") +
+    '<h1>Release status</h1><p>Published installers and release notes are maintained on GitHub.</p>' +
+    link(repo + "/releases", "View current releases ↗", "button") +
+    '</section><section class="article"><p>Check each release for available Windows and macOS assets, checksums, signing status and known limitations.</p>' +
+    link("/download/", "Choose a platform →") +
     "</section>",
 );
 page(
