@@ -582,6 +582,10 @@ async function runSmoke(win) {
     try { settings.normalizeOllamaUrl("http://192.0.2.1:11434"); }
     catch { rejectedInsecureOllama = true; }
     if (!rejectedInsecureOllama) throw new Error("Insecure remote HTTP Ollama endpoint was not rejected.");
+    const credentialUrlRejected = await js(
+      `window.loom.shell.openExternal("https://user:pass@example.com").then(() => false, () => true)`,
+    );
+    if (!credentialUrlRejected) throw new Error("External URLs containing embedded credentials were not rejected.");
 
     const storageMarker = "loom-encrypted-storage-smoke-" + Date.now();
     store.addMemory({ text: storageMarker });
