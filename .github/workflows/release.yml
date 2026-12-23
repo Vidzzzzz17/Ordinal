@@ -2,6 +2,12 @@ name: Release installers
 
 on:
   workflow_dispatch:
+    inputs:
+      signing:
+        description: "Build and verify signed installers (requires all signing secrets)"
+        required: false
+        default: false
+        type: boolean
   pull_request:
     branches: [main]
   push:
@@ -59,7 +65,7 @@ jobs:
         run: npm run build
 
       - name: Require signing credentials for version-tag releases
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.signing)
         shell: bash
         env:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
@@ -95,7 +101,7 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          if [[ "$GITHUB_REF" == refs/tags/v* || "${{ inputs.signing }}" == "true" ]]; then
             npx --yes electron-builder@26.0.12 --config electron-builder.yml ${{ matrix.args }} --config.forceCodeSigning=true
           elif [[ "${{ runner.os }}" == "macOS" ]]; then
             npx --yes electron-builder@26.0.12 --config electron-builder.yml ${{ matrix.args }} --config.mac.notarize=false
@@ -111,7 +117,7 @@ jobs:
           case "${{ runner.os }}" in
             Windows)
               find release -maxdepth 1 -type f -name '*.exe' -size +1M | grep .
-              if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              if [[ "$GITHUB_REF" == refs/tags/v* || "${{ inputs.signing }}" == "true" ]]; then
                 powershell -NoProfile -Command '$s = Get-AuthenticodeSignature (Get-ChildItem release -Filter *.exe | Select-Object -First 1).FullName; if ($s.Status -ne "Valid") { Write-Error "Installer signature is not valid"; exit 1 }; $s | Format-List Status,SignerCertificate'
               fi
               ;;
@@ -127,7 +133,7 @@ jobs:
               archs="$(lipo -archs "$binary")"
               grep -qw arm64 <<< "$archs"
               grep -qw x86_64 <<< "$archs"
-              if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              if [[ "$GITHUB_REF" == refs/tags/v* || "${{ inputs.signing }}" == "true" ]]; then
                 codesign --verify --deep --strict --verbose=2 "$app"
                 spctl --assess --type execute --verbose "$app"
                 xcrun stapler validate release/*.dmg
