@@ -830,14 +830,25 @@ export default function App() {
         else newWebTab();
         return;
       }
+      if (mod && event.shiftKey && key === "t") {
+        event.preventDefault();
+        reopenClosed();
+        return;
+      }
       if (mod && key === "t") {
         event.preventDefault();
         newTask();
         return;
       }
-      if (mod && event.shiftKey && key === "t") {
+      if (mod && key === "tab") {
         event.preventDefault();
-        reopenClosed();
+        const current = tabsRef.current;
+        if (current.length > 1) {
+          const index = current.findIndex((tab) => tab.id === activeIdRef.current);
+          const direction = event.shiftKey ? -1 : 1;
+          const next = (index + direction + current.length) % current.length;
+          activateTab(current[next].id);
+        }
         return;
       }
       if (mod && key === "w") {
