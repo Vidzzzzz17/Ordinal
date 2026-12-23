@@ -5,7 +5,6 @@ const out = path.join(__dirname, "dist");
 const routes = new Set();
 const appLogos = require("./app-logos.cjs");
 const siteName = "Ordinal Browser";
-const workspace = process.env.ORDINAL_WORKSPACE_STAGE === "1";
 const repo = "https://github.com/Vidzzzzz17/Ordinal";
 const branch = repo;
 const link = (url, text, cls = "") =>
@@ -812,8 +811,6 @@ doc("help", "Help", [
     "Try reloading the page. Choose Off in the shield and select Apply and reload to pause blocking for just this site. Some sites restrict embedded browsers. Check the current platform release notes for feature availability and known limitations.",
   ],
 ]);
-const progress =
-  '<div id="download-progress" role="status" hidden><span id="download-label"></span><progress id="progress" value="0" max="100"></progress><button id="cancel-download">Cancel</button></div>';
 function platformCard(key) {
   const name = platforms[key];
   return (
@@ -839,10 +836,6 @@ page(
     platformCard("windows") +
     platformCard("macos") +
     "</section>" +
-    (workspace
-      ? '<section class="article"><h2>Try Workspace Preview 0.6.1</h2><p>Try Spaces and tab comparison without replacing your existing Ordinal preview.</p>' +
-        link("/workspace-preview/", "See the test builds →") + '</section>'
-      : "") +
     '<section class="article"><h2>Before you install</h2><p>Installers are published with their release notes. Ask requires a separate Ollama server and model. Check the ' +
     link("/trust/", "release details") +
     " before installing.</p></section>",
