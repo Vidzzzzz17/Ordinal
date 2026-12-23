@@ -269,7 +269,7 @@ async function streamOpenAICompatible({ baseUrl, apiKey, model, extraHeaders = {
 }
 
 export async function models() {
-  const url = publicSettings().ollamaUrl || DEFAULT_OLLAMA_URL;
+  const url = normalizeOllamaUrl(publicSettings().ollamaUrl || DEFAULT_OLLAMA_URL);
   let installed = [];
   let available = false;
   try {
