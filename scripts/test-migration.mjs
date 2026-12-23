@@ -72,6 +72,60 @@ try {
   assert.ok(discovered.some((profile) => profile.browser === "Chrome" && profile.profileName === "Default"));
   assert.ok(discovered.some((profile) => profile.browser === "Edge" && profile.profileName === "Profile 1"));
   assert.ok(discovered.some((profile) => profile.browser === "Firefox" && profile.files[0].endsWith("places.sqlite")));
+
+  const addChromiumFixture = async (root, profileName = "Default") => {
+    const profile = path.join(root, profileName);
+    await fs.promises.mkdir(profile, { recursive: true });
+    await fs.promises.writeFile(path.join(profile, "Bookmarks"), "{}");
+    await fs.promises.writeFile(path.join(profile, "History"), "SQLite fixture");
+  };
+  const addFirefoxFixture = async (root, profileName = "test.default-release") => {
+    const profile = path.join(root, profileName);
+    await fs.promises.mkdir(profile, { recursive: true });
+    await fs.promises.writeFile(path.join(profile, "places.sqlite"), "SQLite fixture");
+    await fs.promises.writeFile(path.join(root, "profiles.ini"), `[Profile0]\\nName=${profileName}\\nIsRelative=1\\nPath=${profileName}\\n`);
+  };
+
+  // Windows: cover the remaining Chromium-family locations, including packaged Arc.
+  await addChromiumFixture(path.join(localAppData, "BraveSoftware", "Brave-Browser", "User Data"));
+  await addChromiumFixture(path.join(localAppData, "Packages", "TheBrowserCompany.Arc_ttt1ap7aakyb4", "LocalCache", "Local", "Arc", "User Data"));
+  const windowsProfiles = await discoverInstalledBrowserProfiles("win32", directory, {
+    LOCALAPPDATA: localAppData,
+    APPDATA: roamingAppData,
+  });
+  for (const browser of ["Chrome", "Edge", "Brave", "Arc", "Firefox"]) {
+    assert.ok(windowsProfiles.some((profile) => profile.browser === browser), `Windows discovery missed ${browser}`);
+  }
+
+  // macOS: exercise the standard Application Support locations.
+  const macHome = path.join(directory, "mac-home");
+  const macSupport = path.join(macHome, "Library", "Application Support");
+  for (const [browser, root] of [
+    ["Chrome", path.join(macSupport, "Google", "Chrome")],
+    ["Edge", path.join(macSupport, "Microsoft Edge")],
+    ["Brave", path.join(macSupport, "BraveSoftware", "Brave-Browser")],
+    ["Arc", path.join(macSupport, "Arc", "User Data")],
+  ]) await addChromiumFixture(root);
+  await addFirefoxFixture(path.join(macSupport, "Firefox", "Profiles"));
+  const macProfiles = await discoverInstalledBrowserProfiles("darwin", macHome, {});
+  for (const browser of ["Chrome", "Edge", "Brave", "Arc", "Firefox"]) {
+    assert.ok(macProfiles.some((profile) => profile.browser === browser), `macOS discovery missed ${browser}`);
+  }
+
+  // Linux: exercise XDG_CONFIG_HOME and the standard Firefox profile root.
+  const linuxHome = path.join(directory, "linux-home");
+  const linuxConfig = path.join(directory, "linux-config");
+  for (const root of [
+    path.join(linuxConfig, "google-chrome"),
+    path.join(linuxConfig, "microsoft-edge"),
+    path.join(linuxConfig, "BraveSoftware", "Brave-Browser"),
+    path.join(linuxConfig, "Arc", "User Data"),
+  ]) await addChromiumFixture(root);
+  await addFirefoxFixture(path.join(linuxHome, ".mozilla", "firefox"));
+  const linuxProfiles = await discoverInstalledBrowserProfiles("linux", linuxHome, { XDG_CONFIG_HOME: linuxConfig });
+  for (const browser of ["Chrome", "Edge", "Brave", "Arc", "Firefox"]) {
+    assert.ok(linuxProfiles.some((profile) => profile.browser === browser), `Linux discovery missed ${browser}`);
+  }
   const htmlPath = path.join(directory, "bookmarks.html");
   await fs.promises.writeFile(htmlPath, html);
   const combined = await parseBrowserImportFiles([chromePath, firefoxPath, htmlPath]);
