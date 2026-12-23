@@ -12,7 +12,8 @@
     "build": "vite build",
     "start": "electron .",
     "typecheck": "tsc --noEmit",
-    "smoke": "npm run build && node scripts/smoke.mjs"
+    "smoke": "npm run build && node scripts/smoke.mjs",
+    "test:migration": "node scripts/test-migration.mjs"
   },
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3",
