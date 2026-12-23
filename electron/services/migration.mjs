@@ -48,7 +48,7 @@ function flattenBookmarks(node, output, depth = 0) {
   if (typeof node !== "object") return;
   const url = safeUrl(node.url ?? node.uri);
   if (url) {
-    output.push({ url, title: String(node.name ?? node.title ?? url).slice(0, 300), addedAt: normalizeTimestamp(node.dateAdded) });
+    output.push({ url, title: String(node.name ?? node.title ?? url).slice(0, 300), addedAt: normalizeTimestamp(node.dateAdded, true) });
     return;
   }
   for (const [key, value] of Object.entries(node)) {
@@ -59,6 +59,10 @@ function flattenBookmarks(node, output, depth = 0) {
 }
 
 function normalizeTimestamp(value, chromium = false) {
+  if (typeof value === "string" && !/^\\d+(?:\\.\\d+)?$/.test(value.trim())) {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }
   const raw = Number(value);
   if (!Number.isFinite(raw) || raw <= 0) return null;
   if (chromium && raw > 1e14) return Math.round(raw / 1000 - 11_644_473_600_000);
