@@ -13,7 +13,7 @@ import {
   Info,
 } from "lucide-react";
 import type { MemoryNote, ModelsState, SettingsData, Skill } from "../types";
-import type { BrowserBookmark, BrowserImportPreview } from "../bridge";
+import type { BrowserBookmark, BrowserImportPreview, DetectedBrowserProfile } from "../bridge";
 import { allSkills } from "../lib/skills";
 import { HEAT_WEEKS, buildHeat, topHosts } from "../lib/stats";
 import { hostOf, timeAgo } from "../lib/util";
@@ -67,6 +67,8 @@ export function SettingsModal({
   const [skillName, setSkillName] = useState("");
   const [skillInstruction, setSkillInstruction] = useState("");
   const [importPreview, setImportPreview] = useState<BrowserImportPreview | null>(null);
+  const [detectedProfiles, setDetectedProfiles] = useState<DetectedBrowserProfile[]>([]);
+  const [selectedProfileIds, setSelectedProfileIds] = useState<string[]>([]);
   const [importBusy, setImportBusy] = useState(false);
   const [importMessage, setImportMessage] = useState("");
   const [bookmarks, setBookmarks] = useState<BrowserBookmark[]>([]);
@@ -82,6 +84,7 @@ export function SettingsModal({
     if (!window.loom) return;
     let alive = true;
     window.loom.bookmarks.list(5000).then(setBookmarks).catch(() => {});
+    window.loom.migration.discover().then((profiles) => { if (alive) setDetectedProfiles(profiles); }).catch(() => {});
     Promise.all([window.loom.history.list(400), window.loom.threads.list(), window.loom.memory.list()])
       .then(([history, threads, notes]) => {
         if (!alive) return;
@@ -117,6 +120,37 @@ export function SettingsModal({
 
   const jump = (id: string) => {
     sectionRefs.current[id]?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const scanBrowserProfiles = async () => {
+    if (!window.loom || importBusy) return;
+    setImportBusy(true);
+    setImportMessage("");
+    try {
+      const profiles = await window.loom.migration.discover();
+      setDetectedProfiles(profiles);
+      setSelectedProfileIds([]);
+      setImportPreview(null);
+      setImportMessage(profiles.length ? `Found ${profiles.length} browser profile(s) on this device.` : "No supported browser profiles were found. You can still choose exported files manually.");
+    } catch (error) {
+      setImportMessage(String((error as Error)?.message ?? error));
+    } finally {
+      setImportBusy(false);
+    }
+  };
+
+  const chooseDetectedProfiles = async () => {
+    if (!window.loom || importBusy || selectedProfileIds.length === 0) return;
+    setImportBusy(true);
+    setImportMessage("");
+    try {
+      const preview = await window.loom.migration.selectDiscovered(selectedProfileIds);
+      setImportPreview(preview);
+    } catch (error) {
+      setImportMessage(String((error as Error)?.message ?? error));
+    } finally {
+      setImportBusy(false);
+    }
   };
 
   const chooseBrowserExport = async () => {
@@ -641,11 +675,32 @@ export function SettingsModal({
                 <div className="setting-row">
                   <div className="setting-info">
                     <div className="setting-name">Bring your browser data</div>
-                    <div className="setting-desc">Import from Chrome, Edge, Brave, Firefox or Arc. Choose one or more HTML/JSON exports or browser profile files (Chromium Bookmarks + History, or Firefox places.sqlite). Ordinal reads selected database files without writing to them and previews supported bookmarks/history before import. Close the source browser first for the most consistent snapshot.</div>
+                    <div className="setting-desc">Ordinal automatically checks standard local profile locations for Chrome, Edge, Brave, Firefox and Arc. Detection stays on this device; select the profiles you want to import. Close source browsers first for the most consistent database snapshot.</div>
                   </div>
-                  <button type="button" className="btn" disabled={importBusy} onClick={chooseBrowserExport}>
-                    {importBusy ? "Working…" : "Choose browser files"}
+                  <button type="button" className="btn" disabled={importBusy} onClick={scanBrowserProfiles}>
+                    {importBusy ? "Scanning…" : "Scan again"}
                   </button>
+                </div>
+                <div className="memory-list">
+                  {detectedProfiles.length === 0 && <div className="model-empty">No profiles detected yet. You can scan again or import exported files manually.</div>}
+                  {detectedProfiles.map((profile) => (
+                    <label className="memory-item" key={profile.id} style={{ cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={selectedProfileIds.includes(profile.id)}
+                        disabled={importBusy}
+                        onChange={(event) => setSelectedProfileIds((current) => event.target.checked ? [...current, profile.id] : current.filter((id) => id !== profile.id))}
+                      />
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div className="memory-text">{profile.browser} · {profile.profileName}</div>
+                        <div className="memory-meta">{[profile.bookmarksAvailable ? "Bookmarks" : "", profile.historyAvailable ? "History" : ""].filter(Boolean).join(" · ") || "No transferable data found"}</div>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+                <div className="setting-row">
+                  <button type="button" className="btn btn-primary" disabled={importBusy || selectedProfileIds.length === 0} onClick={chooseDetectedProfiles}>Preview selected profiles</button>
+                  <button type="button" className="btn" disabled={importBusy} onClick={chooseBrowserExport}>Choose files manually</button>
                 </div>
                 {importPreview && (
                   <div className="settings-card">
