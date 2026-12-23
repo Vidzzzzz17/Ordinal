@@ -31,6 +31,21 @@ export interface PassportProfile {
   updatedAt: number;
 }
 
+export interface BrowserImportPreview {
+  token: string;
+  filename: string;
+  bookmarks: number;
+  history: number;
+}
+
+export interface BrowserBookmark {
+  id: string;
+  url: string;
+  title: string;
+  addedAt: number;
+  importedAt: number;
+}
+
 interface LoomBridge {
   platform: string;
   private: boolean;
@@ -102,6 +117,11 @@ interface LoomBridge {
     add: (entry: { kind: "chat" | "action"; tokens?: number }) => Promise<boolean>;
     list: (limit?: number) => Promise<UsageEntry[]>;
   };
+  migration: {
+    select: () => Promise<BrowserImportPreview | null>;
+    commit: (token: string) => Promise<{ importedBookmarks: number; importedHistory: number; totalBookmarks: number }>;
+  };
+  bookmarks: { list: (limit?: number) => Promise<BrowserBookmark[]> };
   passport: {
     get: () => Promise<PassportProfile>;
     update: (patch: Partial<Pick<PassportProfile, "displayName" | "username" | "bio" | "locale" | "avatarDataUrl" | "profileVisibility">> & { customization?: Partial<PassportProfile["customization"]> }) => Promise<PassportProfile>;
