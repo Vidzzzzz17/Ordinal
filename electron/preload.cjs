@@ -1,4 +1,6 @@
 const { contextBridge, ipcRenderer } = require("electron");
+const privatePartitionArg = process.argv.find((arg) => arg.startsWith("--loom-private-partition="));
+const privatePartition = privatePartitionArg ? privatePartitionArg.slice("--loom-private-partition=".length) : "";
 
 const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
 const listen = (channel, callback) => {
@@ -10,6 +12,7 @@ const listen = (channel, callback) => {
 contextBridge.exposeInMainWorld("loom", {
   platform: process.platform,
   private: process.argv.includes("--loom-private=1"),
+  privatePartition,
   window: {
     minimize: () => invoke("window:minimize"),
     toggleMaximize: () => invoke("window:toggleMaximize"),
@@ -26,6 +29,10 @@ contextBridge.exposeInMainWorld("loom", {
     setPreference: (patch) => invoke("settings:setPreference", patch),
     setKey: (provider, key) => invoke("settings:setKey", provider, key),
     clearKey: (provider) => invoke("settings:clearKey", provider),
+  },
+  protection: {
+    siteState: (url) => invoke("protection:siteState", url),
+    setSite: (url, allowed) => invoke("protection:setSite", url, allowed),
   },
   ai: {
     models: () => invoke("ai:models"),

@@ -80,6 +80,24 @@ function WebView({
     on("did-stop-loading", () => {
       update({ loading: false, ...navState() });
     });
+    on("render-process-gone", (event) => {
+      const details = (event as unknown as { details?: { reason?: string; exitCode?: number } }).details;
+      const reason = details?.reason ?? "renderer process exited";
+      update({
+        loading: false,
+        error: {
+          code: details?.exitCode ?? -1,
+          description: `This tab stopped unexpectedly (${reason}). Reload to recover it.`,
+          url: tab.url,
+        },
+      });
+    });
+    on("unresponsive", () => {
+      update({
+        loading: false,
+        error: { code: -2, description: "This page is not responding. Try reloading it.", url: tab.url },
+      });
+    });
     on("page-title-updated", (event) => {
       const title = (event as unknown as { title: string }).title;
       if (title) update({ title });

@@ -1,4 +1,5 @@
 import type {
+  SiteProtectionState,
   ChatEvent,
   HistoryEntry,
   MemoryNote,
@@ -14,6 +15,11 @@ import type {
 interface LoomBridge {
   platform: string;
   private: boolean;
+  privatePartition: string;
+  protection: {
+    siteState: (url: string) => Promise<SiteProtectionState>;
+    setSite: (url: string, allowed: boolean) => Promise<SiteProtectionState>;
+  };
   window: {
     minimize: () => Promise<void>;
     toggleMaximize: () => Promise<boolean>;

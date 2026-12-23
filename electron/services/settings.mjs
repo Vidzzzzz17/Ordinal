@@ -1,6 +1,6 @@
-import { app, safeStorage } from "electron";
-import fs from "node:fs";
+import { app } from "electron";
 import path from "node:path";
+import { decryptString, encryptString, readEncryptedJson, secureStorageStatus, writeEncryptedJson } from "./secure-json.mjs";
 
 const file = () => path.join(app.getPath("userData"), "settings.json");
 let cache = null;
@@ -11,27 +11,34 @@ const THEMES = new Set(["light", "dark", "system"]);
 const SEARCH_ENGINES = new Set(["duckduckgo", "google", "brave"]);
 const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
 
+export function normalizeOllamaUrl(value = DEFAULT_OLLAMA_URL) {
+  let url;
+  try { url = new URL(String(value).trim()); }
+  catch { throw new Error("Enter a valid Ollama URL."); }
+  const host = url.hostname.toLowerCase();
+  const loopback = host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
+  if (url.username || url.password || (url.protocol !== "https:" && !(url.protocol === "http:" && loopback))) {
+    throw new Error("Ollama must use HTTPS, or HTTP on this device's loopback address.");
+  }
+  return url.href.replace(/\/+$/, "");
+}
+
 export function readSettings() {
   if (cache) return cache;
-  try {
-    cache = JSON.parse(fs.readFileSync(file(), "utf8"));
-  } catch {
-    cache = {};
-  }
+  cache = readEncryptedJson(file(), {});
   cache.skills ??= [];
   return cache;
 }
 
 function persist() {
-  fs.mkdirSync(path.dirname(file()), { recursive: true });
-  fs.writeFileSync(file(), JSON.stringify(cache, null, 2), "utf8");
+  writeEncryptedJson(file(), cache);
 }
 
 function decrypt(field) {
   const s = readSettings();
   if (!s[field]) return "";
   try {
-    return safeStorage.decryptString(Buffer.from(s[field], "base64"));
+    return decryptString(s[field]);
   } catch {
     return "";
   }
@@ -48,9 +55,9 @@ export function setKey(provider, key) {
   const s = readSettings();
   const trimmed = String(key ?? "").trim();
   if (!trimmed) return clearKey(provider);
-  if (!safeStorage.isEncryptionAvailable())
-    throw new Error("Credential encryption is unavailable on this machine.");
-  s[field] = safeStorage.encryptString(trimmed).toString("base64");
+  if (!secureStorageStatus().protected)
+    throw new Error("Configure a secure OS credential store before saving hosted AI keys.");
+  s[field] = encryptString(trimmed);
   persist();
   return publicSettings();
 }
@@ -62,6 +69,24 @@ export function clearKey(provider) {
   delete s[field];
   persist();
   return publicSettings();
+}
+
+function cleanAllowlist(values) {
+  if (!Array.isArray(values)) return [];
+  const hosts = new Set();
+  for (const value of values.slice(0, 500)) {
+    const raw = String(value ?? "").trim().toLowerCase();
+    if (!raw || raw.length > 253 || /[\s/@?#]/.test(raw)) continue;
+    try {
+      const parsed = new URL(`https://${raw}`);
+      if (parsed.hostname === raw && parsed.pathname === "/" && !parsed.port && !parsed.username && !parsed.password) {
+        hosts.add(parsed.hostname);
+      }
+    } catch {
+      // Ignore invalid or non-host values.
+    }
+  }
+  return [...hosts].sort();
 }
 
 function cleanSkill(skill) {
@@ -79,11 +104,13 @@ export function setPreference(patch = {}) {
   if (THEMES.has(patch.theme)) s.theme = patch.theme;
   if (SEARCH_ENGINES.has(patch.searchEngine)) s.searchEngine = patch.searchEngine;
   if (typeof patch.ollamaUrl === "string" && patch.ollamaUrl.trim())
-    s.ollamaUrl = patch.ollamaUrl.trim().replace(/\/+$/, "");
+    s.ollamaUrl = normalizeOllamaUrl(patch.ollamaUrl);
   if (typeof patch.sidebarOpen === "boolean") s.sidebarOpen = patch.sidebarOpen;
   if (Number.isFinite(patch.sidebarWidth))
     s.sidebarWidth = Math.min(520, Math.max(310, Math.round(patch.sidebarWidth)));
   if (typeof patch.bubbleEnabled === "boolean") s.bubbleEnabled = patch.bubbleEnabled;
+  if (typeof patch.adBlockingEnabled === "boolean") s.adBlockingEnabled = patch.adBlockingEnabled;
+  if (Array.isArray(patch.adBlockingAllowlist)) s.adBlockingAllowlist = cleanAllowlist(patch.adBlockingAllowlist);
   if (Array.isArray(patch.skills)) s.skills = patch.skills.map(cleanSkill).filter(Boolean).slice(0, 30);
   if (typeof patch.onboarded === "boolean") s.onboarded = patch.onboarded;
   persist();
@@ -98,14 +125,20 @@ export function publicSettings() {
     model: typeof s.model === "string" ? s.model : "",
     theme: THEMES.has(s.theme) ? s.theme : "system",
     searchEngine: SEARCH_ENGINES.has(s.searchEngine) ? s.searchEngine : "duckduckgo",
-    ollamaUrl: typeof s.ollamaUrl === "string" && s.ollamaUrl ? s.ollamaUrl : DEFAULT_OLLAMA_URL,
+    ollamaUrl: (() => {
+      try { return normalizeOllamaUrl(s.ollamaUrl || DEFAULT_OLLAMA_URL); }
+      catch { return DEFAULT_OLLAMA_URL; }
+    })(),
     sidebarOpen: s.sidebarOpen !== false,
     sidebarWidth: Number.isFinite(s.sidebarWidth) ? s.sidebarWidth : 360,
     bubbleEnabled: s.bubbleEnabled !== false,
+    adBlockingEnabled: s.adBlockingEnabled !== false,
+    adBlockingAllowlist: cleanAllowlist(s.adBlockingAllowlist),
     skills: Array.isArray(s.skills) ? s.skills : [],
     onboarded: Boolean(s.onboarded),
     openrouterKeySet: Boolean(s.openrouterKeyEnc),
     gatewayKeySet: Boolean(s.gatewayKeyEnc),
     version: app.getVersion(),
+    ...{ secureStorageBackend: secureStorageStatus().backend, secureStorageProtected: secureStorageStatus().protected },
   };
 }

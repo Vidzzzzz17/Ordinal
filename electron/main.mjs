@@ -1,21 +1,318 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, webContents } from "electron";
+import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, webContents, session } from "electron";
 import path from "node:path";
 import fs from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { randomUUID } from "node:crypto";
+import { ElectronBlocker, parseFilters } from "@ghostery/adblocker-electron";
 import * as ai from "./services/ai.mjs";
 import * as settings from "./services/settings.mjs";
 import * as store from "./services/store.mjs";
+import { initializeSecureStorage, migrateLegacyJsonFile, readEncryptedJson } from "./services/secure-json.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isSmoke = process.env.LOOM_SMOKE === "1";
-const devServerUrl = process.env.VITE_DEV_SERVER_URL;
+const devServerUrl = (() => {
+  const value = process.env.VITE_DEV_SERVER_URL;
+  if (!value) return null;
+  const url = new URL(value);
+  const host = url.hostname.toLowerCase();
+  const loopback = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+  if (!loopback || !["http:", "https:"].includes(url.protocol)) {
+    throw new Error("The development renderer must be served from a loopback address.");
+  }
+  return url.href;
+})();
 
 const windows = new Set();
+const browsingSessions = new Map();
+const siteAllowlistBySession = new Map();
+const siteFilterIdsBySession = new Map();
+const permissionGrantsBySession = new WeakMap();
+const privacyHeadersConfigured = new WeakSet();
+const AD_FILTER_LISTS = [
+  "https://easylist.to/easylist/easylist.txt",
+  "https://easylist.to/easylist/easyprivacy.txt",
+];
+const FILTER_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+let adBlocker = null;
+let adBlockerPromise = null;
+const privateAdBlockers = new Map();
+let adBlockingStatus = "loading";
+let adBlockingError = null;
+let adBlockingCount = 0;
 
-app.setAppUserModelId("com.loom.browser");
+function settingsSnapshot() {
+  return {
+    ...settings.publicSettings(),
+    adBlockingStatus,
+    adBlockingError,
+    adBlockingCount,
+  };
+}
+
+async function getAdBlocker(isPrivate, browserSession) {
+  const privateState = isPrivate ? privateAdBlockers.get(browserSession) : null;
+  const currentPromise = isPrivate ? privateState?.promise : adBlockerPromise;
+  if (currentPromise) return currentPromise;
+
+  const cachePath = path.join(
+    app.getPath("userData"),
+    isPrivate ? "adblocker-private-engine.bin" : "adblocker-engine.bin",
+  );
+  const caching = {
+    path: cachePath,
+    read: async (filePath) => {
+      const stat = await fs.promises.stat(filePath);
+      if (Date.now() - stat.mtimeMs > FILTER_CACHE_MAX_AGE_MS) {
+        throw new Error("Ad-blocking filter cache is older than seven days.");
+      }
+      return fs.promises.readFile(filePath);
+    },
+    write: (filePath, buffer) => fs.promises.writeFile(filePath, buffer),
+  };
+  const fetchWithTimeout = (url, init = {}) =>
+    globalThis.fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(20_000) });
+
+  // Cosmetic filters use process-global IPC handlers. Keep one cosmetic engine
+  // for the shared regular profile; private sessions use a separate network-only
+  // engine so multiple private windows remain isolated.
+  const config = isPrivate ? { loadCosmeticFilters: false } : {};
+  const promise = ElectronBlocker.fromLists(fetchWithTimeout, AD_FILTER_LISTS, config, caching)
+    .then((blocker) => {
+      if (isPrivate) {
+        const state = privateAdBlockers.get(browserSession) ?? {};
+        privateAdBlockers.set(browserSession, { ...state, blocker, promise });
+      } else {
+        adBlocker = blocker;
+      }
+      blocker.on("request-blocked", () => {
+        adBlockingCount += 1;
+      });
+      return blocker;
+    })
+    .catch((error) => {
+      if (isPrivate) privateAdBlockers.delete(browserSession);
+      else adBlockerPromise = null;
+      throw error;
+    });
+
+  if (isPrivate) privateAdBlockers.set(browserSession, { promise });
+  else adBlockerPromise = promise;
+  return promise;
+}
+
+function normalizeSiteHost(value) {
+  const safeUrl = safeHttpUrl(value);
+  if (!safeUrl) throw new Error("A valid HTTP or HTTPS page is required.");
+  const host = new URL(safeUrl).hostname.toLowerCase().replace(/\.$/, "");
+  if (!host) throw new Error("The current page does not have a valid hostname.");
+  return host;
+}
+
+function getSessionSiteAllowlist(browserSession, isPrivate) {
+  if (!siteAllowlistBySession.has(browserSession)) {
+    const initial = isPrivate ? [] : settings.publicSettings().adBlockingAllowlist ?? [];
+    siteAllowlistBySession.set(browserSession, new Set(initial));
+  }
+  return siteAllowlistBySession.get(browserSession);
+}
+
+function applySiteAllowlist(browserSession, blocker, isPrivate) {
+  const hosts = [...getSessionSiteAllowlist(browserSession, isPrivate)];
+  const rules = hosts.flatMap((host) => [
+    `@@*$domain=${host}`,
+    `@@||${host}^$document`,
+    `@@||${host}^$elemhide`,
+  ]);
+  const parsed = rules.length
+    ? parseFilters(rules.join("\n"), { loadNetworkFilters: true, loadCosmeticFilters: false })
+    : { networkFilters: [], notSupportedFilters: [] };
+  if (parsed.notSupportedFilters.length) {
+    throw new Error("Ordinal could not compile a site protection exception.");
+  }
+
+  const previousIds = siteFilterIdsBySession.get(browserSession) ?? [];
+  const nextIds = parsed.networkFilters.map((filter) => filter.getId());
+  blocker.update({
+    newNetworkFilters: parsed.networkFilters,
+    removedNetworkFilters: previousIds,
+  });
+  siteFilterIdsBySession.set(browserSession, nextIds);
+}
+
+function siteProtectionState(browserSession, isPrivate, url) {
+  const host = normalizeSiteHost(url);
+  return {
+    host,
+    allowed: getSessionSiteAllowlist(browserSession, isPrivate).has(host),
+    enabled: settings.publicSettings().adBlockingEnabled,
+  };
+}
+
+function setSiteProtection(browserSession, isPrivate, url, allowed) {
+  if (typeof allowed !== "boolean") throw new Error("The protection state must be true or false.");
+  const host = normalizeSiteHost(url);
+  const allowlist = getSessionSiteAllowlist(browserSession, isPrivate);
+  if (allowed) allowlist.add(host);
+  else allowlist.delete(host);
+
+  if (!isPrivate) settings.setPreference({ adBlockingAllowlist: [...allowlist] });
+
+  const blocker = isPrivate ? privateAdBlockers.get(browserSession)?.blocker : adBlocker;
+  if (blocker && blocker.isBlockingEnabled(browserSession)) {
+    applySiteAllowlist(browserSession, blocker, isPrivate);
+  }
+  return siteProtectionState(browserSession, isPrivate, url);
+}
+
+async function applyAdBlocking(browserSession, enabled = settings.publicSettings().adBlockingEnabled, isPrivate = false) {
+  browsingSessions.set(browserSession, isPrivate);
+  const currentBlocker = isPrivate ? privateAdBlockers.get(browserSession)?.blocker : adBlocker;
+  if (!enabled) {
+    if (currentBlocker?.isBlockingEnabled(browserSession)) {
+      currentBlocker.disableBlockingInSession(browserSession);
+    }
+    adBlockingStatus = "disabled";
+    adBlockingError = null;
+    return;
+  }
+
+  adBlockingStatus = "loading";
+  adBlockingError = null;
+  try {
+    const blocker = await getAdBlocker(isPrivate, browserSession);
+    if (settings.publicSettings().adBlockingEnabled && !blocker.isBlockingEnabled(browserSession)) {
+      blocker.enableBlockingInSession(browserSession);
+    }
+    if (settings.publicSettings().adBlockingEnabled) applySiteAllowlist(browserSession, blocker, isPrivate);
+    adBlockingStatus = settings.publicSettings().adBlockingEnabled ? "ready" : "disabled";
+  } catch (error) {
+    adBlockingStatus = "unavailable";
+    adBlockingError = String(error?.message ?? error).slice(0, 240);
+    console.error("AD BLOCKER INITIALIZATION:", error);
+  }
+}
+
+function configurePrivacyHeaders(browserSession) {
+  if (privacyHeadersConfigured.has(browserSession)) return;
+  privacyHeadersConfigured.add(browserSession);
+  browserSession.webRequest.onBeforeSendHeaders({ urls: ["<all_urls>"] }, (details, callback) => {
+    const requestHeaders = { ...details.requestHeaders };
+    requestHeaders.DNT = "1";
+    requestHeaders["Sec-GPC"] = "1";
+
+    const refererKey = Object.keys(requestHeaders).find((key) => key.toLowerCase() === "referer");
+    if (refererKey) {
+      try {
+        const referer = new URL(requestHeaders[refererKey]);
+        const target = new URL(details.url);
+        if (referer.origin !== target.origin) requestHeaders[refererKey] = referer.origin + "/";
+      } catch {
+        delete requestHeaders[refererKey];
+      }
+    }
+    callback({ requestHeaders });
+  });
+}
+
+function configureSitePermissions(browserSession) {
+  if (permissionGrantsBySession.has(browserSession)) return;
+  const grants = new Map();
+  const supported = new Set(["media", "geolocation", "notifications"]);
+  permissionGrantsBySession.set(browserSession, grants);
+
+  const secureOrigin = (value) => {
+    try {
+      const url = new URL(value);
+      const host = url.hostname.toLowerCase();
+      const loopback = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+      if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) return null;
+      return url.origin;
+    } catch { return null; }
+  };
+
+  browserSession.setPermissionCheckHandler((requestingContents, permission, requestingOrigin, details) => {
+    if (!requestingContents || !supported.has(permission) || details?.isMainFrame !== true) return false;
+    const origin = secureOrigin(requestingOrigin);
+    if (!origin) return false;
+    return grants.get(origin)?.has(permission) === true;
+  });
+
+  browserSession.setPermissionRequestHandler((requestingContents, permission, callback, details) => {
+    let settled = false;
+    const finish = (allowed) => {
+      if (settled) return;
+      settled = true;
+      if (allowed) {
+        const origin = secureOrigin(details?.requestingUrl ?? requestingContents?.getURL?.() ?? "");
+        if (origin) {
+          const current = grants.get(origin) ?? new Set();
+          current.add(permission);
+          grants.set(origin, current);
+        }
+      }
+      callback(Boolean(allowed));
+    };
+
+    if (!requestingContents || !supported.has(permission) || details?.isMainFrame !== true) {
+      finish(false);
+      return;
+    }
+    const origin = secureOrigin(details?.requestingUrl ?? requestingContents.getURL());
+    if (!origin) { finish(false); return; }
+    if (grants.get(origin)?.has(permission)) { finish(true); return; }
+
+    const hostContents = requestingContents.hostWebContents ?? requestingContents;
+    const owner = BrowserWindow.fromWebContents(hostContents);
+    if (!owner || owner.isDestroyed()) { finish(false); return; }
+    const requestedFeature = permission === "media"
+      ? (details?.mediaTypes ?? ["camera or microphone"]).join(" and ")
+      : permission;
+    void dialog.showMessageBox(owner, {
+      type: "question",
+      buttons: ["Block", "Allow"],
+      defaultId: 0,
+      cancelId: 0,
+      title: "Site permission",
+      message: "Allow " + origin + " to use " + String(requestedFeature).replace(/-/g, " ") + "?",
+      detail: "This approval applies only to this site in this browser session.",
+    }).then(({ response }) => finish(response === 1)).catch(() => finish(false));
+  });
+}
+const PRIVATE_BLOCKED_CHANNELS = new Set([
+  "settings:setPreference", "settings:setKey", "settings:clearKey",
+  "ai:chat", "ai:abort", "ai:test",
+  "history:add", "history:list", "history:clear",
+  "threads:list", "threads:save", "threads:get", "threads:delete",
+  "memory:add", "memory:list", "memory:update", "memory:remove", "memory:clear",
+  "projects:list", "projects:save", "projects:delete",
+  "usage:add", "usage:list",
+]);
+
+function safeHttpUrl(value) {
+  try {
+    const url = new URL(String(value));
+    if (url.username || url.password || !url.hostname) return null;
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+app.setName("Ordinal");
+app.setAppUserModelId("com.ordinal.browser");
 app.userAgentFallback = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
 
-if (process.env.LOOM_USER_DATA) app.setPath("userData", path.resolve(process.env.LOOM_USER_DATA));
+// Preserve existing Loom profiles so the rebrand does not strand user data.
+if (process.env.ORDINAL_USER_DATA || process.env.LOOM_USER_DATA) {
+  app.setPath("userData", path.resolve(process.env.ORDINAL_USER_DATA ?? process.env.LOOM_USER_DATA));
+} else {
+  const appData = app.getPath("appData");
+  const legacyProfile = ["Loom", "loom"]
+    .map((name) => path.join(appData, name))
+    .find((candidate) => fs.existsSync(candidate));
+  if (legacyProfile) app.setPath("userData", legacyProfile);
+}
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -34,7 +331,16 @@ function backgroundForTheme() {
   return dark ? "#0a0a0a" : "#f2f2f0";
 }
 
-function createWindow({ private: isPrivate = false } = {}) {
+async function createWindow({ private: isPrivate = false } = {}) {
+  const privatePartition = isPrivate ? `loom-private-${randomUUID()}` : null;
+  const browserPartition = privatePartition ?? "persist:loom";
+  const browserSession = session.fromPartition(browserPartition);
+  // Never hold the browser window hostage to a remote filter-list fetch. The
+  // session starts immediately; protection becomes active as soon as the cached
+  // or freshly downloaded engine is ready, and the UI reports its loading state.
+  void applyAdBlocking(browserSession, settings.publicSettings().adBlockingEnabled, isPrivate);
+  configureSitePermissions(browserSession);
+  configurePrivacyHeaders(browserSession);
   const win = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -43,41 +349,68 @@ function createWindow({ private: isPrivate = false } = {}) {
     show: false,
     frame: false,
     backgroundColor: backgroundForTheme(),
-    title: "Loom",
+    title: "Ordinal",
     icon: path.join(__dirname, "../build/icon.png"),
     webPreferences: {
+      session: browserSession,
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       spellcheck: true,
-      backgroundThrottling: false,
       webviewTag: true,
-      additionalArguments: isPrivate ? ["--loom-private=1"] : [],
+      additionalArguments: isPrivate ? ["--loom-private=1", `--loom-private-partition=${privatePartition}`] : [],
     },
   });
 
   win.__loomPrivate = isPrivate;
   windows.add(win);
-  win.on("closed", () => windows.delete(win));
+  win.on("closed", () => {
+    windows.delete(win);
+    if (privatePartition) {
+      const privateBlocker = privateAdBlockers.get(browserSession)?.blocker;
+      if (privateBlocker?.isBlockingEnabled(browserSession)) privateBlocker.disableBlockingInSession(browserSession);
+      privateAdBlockers.delete(browserSession);
+      siteAllowlistBySession.delete(browserSession);
+      siteFilterIdsBySession.delete(browserSession);
+      permissionGrantsBySession.delete(browserSession);
+      browsingSessions.delete(browserSession);
+      void browserSession.clearStorageData().catch((error) => console.error("PRIVATE DATA CLEANUP:", error));
+      void browserSession.clearCache().catch((error) => console.error("PRIVATE CACHE CLEANUP:", error));
+    }
+  });
 
   win.on("maximize", () => win.webContents.send("window:maximized", true));
   win.on("unmaximize", () => win.webContents.send("window:maximized", false));
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    const safeUrl = safeHttpUrl(url);
+    if (safeUrl) void shell.openExternal(safeUrl).catch((error) => console.error("EXTERNAL OPEN:", error));
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (event, url) => {
     if (url !== win.webContents.getURL()) event.preventDefault();
   });
   win.webContents.on("will-attach-webview", (event, webPreferences, params) => {
+    // A renderer must not be able to attach a webview to another profile or
+    // create nested webviews with weaker settings.
+    if (params.partition !== browserPartition) {
+      event.preventDefault();
+      return;
+    }
     delete webPreferences.preload;
     webPreferences.nodeIntegration = false;
     webPreferences.contextIsolation = true;
     webPreferences.webSecurity = true;
     webPreferences.allowRunningInsecureContent = false;
-    if (!/^(https?:\/\/|about:blank)/.test(params.src)) event.preventDefault();
+    webPreferences.sandbox = true;
+    webPreferences.webviewTag = false;
+    webPreferences.nodeIntegrationInSubFrames = false;
+    webPreferences.nodeIntegrationInWorker = false;
+    webPreferences.experimentalFeatures = false;
+    webPreferences.plugins = false;
+    delete webPreferences.enableBlinkFeatures;
+    if (params.src !== "about:blank" && !safeHttpUrl(params.src)) event.preventDefault();
   });
 
   if (devServerUrl) win.loadURL(devServerUrl);
@@ -92,10 +425,24 @@ function createWindow({ private: isPrivate = false } = {}) {
 
 app.on("web-contents-created", (_event, contents) => {
   if (contents.getType() !== "webview") return;
+  // Remote pages may browse only to ordinary web URLs. Keep file:, data:,
+  // javascript:, and custom-protocol navigations out of the browser surface.
+  contents.on("will-navigate", (event, details) => {
+    const url = typeof details === "string" ? details : details?.url;
+    if (url !== "about:blank" && !safeHttpUrl(url)) event.preventDefault();
+  });
+  contents.on("will-redirect", (event, details) => {
+    // Redirect events may include subframes; leave those alone and constrain
+    // only top-level document redirects to avoid breaking embedded content.
+    if (details && typeof details === "object" && details.isMainFrame === false) return;
+    const url = typeof details === "string" ? details : details?.url;
+    if (url !== "about:blank" && !safeHttpUrl(url)) event.preventDefault();
+  });
   contents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) {
+    const safeUrl = safeHttpUrl(url);
+    if (safeUrl) {
       const host = contents.hostWebContents;
-      if (host && !host.isDestroyed()) host.send("loom:open-tab", url);
+      if (host && !host.isDestroyed()) host.send("loom:open-tab", safeUrl);
     }
     return { action: "deny" };
   });
@@ -103,11 +450,35 @@ app.on("web-contents-created", (_event, contents) => {
 
 function windowFrom(event) {
   const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win) throw new Error("No window for this request.");
+  if (!win || win.isDestroyed() || event.sender !== win.webContents || event.senderFrame !== event.sender.mainFrame) {
+    throw new Error("Untrusted renderer request.");
+  }
+
+  const frameUrl = event.senderFrame?.url ?? "";
+  let trusted = false;
+  if (devServerUrl) {
+    try {
+      const expected = new URL(devServerUrl);
+      const actual = new URL(frameUrl);
+      trusted = actual.origin === expected.origin && actual.pathname === expected.pathname;
+    } catch {
+      trusted = false;
+    }
+  } else {
+    const expectedFile = pathToFileURL(path.join(__dirname, "../dist/index.html")).href;
+    trusted = frameUrl.split("?")[0] === expectedFile;
+  }
+  if (!trusted) throw new Error("IPC is only available to Ordinal's local application window.");
   return win;
 }
 
-const handle = (channel, fn) => ipcMain.handle(channel, (event, ...args) => fn(event, ...args));
+const handle = (channel, fn) => ipcMain.handle(channel, (event, ...args) => {
+  const win = windowFrom(event);
+  if (win.__loomPrivate && PRIVATE_BLOCKED_CHANNELS.has(channel)) {
+    throw new Error("This feature is unavailable in a private window.");
+  }
+  return fn(event, ...args);
+});
 
 handle("window:minimize", (event) => windowFrom(event).minimize());
 handle("window:toggleMaximize", (event) => {
@@ -118,8 +489,8 @@ handle("window:toggleMaximize", (event) => {
 });
 handle("window:close", (event) => windowFrom(event).close());
 handle("window:isMaximized", (event) => windowFrom(event).isMaximized());
-handle("window:newPrivate", () => {
-  const win = createWindow({ private: true });
+handle("window:newPrivate", async () => {
+  const win = await createWindow({ private: true });
   if (!isSmoke) win.show();
   return true;
 });
@@ -130,16 +501,42 @@ handle("app:info", (event) => ({
   private: Boolean(windowFrom(event).__loomPrivate),
 }));
 
-handle("settings:get", () => settings.publicSettings());
-handle("settings:setPreference", (_event, patch) => {
-  const next = settings.setPreference(patch);
+handle("settings:get", () => settingsSnapshot());
+handle("protection:siteState", (event, url) => {
+  const win = windowFrom(event);
+  return siteProtectionState(win.webContents.session, Boolean(win.__loomPrivate), url);
+});
+handle("protection:setSite", (event, url, allowed) => {
+  const win = windowFrom(event);
+  return setSiteProtection(win.webContents.session, Boolean(win.__loomPrivate), url, allowed);
+});
+handle("settings:setPreference", async (_event, patch) => {
+  settings.setPreference(patch);
+  if (Array.isArray(patch?.adBlockingAllowlist)) {
+    const regularSession = session.fromPartition("persist:loom");
+    const allowlist = getSessionSiteAllowlist(regularSession, false);
+    allowlist.clear();
+    for (const host of settings.publicSettings().adBlockingAllowlist) allowlist.add(host);
+    if (adBlocker?.isBlockingEnabled(regularSession)) applySiteAllowlist(regularSession, adBlocker, false);
+  }
+  if (typeof patch?.adBlockingEnabled === "boolean") {
+    await Promise.all([...browsingSessions.entries()].map(([browserSession, isPrivate]) =>
+      applyAdBlocking(browserSession, patch.adBlockingEnabled, isPrivate),
+    ));
+  }
   for (const win of windows) {
     if (!win.isDestroyed()) win.setBackgroundColor(backgroundForTheme());
   }
-  return next;
+  return settingsSnapshot();
 });
-handle("settings:setKey", (_event, provider, key) => settings.setKey(provider, key));
-handle("settings:clearKey", (_event, provider) => settings.clearKey(provider));
+handle("settings:setKey", (_event, provider, key) => {
+  settings.setKey(provider, key);
+  return settingsSnapshot();
+});
+handle("settings:clearKey", (_event, provider) => {
+  settings.clearKey(provider);
+  return settingsSnapshot();
+});
 
 handle("ai:models", () => ai.models());
 handle("ai:chat", async (event, payload) => {
@@ -184,14 +581,16 @@ handle("usage:add", (_event, entry) => store.addUsage(entry ?? {}));
 handle("usage:list", (_event, limit) => store.listUsage(limit));
 
 handle("shell:openExternal", (_event, url) => {
-  if (!/^https?:\/\//.test(String(url))) throw new Error("Only http(s) links can be opened.");
-  return shell.openExternal(url);
+  const safeUrl = safeHttpUrl(url);
+  if (!safeUrl) throw new Error("Only valid http(s) links can be opened.");
+  return shell.openExternal(safeUrl);
 });
 
 async function runSmoke(win) {
   const outDir = path.join(process.cwd(), "artifacts");
   fs.mkdirSync(outDir, { recursive: true });
   const shot = async (name) => {
+    if (process.env.LOOM_SMOKE_NO_SCREENSHOTS === "1") return;
     const image = await win.webContents.capturePage();
     fs.writeFileSync(path.join(outDir, name), image.toPNG());
   };
@@ -208,11 +607,59 @@ async function runSmoke(win) {
   };
 
   try {
+    console.log("SMOKE STORAGE BACKEND " + settingsSnapshot().secureStorageBackend);
     await sleep(1800);
     const probe = await js(
       `({ root: !!document.querySelector('#root'), shell: !!document.querySelector('.loom-shell'), rail: !!document.querySelector('.rail'), task: !!document.querySelector('.task-view'), title: document.title, text: document.body.innerText.slice(0, 160) })`,
     );
     if (!probe.shell || !probe.task) throw new Error("App shell not rendered: " + JSON.stringify(probe));
+
+    let rejectedInsecureOllama = false;
+    try { settings.normalizeOllamaUrl("http://192.0.2.1:11434"); }
+    catch { rejectedInsecureOllama = true; }
+    if (!rejectedInsecureOllama) throw new Error("Insecure remote HTTP Ollama endpoint was not rejected.");
+    const credentialUrlRejected = await js(
+      `window.loom.shell.openExternal("https://user:pass@example.com").then(() => false, () => true)`,
+    );
+    if (!credentialUrlRejected) throw new Error("External URLs containing embedded credentials were not rejected.");
+
+    const storageMarker = "loom-encrypted-storage-smoke-" + Date.now();
+    store.addMemory({ text: storageMarker });
+    const encryptedProfilePath = path.join(app.getPath("userData"), "loom-data.json");
+    const encryptedProfileText = fs.readFileSync(encryptedProfilePath, "utf8");
+    const encryptedProfile = JSON.parse(encryptedProfileText);
+    if (encryptedProfile.format !== "loom-encrypted-json-v2" || encryptedProfileText.includes(storageMarker)) {
+      throw new Error("Browsing history and AI data are not encrypted at rest.");
+    }
+    const decryptedProfile = readEncryptedJson(encryptedProfilePath, {});
+    if (!decryptedProfile.memory?.some((note) => note.text === storageMarker)) {
+      throw new Error("Encrypted profile data could not be decrypted after writing.");
+    }
+    const legacyProfilePath = path.join(app.getPath("userData"), "legacy-migration-smoke.json");
+    const legacyMarker = "loom-legacy-migration-smoke-" + Date.now();
+    fs.writeFileSync(legacyProfilePath, JSON.stringify({ marker: legacyMarker }), { mode: 0o600 });
+    await migrateLegacyJsonFile(legacyProfilePath);
+    const migratedProfile = readEncryptedJson(legacyProfilePath, {});
+    const migratedText = fs.readFileSync(legacyProfilePath, "utf8");
+    if (migratedProfile.marker !== legacyMarker || migratedText.includes(legacyMarker) ||
+        JSON.parse(migratedText).format !== "loom-encrypted-json-v2") {
+      throw new Error("Legacy plaintext profile data was not migrated to encrypted storage.");
+    }
+    fs.rmSync(legacyProfilePath, { force: true });
+    const smokeNote = store.listMemory().find((note) => note.text === storageMarker);
+    if (smokeNote) store.removeMemory(smokeNote.id);
+
+    settings.setPreference({ adBlockingAllowlist: settings.publicSettings().adBlockingAllowlist });
+    const encryptedSettingsPath = path.join(app.getPath("userData"), "settings.json");
+    const encryptedSettingsText = fs.readFileSync(encryptedSettingsPath, "utf8");
+    if (JSON.parse(encryptedSettingsText).format !== "loom-encrypted-json-v2") {
+      throw new Error("Browser settings are not encrypted at rest.");
+    }
+
+    if (process.env.LOOM_SMOKE_REQUIRE_ADBLOCK === "1") {
+      const protectionStatus = await js("window.loom && window.loom.settings.get().then((value) => value.adBlockingStatus)");
+      if (protectionStatus !== "ready") throw new Error(`Ad/tracker protection failed to initialize: ${protectionStatus ?? "unavailable"}`);
+    }
     await shot("smoke-home.png");
 
     await js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))");
@@ -222,16 +669,41 @@ async function runSmoke(win) {
     await sleep(300);
 
     await js(`window.__loomSmoke && window.__loomSmoke.navigate('https://example.com')`);
-    await waitFor(`window.__loomSmoke && window.__loomSmoke.state().loading === false && window.__loomSmoke.state().url.includes('example')`, "example.com load", 30_000).catch((error) => {
-      console.error("SMOKE NOTE:", error.message);
-    });
+    await waitFor(`window.__loomSmoke && window.__loomSmoke.state().loading === false && window.__loomSmoke.state().url.includes('example')`, "example.com load", 30_000);
     await sleep(700);
     await shot("smoke-web.png");
     const page = webContents.getAllWebContents().find((wc) => wc !== win.webContents && wc.getURL().includes("example"));
-    if (page) {
+    if (!page) throw new Error("Smoke navigation did not create an example.com web contents.");
+    if (process.env.LOOM_SMOKE_NO_SCREENSHOTS !== "1") {
       const image = await page.capturePage();
       fs.writeFileSync(path.join(outDir, "smoke-page.png"), image.toPNG());
     }
+
+    const siteAllowed = await js(`window.loom.protection.setSite("https://example.com", true)`);
+    if (!siteAllowed?.allowed || siteAllowed.host !== "example.com") {
+      throw new Error("Per-site Shields failed to add an allowlist exception.");
+    }
+    const siteRestored = await js(`window.loom.protection.setSite("https://example.com", false)`);
+    if (siteRestored?.allowed) throw new Error("Per-site Shields failed to restore blocking.");
+    if (settings.publicSettings().adBlockingAllowlist.includes("example.com")) {
+      throw new Error("Restored site protection still appears in the persistent allowlist.");
+    }
+
+    const privateSmokeWindow = await createWindow({ private: true });
+    await new Promise((resolve) => {
+      if (!privateSmokeWindow.webContents.isLoading()) return resolve();
+      privateSmokeWindow.webContents.once("did-finish-load", resolve);
+    });
+    const privateSiteAllowed = await privateSmokeWindow.webContents.executeJavaScript(
+      `window.loom.protection.setSite("https://example.com", true)`,
+    );
+    if (!privateSiteAllowed?.allowed) throw new Error("Private-window Shields could not add a temporary site exception.");
+    if (settings.publicSettings().adBlockingAllowlist.includes("example.com")) {
+      throw new Error("A private-window Shields exception leaked into regular browsing settings.");
+    }
+    const privateClosed = new Promise((resolve) => privateSmokeWindow.once("closed", resolve));
+    privateSmokeWindow.close();
+    await privateClosed;
 
     await js(`window.__loomSmoke && window.__loomSmoke.newTask()`);
     await sleep(700);
@@ -349,9 +821,7 @@ async function runSmoke(win) {
       await js(
         `window.__loomSmoke && window.__loomSmoke.ask('Open example.com in a browser tab and tell me the page title. Use a loom-action block.')`,
       );
-      await waitFor(`window.__loomSmoke && window.__loomSmoke.state().chatDone === true`, "action proposal", 300_000).catch(
-        (error) => console.error("SMOKE NOTE:", error.message),
-      );
+      await waitFor(`window.__loomSmoke && window.__loomSmoke.state().chatDone === true`, "action proposal", 300_000);
       await sleep(700);
       const after = await js(
         `({ tabs: [...document.querySelectorAll('.tab-pill')].map((t) => t.innerText.replace(/\\s+/g, ' ')), active: document.querySelector('.tab-pill.is-active')?.innerText, card: document.querySelector('.action-card')?.className, chat: document.querySelector('.msg-list')?.innerText.slice(0, 300) })`,
@@ -360,20 +830,17 @@ async function runSmoke(win) {
       await shot("smoke-action.png");
       const clicked = await js(`(() => { const b = document.querySelector('.action-run'); if (!b) return false; b.click(); return true; })()`);
       console.log("SMOKE ACTION CARD " + clicked);
+      if (!clicked) throw new Error("Expected the AI action proposal to include a Run button.");
       if (process.env.LOOM_SMOKE_AUTO === "1") {
         await sleep(2500);
-        await waitFor(`window.__loomSmoke && window.__loomSmoke.state().chatDone === true`, "auto action follow-up", 300_000).catch(
-          (error) => console.error("SMOKE NOTE:", error.message),
-        );
+        await waitFor(`window.__loomSmoke && window.__loomSmoke.state().chatDone === true`, "auto action follow-up", 300_000);
         await sleep(700);
         await shot("smoke-action-done.png");
         console.log("SMOKE AUTO CARD " + (await js(`document.querySelector('.action-card')?.className`)));
       } else if (clicked) {
         await sleep(2000);
         await shot("smoke-action-running.png");
-        await waitFor(`window.__loomSmoke && window.__loomSmoke.state().chatDone === true`, "action follow-up", 300_000).catch(
-          (error) => console.error("SMOKE NOTE:", error.message),
-        );
+        await waitFor(`window.__loomSmoke && window.__loomSmoke.state().chatDone === true`, "action follow-up", 300_000);
         await sleep(700);
         await shot("smoke-action-done.png");
       }
@@ -385,7 +852,7 @@ async function runSmoke(win) {
         `window.__loomSmoke && window.__loomSmoke.state().chatDone === true`,
         "AI response",
         300_000,
-      ).catch((error) => console.error("SMOKE NOTE:", error.message));
+      );
       await sleep(700);
       await shot("smoke-ai.png");
     }
@@ -402,20 +869,28 @@ async function runSmoke(win) {
     console.log("SMOKE OK " + JSON.stringify(probe));
     setTimeout(() => app.exit(0), 200);
   } catch (error) {
-    console.error("SMOKE FAIL: " + (error?.message ?? error));
+    console.error("SMOKE FAIL: " + (error?.stack ?? error?.message ?? error));
     await shot("smoke-fail.png").catch(() => {});
     app.exit(1);
   }
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  try {
+    await initializeSecureStorage(app.getPath("userData"));
+  } catch (error) {
+    dialog.showErrorBox("Loom secure storage unavailable", String(error?.message ?? error));
+    app.quit();
+    return;
+  }
+
   nativeTheme.on("updated", () => {
     for (const win of windows) {
       if (!win.isDestroyed()) win.setBackgroundColor(backgroundForTheme());
     }
   });
 
-  const win = createWindow();
+  const win = await createWindow();
   if (isSmoke) {
     win.webContents.on("console-message", (event) => {
       if (event.level === "error") console.error("RENDERER:", event.message);
@@ -428,7 +903,7 @@ app.whenReady().then(() => {
   }
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) void createWindow();
   });
 });
 

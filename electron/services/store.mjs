@@ -1,18 +1,14 @@
 import { app } from "electron";
-import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { readEncryptedJson, writeEncryptedJson } from "./secure-json.mjs";
 
 const file = () => path.join(app.getPath("userData"), "loom-data.json");
 let cache = null;
 
 function load() {
   if (cache) return cache;
-  try {
-    cache = JSON.parse(fs.readFileSync(file(), "utf8"));
-  } catch {
-    cache = {};
-  }
+  cache = readEncryptedJson(file(), {});
   cache.history ??= [];
   cache.threads ??= [];
   cache.memory ??= [];
@@ -26,8 +22,7 @@ function load() {
 }
 
 function persist() {
-  fs.mkdirSync(path.dirname(file()), { recursive: true });
-  fs.writeFileSync(file(), JSON.stringify(cache, null, 2), "utf8");
+  writeEncryptedJson(file(), cache);
 }
 
 export function addVisit({ url, title }) {

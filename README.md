@@ -1,130 +1,134 @@
-# Loom
+# Ordinal
 
-A quiet, minimal browser with an AI companion built into the frame. Real tabs,
-real pages, and an agent that works as a task beside them — locally or through a
-hosted model.
+**A private desktop browser with an integrated AI workspace.**
 
-![Loom](artifacts/smoke-home.png)
+Ordinal brings everyday browsing and task-oriented AI into one focused desktop environment. Browse real websites, work with page context, and keep research, conversations, and projects alongside the pages they belong to.
 
-## What's inside
+Built with Electron, Chromium, React, and TypeScript.
 
-- **Real browsing** — Chromium tabs via Electron `<webview>`, per-tab history,
-  favicons, find-in-page, zoom, popup handling, and a private window that wipes
-  its session on close.
-- **Tasks, not a sidebar** — answers live in tasks: a left rail gathers every
-  conversation, a slim tab strip keeps pages and tasks side by side, and a
-  quiet, centered composer floats on the canvas. Ask from any page to open a
-  page-grounded task.
-- **Loom companion** — the floating bubble answers about the current page and
-  expands into a task. Tasks read the page you came from, other tabs you mention
-  with `@`, and thread memory; responses stream and can be stopped.
-- **Multi-provider AI** — Ollama (local), OpenRouter, or Vercel AI Gateway.
-  Keys are encrypted at rest with the OS credential store and never reach the
-  renderer.
-- **Command bar** — `Ctrl/⌘ K` for tabs, tasks, actions, and skills.
-- **Natural-language omnibox** — URLs, searches, and questions are routed by
-  intent; asking Loom opens a task with your question.
-- **Skills** — summarize, explain, key points, find-an-answer, compare two tabs,
-  extract a table, and save-to-memory. Add your own in Settings.
-- **Projects** — give recurring work a home: pick a project in the composer and
-  its standing instructions ride along with every task inside it. Create and
-  edit projects in Your Loom.
-- **Agent browser actions** — Loom can open or read pages for you. With
-  **Ask first** it proposes an action card (Run or Skip) and then answers with
-  the page; **Skip confirmation** runs it on its own. One action per turn keeps
-  it calm and predictable.
-- **A monochrome shell with motion** — strict grayscale surfaces, black primary
-  actions, a conic border beam on the focused composer, a faint pinwheel on an
-  empty task, shimmering headings, a magnetic send button, and spring tab
-  transitions. Respects reduced-motion.
-- **Your Loom** — the avatar menu opens a profile with Activity, Memory, and
-  Projects. Activity shows tasks, pages, agent actions, estimated tokens, a
-  12-week heatmap, most-visited sites, and recent tasks. Memory is a searchable
-  notebook you can add to, edit, and prune. Everything stays local.
+[![CI](https://github.com/Vidzzzzz17/loom/actions/workflows/ci.yml/badge.svg)](https://github.com/Vidzzzzz17/loom/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-informational.svg)](LICENSE)
 
-## Run it
+---
 
-Requires Node 20+ (Windows, macOS, or Linux; key storage uses the OS
-credential store).
+## Product
+
+- **A real browser.** Chromium-powered tabs, navigation, history, find-in-page, zoom, favicons, and popup handling.
+- **An AI workspace beside the page.** Ask questions grounded in the current page, bring other tabs into context, and keep work organized as tasks.
+- **Provider choice.** Use a local Ollama model or connect supported hosted providers. Provider credentials are stored in the OS-backed secure-storage layer.
+- **Browser actions with controls.** Ask Ordinal to open or read pages. Choose whether actions require confirmation.
+- **Projects and memory.** Keep reusable instructions, notes, and related tasks together on the device.
+- **Privacy controls.** Private windows use isolated, temporary sessions. Website permissions are denied by default and require an explicit prompt.
+- **Network protection.** EasyList and EasyPrivacy-based filtering, including per-site controls.
+
+## Security and privacy
+
+Security is a design requirement, not a marketing guarantee. Ordinal applies layered protections to the Electron shell, remote website renderers, local data, and browser permissions.
+
+- Remote website content is treated as untrusted and does not receive the application's preload bridge or Node.js integration.
+- Privileged IPC is restricted to the trusted local application frame.
+- Website permissions are denied by default; supported requests require a secure top-level origin and user approval.
+- Application profile data and saved provider credentials are encrypted at rest with AES-256-GCM. The profile key is protected through Electron's asynchronous `safeStorage` integration with the operating-system credential store.
+- Existing profile data is migrated before normal startup. If encrypted profile data cannot be unlocked, Ordinal fails closed rather than replacing it with plaintext.
+- Linux installations should use GNOME Keyring or KWallet. The application warns when Electron reports the weaker `basic_text` fallback.
+- Private windows do not write browsing history, conversations, memory, projects, or usage into the regular application profile.
+
+**Important limitations:** private browsing is not anonymity. Websites, network operators, and internet providers can still observe connections. Chromium-managed cookies and site storage are not all covered by the application's encrypted JSON profile store. Hosted AI providers receive prompts and page context sent to them and apply their own privacy policies. Automated CI is not a security certification; keep the application and operating system updated and report suspected vulnerabilities privately.
+
+See [Security Policy](SECURITY.md) and [Security Model](docs/security-model.md).
+
+## Getting started
+
+### Requirements
+
+- Node.js 22.12 or newer
+- npm
+- Windows, macOS, or Linux
+- A supported OS credential store for protected local secrets
+
+### Install and run
 
 ```bash
-npm install
-npm run dev        # Vite dev server + Electron
+git clone https://github.com/Vidzzzzz17/loom.git Ordinal
+cd Ordinal
+npm ci
+npm run dev
 ```
 
-Or build once and start the packaged renderer:
+### Production build
 
 ```bash
+npm run typecheck
 npm run build
 npm start
 ```
 
-## AI setup
+### AI providers
 
-Open **Settings → Intelligence** (`Ctrl ,`).
+Open **Settings → Intelligence**.
 
-- **Ollama** (default) — running at `http://127.0.0.1:11434`; pick an installed
-  model. `qwen2.5-coder:1.5b` is a good small default.
-- **OpenRouter** — paste an API key; free models are listed.
-- **Vercel AI Gateway** — paste a `vck_…` key; models include GPT-5.3 Codex,
-  Claude Sonnet 4.5, and Gemini 2.5 Flash.
+- **Ollama** — local model endpoint; loopback HTTP is supported.
+- **OpenRouter** — connect with your provider API key.
+- **Vercel AI Gateway** — connect with your gateway key.
 
-Use **Test** on any provider to confirm connectivity.
+Remote Ollama endpoints must use HTTPS. Ordinal does not make hosted AI local: prompts and the page context you choose to submit are sent to the selected provider.
 
-## Shortcuts
+## Keyboard shortcuts
 
-| Keys | Action |
+| Shortcut | Action |
 | --- | --- |
-| `Ctrl/⌘ K` | Command bar |
+| `Ctrl/⌘ K` | Open command bar |
 | `Ctrl/⌘ T` | New task |
-| `Ctrl/⌘ L` | Focus omnibox (or open a website tab from a task) |
+| `Ctrl/⌘ L` | Focus the address bar |
 | `Ctrl/⌘ W` | Close tab |
-| `Ctrl/⌘ B` | Toggle the task rail |
-| `Ctrl/⌘ Shift N` | Private window |
+| `Ctrl/⌘ B` | Toggle task rail |
+| `Ctrl/⌘ Shift N` | Open private window |
 | `Ctrl/⌘ Shift T` | Reopen closed tab |
-| `Ctrl/⌘ 1…9` | Jump to tab |
+| `Ctrl/⌘ 1…9` | Switch to tab |
 | `Ctrl/⌘ [` / `]` | Back / forward |
 | `Ctrl/⌘ =` / `-` | Zoom |
 | `F5` / `Ctrl R` | Reload |
 | `Ctrl ,` | Settings |
-| `@` in the composer | Mention another tab |
+| `@` in the composer | Reference another tab |
 | `Esc` | Dismiss overlays |
 
-## Verify
+## Development
 
 ```bash
+npm ci
 npm run typecheck
-npm run smoke               # boots the app, captures artifacts/*.png
-LOOM_SMOKE_AI=1 npm run smoke       # also asks Loom about a page (needs Ollama)
-LOOM_SMOKE_ACTION=1 npm run smoke   # also proposes and runs one agent action
-LOOM_SMOKE_AUTO=1 LOOM_SMOKE_ACTION=1 npm run smoke   # auto-run the action
-LOOM_SMOKE_PROFILE=1 npm run smoke  # also fills a project and a memory note
+npm run build
+npm run smoke
 ```
 
-The smoke driver writes `artifacts/smoke-home.png`, `smoke-palette.png`,
-`smoke-web.png`, `smoke-page.png`, `smoke-task.png`, `smoke-bubble.png`,
-`smoke-settings.png`, `smoke-profile.png`, `smoke-profile-projects.png`,
-`smoke-profile-memory.png`, `smoke-project-pop.png`, `smoke-mode-pop.png`,
-`smoke-action*.png`, `smoke-dark.png`, and `smoke-dark-home.png`, and exits
-non-zero if the shell doesn't render.
+The smoke suite launches the Electron application in a controlled environment and checks the main browser flows. CI additionally runs the dependency audit and Linux secure-storage smoke test with a temporary GNOME Secret Service keyring.
 
-## Layout
+Optional smoke scenarios use the existing `LOOM_SMOKE_*` environment variable names for compatibility with the original test harness.
 
+## Repository map
+
+```text
+.
+├── .github/
+│   ├── ISSUE_TEMPLATE/     # Structured issue forms
+│   ├── workflows/          # Continuous integration
+│   └── dependabot.yml      # Dependency update policy
+├── docs/
+│   ├── architecture.md     # Application boundaries and data flow
+│   └── security-model.md   # Threat model and security controls
+├── electron/
+│   ├── main.mjs            # Windows, IPC, sessions, browser security
+│   ├── preload.cjs         # Narrow renderer bridge
+│   └── services/           # AI, settings, encrypted storage
+├── scripts/                # Development and smoke-test tooling
+└── src/
+    ├── components/         # Browser and workspace interface
+    ├── hooks/              # Stateful application behavior
+    └── lib/                # Intent, skills, rendering, utilities
 ```
-electron/
-  main.mjs            windows, IPC, webview hardening, smoke driver
-  preload.cjs         contextBridge API (window.loom)
-  services/
-    ai.mjs            provider streaming, system prompt, context limits
-    settings.mjs      encrypted keys, preferences
-    store.mjs         history, threads, memory, projects, usage
-src/
-  App.tsx             state, tabs/tasks, shortcuts, askLoom, agent actions
-  components/         TitleBar, TaskRail, TaskView, Composer,
-                      ContentToolbar, WebViewHost, Bubble,
-                      CommandBar, Settings, ProfilePanel
-  hooks/useChat.ts    streaming chat, projects, autonomy, action parsing
-  lib/                omnibox intent, skills, markdown, agent, stats
-  styles.css          monochrome tokens, motion, light + dark themes
-  styles-additions.css  projects, action cards, profile sheet
-```
+
+See [Architecture](docs/architecture.md) and [Contributing](CONTRIBUTING.md).
+
+## License
+
+Ordinal is distributed under the [MIT License](LICENSE). Third-party dependencies retain their own licenses and notices.

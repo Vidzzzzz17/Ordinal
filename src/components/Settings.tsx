@@ -32,8 +32,9 @@ interface SettingsModalProps {
 }
 
 const SECTIONS = [
-  { id: "stats", label: "Your Loom" },
+  { id: "stats", label: "Your Ordinal" },
   { id: "appearance", label: "Appearance" },
+  { id: "protection", label: "Protection" },
   { id: "ai", label: "Intelligence" },
   { id: "skills", label: "Skills" },
   { id: "memory", label: "Memory & data" },
@@ -190,7 +191,7 @@ export function SettingsModal({
         <div className="settings-head">
           <div>
             <div className="settings-title">Settings</div>
-            <div className="settings-sub">Loom {settings.version} · early preview</div>
+            <div className="settings-sub">Ordinal {settings.version} · preview</div>
           </div>
           <button type="button" className="settings-close" aria-label="Close" onClick={onClose}>
             <X size={16} />
@@ -206,7 +207,19 @@ export function SettingsModal({
           </nav>
           <div className="settings-content" ref={scrollRef}>
             <section id="stats" ref={(el) => { sectionRefs.current.stats = el; }}>
-              <SectionLabel>Your Loom</SectionLabel>
+              <SectionLabel>Your Ordinal</SectionLabel>
+              {!settings.secureStorageProtected && (
+                <div className="settings-card" role="status">
+                  <div className="setting-info" style={{ padding: "12px 0" }}>
+                    <div className="setting-name">Local encryption needs attention</div>
+                    <div className="setting-desc full">
+                      Current system keyring backend: {settings.secureStorageBackend}. Ordinal encrypts profile files,
+                      but this backend does not provide strong OS-backed protection. Configure a desktop credential
+                      store for stronger protection.
+                    </div>
+                  </div>
+                </div>
+              )}
               <div className="stats-grid">
                 {statsCards.map((card) => (
                   <div className="stat-card" key={card.label}>
@@ -317,6 +330,61 @@ export function SettingsModal({
               </div>
             </section>
 
+            <section id="protection" ref={(el) => { sectionRefs.current.protection = el; }}>
+              <SectionLabel>Privacy & protection</SectionLabel>
+              <div className="settings-card">
+                <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Block ads & trackers</div>
+                    <div className="setting-desc">Blocks ads and trackers at the network level. Regular windows also hide matching page elements; private windows keep filtering isolated. Lists refresh weekly when Ordinal starts.</div>
+                  </div>
+                  <Toggle
+                    checked={settings.adBlockingEnabled}
+                    label="Ad and tracker blocking"
+                    onChange={(value) => onPatch({ adBlockingEnabled: value })}
+                  />
+                </div>
+                {settings.adBlockingAllowlist.length > 0 && (
+                  <div className="setting-row">
+                    <div className="setting-info">
+                      <div className="setting-name">Sites with protection paused</div>
+                      <div className="setting-desc">These exceptions are shared by your regular windows. Private-window exceptions disappear when that window closes.</div>
+                      <div className="skill-list">
+                        {settings.adBlockingAllowlist.map((host) => (
+                          <div className="skill-item" key={host}>
+                            <div className="skill-item-name">{host}</div>
+                            <button
+                              type="button"
+                              className="btn btn-quiet"
+                              aria-label={`Restore protection on ${host}`}
+                              onClick={() => onPatch({ adBlockingAllowlist: settings.adBlockingAllowlist.filter((entry) => entry !== host) })}
+                            >
+                              Restore
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Protection status</div>
+                    <div className="setting-desc">
+                      {settings.adBlockingStatus === "ready"
+                        ? `Active · ${settings.adBlockingCount.toLocaleString()} requests blocked this run`
+                        : settings.adBlockingStatus === "loading"
+                          ? "Preparing filter lists…"
+                          : settings.adBlockingStatus === "disabled"
+                            ? "Ad and tracker blocking is turned off."
+                            : settings.adBlockingError || "Filter lists could not be loaded. Browsing remains available without blocking."}
+                    </div>
+                  </div>
+                  <span className={`status-dot ${settings.adBlockingStatus === "ready" ? "is-live" : settings.adBlockingStatus === "unavailable" ? "is-down" : ""}`} />
+                </div>
+              </div>
+            </section>
+
             <section id="ai" ref={(el) => { sectionRefs.current.ai = el; }}>
               <SectionLabel>Intelligence</SectionLabel>
               <div className="settings-card">
@@ -324,7 +392,7 @@ export function SettingsModal({
                   <div className="setting-info">
                     <div className="setting-name">Provider</div>
                     <div className="setting-desc">
-                      {models?.providers.find((provider) => provider.id === settings.provider)?.subtitle ?? "Choose where Loom's thinking happens."}
+                      {models?.providers.find((provider) => provider.id === settings.provider)?.subtitle ?? "Choose which AI provider Ordinal uses."}
                     </div>
                   </div>
                   <div className="segmented">
@@ -512,7 +580,7 @@ export function SettingsModal({
               <SectionLabel>Memory & data</SectionLabel>
               <div className="settings-card">
                 <div className="setting-desc full">
-                  Loom keeps recent pages, saved notes and past threads beside you — stored only on this PC.
+                  Ordinal keeps recent pages, saved notes and past threads beside you — stored only on this PC.
                 </div>
                 <div className="memory-list">
                   {memory.length === 0 && <div className="model-empty">Nothing saved yet. Use “Save to memory” on any page.</div>}
@@ -554,7 +622,7 @@ export function SettingsModal({
                     type="button"
                     className="btn"
                     onClick={() => {
-                      if (window.confirm("Clear Loom's memory notes?")) onClearMemory();
+                      if (window.confirm("Clear Ordinal's memory notes?")) onClearMemory();
                     }}
                   >
                     Clear memory
@@ -571,7 +639,7 @@ export function SettingsModal({
                     <LoomGlyph size={16} strokeWidth={1.6} />
                   </span>
                   <div>
-                    <div className="about-name">loom<span className="about-dot">.</span></div>
+                    <div className="about-name">ordinal<span className="about-dot">.</span></div>
                     <div className="about-tag">A browser that thinks alongside you.</div>
                   </div>
                 </div>

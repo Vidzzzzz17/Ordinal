@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
+      - name: Validate product metadata and repository docs
+        run: |
+          node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import { existsSync, readFileSync } from "node:fs";
+            const pkg = JSON.parse(readFileSync("package.json", "utf8"));
+            assert.equal(pkg.name, "ordinal-browser");
+            assert.equal(pkg.productName, "Ordinal");
+            assert.equal(pkg.license, "MIT");
+            assert.ok(readFileSync("index.html", "utf8").includes("<title>Ordinal</title>"));
+            for (const file of ["LICENSE", "SECURITY.md", "CONTRIBUTING.md", "docs/architecture.md", "docs/security-model.md", ".github/PULL_REQUEST_TEMPLATE.md", ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/feature_request.yml"]) {
+              assert.ok(existsSync(file), `Missing repository standard: ${file}`);
+            }
+          '
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check electron/main.mjs
+          node --check electron/preload.cjs
+          node --check electron/services/ai.mjs
+          node --check electron/services/settings.mjs
+          node --check electron/services/store.mjs
+          node --check electron/services/secure-json.mjs
+          node --check scripts/smoke.mjs
+
+      - name: Type-check renderer
+        run: npm run typecheck
+
+      - name: Build renderer
+        run: npm run build
+
+      - name: Download Electron binary
+        run: node -e "require('electron')"
+
+      - name: Configure Electron sandbox helper
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+
+      - name: Install Linux credential store for secure-storage tests
+        run: sudo apt-get update && sudo apt-get install -y gnome-keyring
+
+      - name: Run Electron smoke test with a session keyring
+        run: |
+          dbus-run-session -- bash -lc '
+            eval "$(printf "\\n" | gnome-keyring-daemon --unlock --components=secrets)"
+            LOOM_SMOKE_NO_SCREENSHOTS=1 LOOM_SMOKE_REQUIRE_ADBLOCK=1 xvfb-run -a npm run smoke
+          '

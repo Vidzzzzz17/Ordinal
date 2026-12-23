@@ -184,7 +184,7 @@ export function Composer({
             ref={textareaRef}
             rows={1}
             value={text}
-            placeholder={placeholder ?? "Give Loom a task or ask anything, @ for context"}
+            placeholder={placeholder ?? "Give Ordinal a task or ask anything, @ for context"}
             onChange={(event) => setText(event.target.value)}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
@@ -455,7 +455,7 @@ function AutonomyPicker({ autonomy, onSet }: { autonomy: Autonomy; onSet: (auton
             <ShieldCheck size={13} />
             <span className="mode-row-body">
               <span className="mode-row-name">Ask first</span>
-              <span className="mode-row-desc">Review each action before Loom opens or reads a page.</span>
+              <span className="mode-row-desc">Review each action before Ordinal opens or reads a page.</span>
             </span>
             {!auto && <Check size={12} />}
           </button>
@@ -471,7 +471,7 @@ function AutonomyPicker({ autonomy, onSet }: { autonomy: Autonomy; onSet: (auton
             <Zap size={13} />
             <span className="mode-row-body">
               <span className="mode-row-name">Skip confirmation</span>
-              <span className="mode-row-desc">Let Loom open and read pages on its own.</span>
+              <span className="mode-row-desc">Let Ordinal open and read pages on its own.</span>
             </span>
             {auto && <Check size={12} />}
           </button>

@@ -125,6 +125,12 @@ export interface ModelsState {
   ollama: { available: boolean; models: string[] };
 }
 
+export interface SiteProtectionState {
+  host: string;
+  allowed: boolean;
+  enabled: boolean;
+}
+
 export interface SettingsData {
   provider: "ollama" | "openrouter" | "gateway";
   model: string;
@@ -134,11 +140,18 @@ export interface SettingsData {
   sidebarOpen: boolean;
   sidebarWidth: number;
   bubbleEnabled: boolean;
+  adBlockingEnabled: boolean;
+  adBlockingAllowlist: string[];
+  adBlockingStatus: "loading" | "ready" | "disabled" | "unavailable";
+  adBlockingError?: string;
+  adBlockingCount: number;
   skills: { id: string; name: string; instruction: string }[];
   onboarded: boolean;
   openrouterKeySet: boolean;
   gatewayKeySet: boolean;
   version: string;
+  secureStorageBackend: string;
+  secureStorageProtected: boolean;
 }
 
 export interface ChatEvent {

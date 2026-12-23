@@ -9,10 +9,11 @@ import {
   Search,
   Settings2,
   ShieldCheck,
+  ShieldOff,
   Sparkles,
   X,
 } from "lucide-react";
-import type { HistoryEntry, Tab } from "../types";
+import type { HistoryEntry, SiteProtectionState, Tab } from "../types";
 import { classifyInput, displayUrl, hostOf, searchUrl } from "../lib/util";
 import { Favicon, IconButton, Kbd, modKey, useDismiss } from "./ui";
 
@@ -22,6 +23,8 @@ interface ContentToolbarProps {
   searchEngine: string;
   history: HistoryEntry[];
   focusToken: number;
+  siteProtection: SiteProtectionState | null;
+  onToggleSiteProtection: () => void;
   onBack: () => void;
   onForward: () => void;
   onReload: () => void;
@@ -39,6 +42,8 @@ export function ContentToolbar({
   searchEngine,
   history,
   focusToken,
+  siteProtection,
+  onToggleSiteProtection,
   onBack,
   onForward,
   onReload,
@@ -78,19 +83,35 @@ export function ContentToolbar({
       />
 
       <div className="ct-actions">
+        {siteProtection && (
+          <button
+            type="button"
+            className="ask-btn"
+            disabled={!siteProtection.enabled}
+            title={siteProtection.enabled
+              ? siteProtection.allowed
+                ? `Restore ad and tracker protection on ${siteProtection.host}`
+                : `Allow ads and trackers on ${siteProtection.host}`
+              : "Turn on global protection in Settings"}
+            onClick={onToggleSiteProtection}
+          >
+            {siteProtection.allowed ? <ShieldOff size={12} /> : <ShieldCheck size={12} />}
+            <span>{siteProtection.allowed ? "Shields off" : "Shields on"}</span>
+          </button>
+        )}
         {!privateMode && (
           <button type="button" className="ask-btn" onClick={onAskPage} title={`Ask about this page (${modKey()}B)`}>
             <Sparkles size={12} />
             <span>Ask</span>
           </button>
         )}
-        <div className="pop-wrap" ref={menuRef}>
-          <IconButton label="Menu" onClick={() => setMenuOpen((value) => !value)}>
-            <Ellipsis size={15} />
-          </IconButton>
-          {menuOpen && (
-            <div className="popover menu-pop">
-              {!privateMode && (
+        {!privateMode && (
+          <div className="pop-wrap" ref={menuRef}>
+            <IconButton label="Menu" onClick={() => setMenuOpen((value) => !value)}>
+              <Ellipsis size={15} />
+            </IconButton>
+            {menuOpen && (
+              <div className="popover menu-pop">
                 <button
                   type="button"
                   className="menu-row"
@@ -102,21 +123,21 @@ export function ContentToolbar({
                   <ShieldCheck size={14} /> New private window
                   <Kbd>{modKey()}⇧N</Kbd>
                 </button>
-              )}
-              <button
-                type="button"
-                className="menu-row"
-                onClick={() => {
-                  setMenuOpen(false);
-                  onOpenSettings();
-                }}
-              >
-                <Settings2 size={14} /> Settings
-                <Kbd>{modKey()},</Kbd>
-              </button>
-            </div>
-          )}
-        </div>
+                <button
+                  type="button"
+                  className="menu-row"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenSettings();
+                  }}
+                >
+                  <Settings2 size={14} /> Settings
+                  <Kbd>{modKey()},</Kbd>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

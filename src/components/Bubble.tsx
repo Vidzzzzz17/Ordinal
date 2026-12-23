@@ -71,7 +71,7 @@ export function Bubble({ open, onOpenChange, chat, settings, activeTab, onAsk, o
             <span className="brand-orb brand-orb-sm">
               <LoomGlyph size={12} strokeWidth={1.7} />
             </span>
-            <span className="bubble-title">Ask Loom</span>
+            <span className="bubble-title">Ask Ordinal</span>
             <span className="bubble-model">{settings.model || "auto"}</span>
             <button type="button" className="bubble-icon" aria-label="Open as task" onClick={onExpand}>
               <Maximize2 size={12} />
@@ -121,7 +121,7 @@ export function Bubble({ open, onOpenChange, chat, settings, activeTab, onAsk, o
             <input
               ref={inputRef}
               value={text}
-              placeholder={hasPage ? "Ask about this page…" : "Ask Loom anything…"}
+              placeholder={hasPage ? "Ask about this page…" : "Ask Ordinal anything…"}
               onChange={(event) => setText(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey) {
@@ -145,7 +145,7 @@ export function Bubble({ open, onOpenChange, chat, settings, activeTab, onAsk, o
       <button
         type="button"
         className={`bubble-orb ${open ? "is-open" : ""}`}
-        aria-label={open ? "Close Loom" : "Ask Loom"}
+        aria-label={open ? "Close Ordinal" : "Ask Ordinal"}
         onClick={() => onOpenChange(!open)}
       >
         <span className="orb-glow" />

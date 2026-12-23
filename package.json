@@ -1,10 +1,10 @@
 {
-  "name": "loom",
-  "productName": "Loom",
+  "name": "ordinal-browser",
+  "productName": "Ordinal",
   "version": "0.2.0",
   "private": true,
-  "description": "Loom — a browser that thinks alongside you",
-  "author": "Loom",
+  "description": "Ordinal — a private desktop browser with an integrated AI workspace",
+  "author": "Vidit Sharma",
   "type": "module",
   "main": "electron/main.mjs",
   "scripts": {
@@ -15,19 +15,21 @@
     "smoke": "npm run build && node scripts/smoke.mjs"
   },
   "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3",
     "framer-motion": "^15.0.2",
     "lucide-react": "^0.575.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.16.5",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "electron": "^45.6.1",
+    "electron": "^45.8.2",
     "typescript": "^5.8.3",
     "vite": "^8.1.5"
-  }
+  },
+  "license": "MIT"
 }

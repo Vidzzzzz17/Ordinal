@@ -7,6 +7,7 @@ import type {
   ModelsState,
   Project,
   SettingsData,
+  SiteProtectionState,
   Skill,
   Tab,
   ThreadSummary,
@@ -57,6 +58,7 @@ export default function App() {
   const [pagePinned, setPagePinned] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [siteProtection, setSiteProtection] = useState<SiteProtectionState | null>(null);
   const [bubbleOpen, setBubbleOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [omniboxFocus, setOmniboxFocus] = useState(0);
@@ -74,7 +76,7 @@ export default function App() {
 
   const chat = useChat(settings, {
     onMemorySaved: (note) => {
-      setToast(`Saved to Loom’s memory — “${note.slice(0, 60)}${note.length > 60 ? "…" : ""}”`);
+      setToast(`Saved to Ordinal’s memory — “${note.slice(0, 60)}${note.length > 60 ? "…" : ""}”`);
       window.loom?.memory.list().then(setMemory).catch(() => {});
     },
     resolveProject: (id) => (id ? projectsRef.current.find((project) => project.id === id) : undefined),
@@ -97,11 +99,36 @@ export default function App() {
   const webviewsRef = useRef(new Map<string, WebviewElement>());
   const closedTabsRef = useRef<string[]>([]);
   const zoomRef = useRef(1);
-  const privatePartitionRef = useRef(`loom-ephemeral-${Math.random().toString(36).slice(2, 8)}`);
 
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? tabs[0];
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
+
+  useEffect(() => {
+    if (!window.loom || activeTab.kind !== "web" || !(activeTab.url.startsWith("http://") || activeTab.url.startsWith("https://"))) {
+      setSiteProtection(null);
+      return;
+    }
+    let cancelled = false;
+    window.loom.protection.siteState(activeTab.url)
+      .then((value) => { if (!cancelled) setSiteProtection(value); })
+      .catch(() => { if (!cancelled) setSiteProtection(null); });
+    return () => { cancelled = true; };
+  }, [activeTab.id, activeTab.kind, activeTab.url]);
+
+  const toggleSiteProtection = useCallback(async () => {
+    if (!window.loom || !siteProtection || activeTab.kind !== "web") return;
+    try {
+      const next = await window.loom.protection.setSite(activeTab.url, !siteProtection.allowed);
+      setSiteProtection(next);
+      window.loom.settings.get().then(setSettings).catch(() => {});
+      setToast(next.allowed
+        ? `Ads and trackers are allowed on ${next.host}.`
+        : `Protection restored on ${next.host}.`);
+    } catch (error) {
+      setToast(String((error as Error)?.message ?? error));
+    }
+  }, [activeTab.kind, activeTab.url, siteProtection]);
 
   const chatDone =
     !chat.busy &&
@@ -690,10 +717,10 @@ export default function App() {
   useEffect(() => {
     document.title =
       activeTab.kind === "web" && activeTab.title
-        ? `${activeTab.title} — Loom`
+        ? `${activeTab.title} — Ordinal`
         : activeTab.kind === "task" && chat.thread.title !== "New task"
-          ? `${chat.thread.title} — Loom`
-          : "Loom";
+          ? `${chat.thread.title} — Ordinal`
+          : "Ordinal";
   }, [activeTab.kind, activeTab.title, chat.thread.title]);
 
   useEffect(() => {
@@ -756,12 +783,12 @@ export default function App() {
       }
       if (mod && event.shiftKey && key === "n") {
         event.preventDefault();
-        window.loom?.window.openPrivate();
+        if (!privateMode) window.loom?.window.openPrivate();
         return;
       }
       if (mod && event.key === ",") {
         event.preventDefault();
-        setSettingsOpen(true);
+        if (!privateMode) setSettingsOpen(true);
         return;
       }
       if (mod && key === "l") {
@@ -864,7 +891,7 @@ export default function App() {
     return (
       <div className="boot">
         <span className="boot-orb">✳</span>
-        <span className="boot-word">loom</span>
+        <span className="boot-word">ordinal</span>
       </div>
     );
   }
@@ -919,6 +946,8 @@ export default function App() {
                 searchEngine={settings.searchEngine}
                 history={recentHistory}
                 focusToken={omniboxFocus}
+                siteProtection={siteProtection}
+                onToggleSiteProtection={() => void toggleSiteProtection()}
                 onBack={backActive}
                 onForward={forwardActive}
                 onReload={reloadActive}
@@ -934,7 +963,7 @@ export default function App() {
               <WebViewHost
                 tabs={tabs}
                 activeId={activeTab.id}
-                partition={privateMode ? privatePartitionRef.current : "persist:loom"}
+                partition={privateMode ? window.loom!.privatePartition : "persist:loom"}
                 onUpdate={updateTab}
                 onRegister={registerWebview}
                 onRetry={retryTab}
