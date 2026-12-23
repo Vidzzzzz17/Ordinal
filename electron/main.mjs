@@ -8,6 +8,7 @@ import * as ai from "./services/ai.mjs";
 import * as settings from "./services/settings.mjs";
 import * as store from "./services/store.mjs";
 import * as passport from "./services/passport.mjs";
+import { parseBrowserImport, IMPORT_LIMITS } from "./services/migration.mjs";
 import { initializeSecureStorage, migrateLegacyJsonFile, readEncryptedJson } from "./services/secure-json.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -30,6 +31,7 @@ const siteAllowlistBySession = new Map();
 const siteFilterIdsBySession = new Map();
 const permissionGrantsBySession = new WeakMap();
 const privacyHeadersConfigured = new WeakSet();
+const pendingBrowserImports = new Map();
 // Core lists: general ads, privacy/tracking, and uBlock's broad network rules.
 // Keep annoyance/cookie-wall lists opt-in later; they can break site functionality.
 const AD_FILTER_LISTS = [
@@ -309,6 +311,7 @@ const PRIVATE_BLOCKED_CHANNELS = new Set([
   "projects:list", "projects:save", "projects:delete",
   "usage:add", "usage:list",
   "passport:get", "passport:update", "passport:export", "passport:delete",
+  "migration:select", "migration:commit",
 ]);
 
 function safeHttpUrl(value) {
@@ -606,6 +609,45 @@ handle("passport:get", () => passport.getPassport());
 handle("passport:update", (_event, patch) => passport.updatePassport(patch));
 handle("passport:export", () => passport.exportPassport());
 handle("passport:delete", () => passport.deletePassport());
+
+handle("migration:select", async (event) => {
+  const win = windowFrom(event);
+  const selection = await dialog.showOpenDialog(win, {
+    title: "Import browser data",
+    properties: ["openFile"],
+    filters: [{ name: "Browser exports", extensions: ["html", "htm", "json"] }],
+  });
+  if (selection.canceled || !selection.filePaths[0]) return null;
+  const selectedPath = selection.filePaths[0];
+  const stat = await fs.promises.stat(selectedPath);
+  if (!stat.isFile() || stat.size > IMPORT_LIMITS.maxFileBytes) {
+    throw new Error("Choose a browser export file smaller than 20 MB.");
+  }
+  const source = await fs.promises.readFile(selectedPath, "utf8");
+  const parsed = parseBrowserImport(source, path.basename(selectedPath));
+  const token = randomUUID();
+  pendingBrowserImports.set(token, { parsed, createdAt: Date.now() });
+  for (const [key, value] of pendingBrowserImports) {
+    if (Date.now() - value.createdAt > 10 * 60 * 1000) pendingBrowserImports.delete(key);
+  }
+  return {
+    token,
+    filename: path.basename(selectedPath),
+    bookmarks: parsed.bookmarks.length,
+    history: parsed.history.length,
+  };
+});
+handle("migration:commit", (_event, token) => {
+  const key = String(token ?? "");
+  const staged = pendingBrowserImports.get(key);
+  if (!staged || Date.now() - staged.createdAt > 10 * 60 * 1000) {
+    pendingBrowserImports.delete(key);
+    throw new Error("This import preview expired. Select the export file again.");
+  }
+  pendingBrowserImports.delete(key);
+  return store.importBrowserData(staged.parsed);
+});
+handle("bookmarks:list", (_event, limit) => store.listBookmarks(limit));
 
 handle("shell:openExternal", (_event, url) => {
   const safeUrl = safeHttpUrl(url);
