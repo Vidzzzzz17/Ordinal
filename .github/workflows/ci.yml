@@ -39,7 +39,7 @@ jobs:
             assert.equal(pkg.name, "ordinal-browser");
             assert.equal(pkg.productName, "Ordinal");
             assert.equal(pkg.license, "MIT");
-            assert.match(readFileSync("index.html", "utf8"), /<title>Ordinal<\\/title>/);
+            assert.ok(readFileSync("index.html", "utf8").includes("<title>Ordinal</title>"));
             for (const file of ["LICENSE", "SECURITY.md", "CONTRIBUTING.md", "docs/architecture.md", "docs/security-model.md", ".github/PULL_REQUEST_TEMPLATE.md", ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/feature_request.yml"]) {
               assert.ok(existsSync(file), `Missing repository standard: ${file}`);
             }
