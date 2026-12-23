@@ -95,6 +95,11 @@ contextBridge.exposeInMainWorld("loom", {
   browser: {
     openTab: (url) => invoke("browser:openTab", url),
   },
+  downloads: {
+    list: () => invoke("downloads:list"),
+    cancel: (id) => invoke("downloads:cancel", id),
+    reveal: (id) => invoke("downloads:reveal", id),
+  },
   shell: {
     openExternal: (url) => invoke("shell:openExternal", url),
   },
