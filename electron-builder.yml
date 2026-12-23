@@ -12,7 +12,11 @@ files:
   - README.md
 asar: true
 npmRebuild: false
-publish: null
+publish:
+  - provider: github
+    owner: Vidzzzzz17
+    repo: Ordinal
+    releaseType: release
 win:
   target:
     - target: nsis
