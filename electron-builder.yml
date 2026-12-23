@@ -39,14 +39,3 @@ mac:
   artifactName: ${productName}-${version}-mac-universal.${ext}
   hardenedRuntime: true
   gatekeeperAssess: true
-linux:
-  maintainer: Ordinal Browser Team
-  category: Network;WebBrowser;
-  target:
-    - target: AppImage
-      arch:
-        - x64
-    - target: deb
-      arch:
-        - x64
-  artifactName: ${productName}-${version}-linux-${arch}.${ext}
