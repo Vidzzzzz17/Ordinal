@@ -1,5 +1,17 @@
 import { randomUUID } from "node:crypto";
 
+export function normalizeBookmarkUrl(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw || raw.length > 8192) return "";
+  try {
+    const url = new URL(raw);
+    if ((url.protocol !== "http:" && url.protocol !== "https:") || !url.hostname || url.username || url.password) return "";
+    return url.href;
+  } catch {
+    return "";
+  }
+}
+
 export function createBookmarkStore({ getData, persist, normalizeUrl }) {
   if (typeof getData !== "function" || typeof persist !== "function" || typeof normalizeUrl !== "function") {
     throw new TypeError("Bookmark storage requires data, persistence, and URL normalization functions.");
