@@ -55,8 +55,8 @@ export function setKey(provider, key) {
   const s = readSettings();
   const trimmed = String(key ?? "").trim();
   if (!trimmed) return clearKey(provider);
-  if (!safeStorage.isEncryptionAvailable())
-    throw new Error("Credential encryption is unavailable on this machine.");
+  if (!secureStorageStatus().protected)
+    throw new Error("Configure a secure OS credential store before saving hosted AI keys.");
   s[field] = safeStorage.encryptString(trimmed).toString("base64");
   persist();
   return publicSettings();
