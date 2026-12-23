@@ -211,9 +211,9 @@ jobs:
             import { readFileSync } from "node:fs";
             const path = process.argv[2];
             const metadata = readFileSync(path, "utf8");
-            assert.match(metadata, /^version:\s*\\S+/m, "Updater metadata must declare a version");
+            assert.match(metadata, /^version:\s*\S+/m, "Updater metadata must declare a version");
             assert.match(metadata, /^files:\s*$/m, "Updater metadata must include downloadable files");
-            assert.match(metadata, /sha512:\s*\\S+/, "Updater metadata must include SHA-512 integrity data");
+            assert.match(metadata, /sha512:\s*\S+/, "Updater metadata must include SHA-512 integrity data");
             assert.match(metadata, /\.(?:exe|zip)/, "Updater metadata must reference an installable update package");
             console.log(`Validated ${path} for versioned automatic updates.`);
           NODE
