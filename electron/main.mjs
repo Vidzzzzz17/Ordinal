@@ -602,7 +602,10 @@ handle("projects:delete", (_event, id) => store.deleteProject(id));
 handle("usage:add", (_event, entry) => store.addUsage(entry ?? {}));
 handle("usage:list", (_event, limit) => store.listUsage(limit));
 
-handle("passport:get", () => passport.getPassport());\nhandle("passport:update", (_event, patch) => passport.updatePassport(patch));\nhandle("passport:export", () => passport.exportPassport());\nhandle("passport:delete", () => passport.deletePassport());
+handle("passport:get", () => passport.getPassport());
+handle("passport:update", (_event, patch) => passport.updatePassport(patch));
+handle("passport:export", () => passport.exportPassport());
+handle("passport:delete", () => passport.deletePassport());
 
 handle("shell:openExternal", (_event, url) => {
   const safeUrl = safeHttpUrl(url);
