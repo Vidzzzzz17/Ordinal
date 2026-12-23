@@ -805,6 +805,16 @@ export default function App() {
   }, [toast]);
 
   useEffect(() => {
+    if (!window.loom) return;
+    return window.loom.onDownloadEvent((event) => {
+      if (event.state === "started") setToast(`Downloading ${event.filename}…`);
+      else if (event.state === "completed") setToast(`Download saved: ${event.filename}`);
+      else if (event.state === "interrupted") setToast(`Download interrupted: ${event.filename}`);
+      else if (event.state === "cancelled") setToast(`Download cancelled: ${event.filename}`);
+    });
+  }, []);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
