@@ -10,7 +10,7 @@ mkdirSync(artifacts, { recursive: true });
 mkdirSync(userData, { recursive: true });
 
 const { default: electronPath } = await import("electron");
-const child = spawn(String(electronPath), ["."], {
+const child = spawn(String(electronPath), process.platform === "linux" ? ["--password-store=gnome-libsecret", "."] : ["."], {
   stdio: "inherit",
   env: {
     ...process.env,
