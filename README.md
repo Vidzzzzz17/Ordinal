@@ -1,6 +1,8 @@
 # Ordinal
 
-<img width="603" height="413" alt="Screenshot 2026-12-16 074819" src="https://github.com/user-attachments/assets/cec3329a-3fe3-4d01-a6ec-3f19ca39516b" />
+<img width="603" height="413" alt="Screenshot 2026-12-16 074819" src="https://github.com/user-attachments/assets/cec3329a-3fe3-4d01-a6ec-3f19ca39516b" /> <img width="622" height="420" alt="Screenshot 2026-12-16 074807" src="https://github.com/user-attachments/assets/47ce1b58-d3f0-4faf-abeb-2bfa98e5e7bb" /> <img width="627" height="430" alt="Screenshot 2026-12-16 074814" src="https://github.com/user-attachments/assets/31d05481-7412-4976-ab37-c7962d08c3cb" />
+
+
 
 **A private desktop browser with an integrated AI workspace.**
 
