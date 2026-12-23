@@ -120,6 +120,14 @@ function tableColumns(db, table) {
   return new Set(db.prepare(`PRAGMA table_info("${table}")`).all().map((row) => String(row.name)));
 }
 
+function allRows(db, sql) {
+  const statement = db.prepare(sql);
+  // Chromium stores timestamps as 64-bit microseconds. Read integers as BigInt
+  // so node:sqlite does not throw when values exceed Number.MAX_SAFE_INTEGER.
+  statement.setReadBigInts(true);
+  return statement.all();
+}
+
 function parseSqliteDatabase(db, filename) {
   const bookmarks = [];
   const history = [];
