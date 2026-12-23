@@ -53,6 +53,17 @@ assert.equal(bookmarks.remove(first.id), false);
 assert.deepEqual(bookmarks.list(), []);
 assert.ok(writes >= 3, "mutations should persist");
 
+// Editing a bookmark address is represented by adding the new URL and removing
+// the old record; both operations must preserve a single saved destination.
+const beforeAddressEdit = bookmarks.add({ url: "https://old.example/", title: "Editable page" });
+const afterAddressEdit = bookmarks.add({ url: "https://new.example/", title: "Editable page" });
+assert.notEqual(afterAddressEdit.id, beforeAddressEdit.id);
+assert.equal(bookmarks.remove(beforeAddressEdit.id), true);
+assert.equal(bookmarks.find("https://old.example/"), null);
+assert.equal(bookmarks.find("https://new.example/")?.id, afterAddressEdit.id);
+assert.equal(bookmarks.add({ url: "https://new.example/", title: "x".repeat(350) }).title.length, 300);
+bookmarks.remove(afterAddressEdit.id);
+
 // Limits are clamped and additions keep the newest 5,000 entries.
 for (let i = 0; i < 5005; i += 1) bookmarks.add({ url: `https://site-${i}.example/`, title: `Site ${i}` });
 assert.equal(bookmarks.list(0).length, 5000);
