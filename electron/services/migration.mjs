@@ -138,27 +138,27 @@ function parseSqliteDatabase(db, filename) {
     const places = tableColumns(db, "moz_places");
     const bookmarkTable = tableExists(db, "moz_bookmarks");
     if (bookmarkTable) {
-      const rows = db.prepare(`
+      const rows = allRows(db, `
         SELECT p.url AS url, COALESCE(b.title, p.title, p.url) AS title, b.dateAdded AS addedAt
         FROM moz_bookmarks b
         JOIN moz_places p ON p.id = b.fk
         WHERE b.type = 1 AND p.url IS NOT NULL
         ORDER BY b.dateAdded DESC
         LIMIT ${MAX_ENTRIES}
-      `).all();
+      `);
       for (const row of rows) {
         const url = safeUrl(row.url);
         if (url) bookmarks.push({ url, title: String(row.title ?? url).slice(0, 300), addedAt: normalizeTimestamp(row.addedAt) });
       }
     }
     if (places.has("last_visit_date")) {
-      const rows = db.prepare(`
+      const rows = allRows(db, `
         SELECT url, COALESCE(title, url) AS title, last_visit_date AS lastVisit
         FROM moz_places
         WHERE last_visit_date > 0
         ORDER BY last_visit_date DESC
         LIMIT ${MAX_ENTRIES}
-      `).all();
+      `);
       for (const row of rows) {
         const url = safeUrl(row.url);
         if (url) history.push({ url, title: String(row.title ?? url).slice(0, 300), ts: normalizeTimestamp(row.lastVisit) ?? Date.now() });
@@ -169,13 +169,13 @@ function parseSqliteDatabase(db, filename) {
 
   if (isChromium) {
     if (tableExists(db, "urls")) {
-      const rows = db.prepare(`
+      const rows = allRows(db, `
         SELECT url, COALESCE(title, url) AS title, last_visit_time AS lastVisit
         FROM urls
         WHERE last_visit_time > 0
         ORDER BY last_visit_time DESC
         LIMIT ${MAX_ENTRIES}
-      `).all();
+      `);
       for (const row of rows) {
         const url = safeUrl(row.url);
         if (url) history.push({ url, title: String(row.title ?? url).slice(0, 300), ts: normalizeTimestamp(row.lastVisit, true) ?? Date.now() });
