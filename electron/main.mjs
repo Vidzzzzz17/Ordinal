@@ -704,6 +704,9 @@ handle("migration:commit", (_event, token) => {
   return store.importBrowserData(staged.parsed);
 });
 handle("bookmarks:list", (_event, limit) => store.listBookmarks(limit));
+handle("bookmarks:add", (_event, bookmark) => store.addBookmark(bookmark ?? {}));
+handle("bookmarks:remove", (_event, id) => store.removeBookmark(id));
+handle("bookmarks:find", (_event, url) => store.findBookmark(url));
 
 handle("browser:openTab", (event, url) => {
   const safeUrl = safeHttpUrl(url);
