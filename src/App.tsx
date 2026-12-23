@@ -25,6 +25,7 @@ import { Bubble } from "./components/Bubble";
 import { CommandBar } from "./components/CommandBar";
 import { SettingsModal } from "./components/Settings";
 import { ProfilePanel } from "./components/ProfilePanel";
+import { SetupWizard } from "./components/SetupWizard";
 
 const makeTaskTab = (threadId?: string): Tab => ({
   id: uid(),
@@ -58,6 +59,7 @@ export default function App() {
   const [pagePinned, setPagePinned] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [siteProtection, setSiteProtection] = useState<SiteProtectionState | null>(null);
   const [bubbleOpen, setBubbleOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -686,6 +688,7 @@ export default function App() {
         if (cancelled) return;
         setSettings(value);
         setRailOpen(value.sidebarOpen);
+        setSetupOpen(!value.onboarded);
       })
       .catch(() => {});
     window.loom.ai.models().then((value) => !cancelled && setModels(value)).catch(() => {});
@@ -1037,6 +1040,22 @@ export default function App() {
           onNavigate={navigateActive}
           onAsk={(text) => void askLoom(text)}
           onRunSkill={(skill) => void askLoom(skill.name, { skill })}
+        />
+      )}
+
+      {setupOpen && settings && !privateMode && (
+        <SetupWizard
+          initialEngine={settings.searchEngine}
+          onComplete={async (searchEngine) => {
+            try {
+              const next = await window.loom!.settings.setPreference({ searchEngine, onboarded: true });
+              setSettings(next);
+              setSetupOpen(false);
+              setToast(`${searchEngine === "duckduckgo" ? "DuckDuckGo" : searchEngine === "google" ? "Google" : "Brave Search"} is now your search engine.`);
+            } catch (error) {
+              setToast(String((error as Error)?.message ?? error));
+            }
+          }}
         />
       )}
 
