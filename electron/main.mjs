@@ -11,6 +11,9 @@ import * as passport from "./services/passport.mjs";
 import { parseBrowserImportFiles, IMPORT_LIMITS } from "./services/migration.mjs";
 import { discoverInstalledBrowserProfiles } from "./services/browser-discovery.mjs";
 import { initializeSecureStorage, migrateLegacyJsonFile, readEncryptedJson } from "./services/secure-json.mjs";
+import electronUpdater from "electron-updater";
+
+const { autoUpdater } = electronUpdater;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isSmoke = process.env.LOOM_SMOKE === "1";
@@ -33,6 +36,84 @@ const siteFilterIdsBySession = new Map();
 const permissionGrantsBySession = new WeakMap();
 const privacyHeadersConfigured = new WeakSet();
 const downloadSessions = new WeakSet();
+const updateState = {
+  status: "idle",
+  currentVersion: app.getVersion(),
+  availableVersion: null,
+  percent: 0,
+  message: "Ordinal checks for updates automatically.",
+};
+
+function publishUpdateState(patch) {
+  Object.assign(updateState, patch);
+  for (const win of windows) {
+    if (!win.isDestroyed()) win.webContents.send("updates:status", { ...updateState });
+  }
+}
+
+async function checkForUpdates() {
+  if (!app.isPackaged || !["win32", "darwin"].includes(process.platform)) {
+    publishUpdateState({
+      status: "unavailable",
+      message: "Automatic updates are available in installed Windows and macOS builds.",
+    });
+    return { ...updateState };
+  }
+  publishUpdateState({ status: "checking", percent: 0, message: "Checking for a newer version…" });
+  try {
+    await autoUpdater.checkForUpdates();
+  } catch (error) {
+    publishUpdateState({
+      status: "error",
+      message: String(error?.message ?? error).slice(0, 240),
+    });
+  }
+  return { ...updateState };
+}
+
+autoUpdater.autoDownload = true;
+autoUpdater.autoInstallOnAppQuit = true;
+autoUpdater.allowPrerelease = false;
+autoUpdater.on("checking-for-update", () => {
+  publishUpdateState({ status: "checking", message: "Checking for a newer version…" });
+});
+autoUpdater.on("update-available", (info) => {
+  publishUpdateState({
+    status: "downloading",
+    availableVersion: info.version,
+    percent: 0,
+    message: `Ordinal ${info.version} is available. Downloading in the background…`,
+  });
+});
+autoUpdater.on("update-not-available", () => {
+  publishUpdateState({
+    status: "current",
+    availableVersion: null,
+    percent: 0,
+    message: "You're using the latest version of Ordinal.",
+  });
+});
+autoUpdater.on("download-progress", (progress) => {
+  publishUpdateState({
+    status: "downloading",
+    percent: Math.max(0, Math.min(100, Math.round(progress.percent))),
+    message: `Downloading update… ${Math.round(progress.percent)}%`,
+  });
+});
+autoUpdater.on("update-downloaded", (info) => {
+  publishUpdateState({
+    status: "downloaded",
+    availableVersion: info.version,
+    percent: 100,
+    message: `Ordinal ${info.version} is ready. Restart to install the update.`,
+  });
+});
+autoUpdater.on("error", (error) => {
+  publishUpdateState({
+    status: "error",
+    message: String(error?.message ?? error).slice(0, 240),
+  });
+});
 
 function configureDownloads(browserSession) {
   if (downloadSessions.has(browserSession)) return;
@@ -571,6 +652,15 @@ handle("app:info", (event) => ({
 }));
 
 handle("settings:get", () => settingsSnapshot());
+handle("updates:status", () => ({ ...updateState }));
+handle("updates:check", () => checkForUpdates());
+handle("updates:install", () => {
+  if (updateState.status !== "downloaded") {
+    throw new Error("There is no downloaded update ready to install.");
+  }
+  autoUpdater.quitAndInstall(false, true);
+  return true;
+});
 handle("protection:siteState", (event, url) => {
   const win = windowFrom(event);
   return siteProtectionState(win.webContents.session, Boolean(win.__loomPrivate), url);
@@ -1106,6 +1196,7 @@ app.whenReady().then(async () => {
   });
 
   const win = await createWindow();
+  if (!isSmoke) setTimeout(() => { void checkForUpdates(); }, 12_000);
   if (isSmoke) {
     win.webContents.on("console-message", (event) => {
       if (event.level === "error") console.error("RENDERER:", event.message);
