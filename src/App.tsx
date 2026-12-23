@@ -4,6 +4,7 @@ import type {
   ChatAction,
   HistoryEntry,
   MemoryNote,
+  DownloadRecord,
   ModelsState,
   Project,
   SettingsData,
@@ -26,6 +27,7 @@ import { CommandBar } from "./components/CommandBar";
 import { SettingsModal } from "./components/Settings";
 import { ProfilePanel } from "./components/ProfilePanel";
 import { SetupWizard } from "./components/SetupWizard";
+import { DownloadsPanel } from "./components/DownloadsPanel";
 
 const makeTaskTab = (threadId?: string): Tab => ({
   id: uid(),
@@ -71,6 +73,8 @@ export default function App() {
   const [memory, setMemory] = useState<MemoryNote[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [downloadsOpen, setDownloadsOpen] = useState(false);
+  const [downloads, setDownloads] = useState<DownloadRecord[]>([]);
   const [profileTab, setProfileTab] = useState<"activity" | "memory" | "projects">("activity");
 
   const projectsRef = useRef<Project[]>(projects);
@@ -806,19 +810,31 @@ export default function App() {
 
   useEffect(() => {
     if (!window.loom) return;
+    if (!privateMode) window.loom.downloads.list().then(setDownloads).catch(() => {});
     return window.loom.onDownloadEvent((event) => {
+      if (!privateMode && event.id) {
+        setDownloads((previous) => {
+          const next = previous.filter((entry) => entry.id !== event.id);
+          return [event, ...next].slice(0, 100);
+        });
+      }
       if (event.state === "started") setToast(`Downloading ${event.filename}…`);
       else if (event.state === "completed") setToast(`Download saved: ${event.filename}`);
       else if (event.state === "interrupted") setToast(`Download interrupted: ${event.filename}`);
       else if (event.state === "cancelled") setToast(`Download cancelled: ${event.filename}`);
     });
-  }, []);
+  }, [privateMode]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       const webview = () => webviewsRef.current.get(activeIdRef.current);
+      if (mod && key === "j") {
+        event.preventDefault();
+        if (!privateMode) setDownloadsOpen((value) => !value);
+        return;
+      }
       if (mod && key === "k") {
         event.preventDefault();
         setPaletteOpen((value) => !value);
@@ -1011,6 +1027,7 @@ export default function App() {
                 onAskPage={askPage}
                 onOpenSettings={() => setSettingsOpen(true)}
                 onNewPrivate={() => window.loom?.window.openPrivate()}
+                onOpenDownloads={() => setDownloadsOpen(true)}
                 isBookmarked={Boolean(activeBookmarkId)}
                 onToggleBookmark={() => void toggleBookmark()}
               />
@@ -1161,6 +1178,18 @@ export default function App() {
         />
       )}
 
+      {downloadsOpen && !privateMode && (
+        <DownloadsPanel
+          downloads={downloads}
+          onClose={() => setDownloadsOpen(false)}
+          onCancel={(id) => {
+            window.loom?.downloads.cancel(id).then(() => setToast("Download cancelled")).catch((error) => setToast(String((error as Error)?.message ?? error)));
+          }}
+          onReveal={(id) => {
+            window.loom?.downloads.reveal(id).catch((error) => setToast(String((error as Error)?.message ?? error)));
+          }}
+        />
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
