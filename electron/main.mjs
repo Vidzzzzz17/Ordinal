@@ -614,11 +614,13 @@ handle("passport:delete", () => passport.deletePassport());
 
 handle("migration:discover", async (event) => {
   windowFrom(event);
-  discoveredBrowserProfiles.clear();
+  for (const [key, value] of discoveredBrowserProfiles) {
+    if (Date.now() - value.discoveredAt > 10 * 60 * 1000) discoveredBrowserProfiles.delete(key);
+  }
   const found = await discoverInstalledBrowserProfiles();
   return found.map((profile) => {
     const id = randomUUID();
-    discoveredBrowserProfiles.set(id, profile);
+    discoveredBrowserProfiles.set(id, { ...profile, discoveredAt: Date.now() });
     return {
       id,
       browser: profile.browser,
@@ -633,7 +635,7 @@ handle("migration:select-discovered", async (event, profileIds) => {
   if (!Array.isArray(profileIds) || profileIds.length < 1 || profileIds.length > IMPORT_LIMITS.maxFiles) {
     throw new Error(`Choose between 1 and ${IMPORT_LIMITS.maxFiles} detected browser profiles.`);
   }
-  const profiles = profileIds.map((id) => discoveredBrowserProfiles.get(String(id))).filter(Boolean);
+  const profiles = profileIds.map((id) => discoveredBrowserProfiles.get(String(id))).filter((profile) => profile && Date.now() - profile.discoveredAt <= 10 * 60 * 1000);
   if (profiles.length !== profileIds.length) throw new Error("The detected profile list expired. Scan again.");
   const files = [...new Set(profiles.flatMap((profile) => profile.files))];
   if (files.length > IMPORT_LIMITS.maxFiles) throw new Error(`Choose profiles containing no more than ${IMPORT_LIMITS.maxFiles} data files.`);
