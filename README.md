@@ -6,7 +6,7 @@ Ordinal brings everyday browsing and task-oriented AI into one focused desktop e
 
 Built with Electron, Chromium, React, and TypeScript.
 
-[![CI](https://github.com/Vidzzzzz17/loom/actions/workflows/ci.yml/badge.svg)](https://github.com/Vidzzzzz17/loom/actions/workflows/ci.yml)
+[![CI](https://github.com/Vidzzzzz17/ordinal/actions/workflows/ci.yml/badge.svg)](https://github.com/Vidzzzzz17/loom/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-informational.svg)](LICENSE)
 
 ---
@@ -49,7 +49,7 @@ See [Security Policy](SECURITY.md) and [Security Model](docs/security-model.md).
 ### Install and run
 
 ```bash
-git clone https://github.com/Vidzzzzz17/loom.git Ordinal
+git clone https://github.com/Vidzzzzz17/ordinal.git Ordinal
 cd Ordinal
 npm ci
 npm run dev
@@ -63,7 +63,11 @@ npm run build
 npm start
 ```
 
-### AI providers
+### Importing from another browser
+
+Open **Settings → Memory & data → Bring your browser data**. Ordinal supports Netscape-format bookmark exports (`.html` / `.htm`) from browsers such as Chrome, Edge, and Firefox, plus supported JSON exports containing `bookmarks` and/or `history` arrays. Select an export to preview its contents, then explicitly confirm the import. Imported bookmarks and recent history are stored locally in the encrypted application data store. Passwords, cookies, open tabs, extensions, and active sessions are not imported.
+
+## AI providers
 
 Open **Settings → Intelligence**.
 
