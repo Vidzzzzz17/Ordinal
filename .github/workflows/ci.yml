@@ -76,6 +76,7 @@ jobs:
           node --check electron/services/bookmarks.mjs
           node --check electron/services/site-permissions.mjs
           node --check electron/services/update-controller.mjs
+          node --check electron/services/update-controller.mjs
           node --check electron/services/secure-json.mjs
           node --check electron/services/passport.mjs
           node --check electron/services/browser-discovery.mjs
@@ -83,9 +84,11 @@ jobs:
           node --check scripts/test-migration.mjs
           node --check scripts/test-browser-managers.mjs
           node --check scripts/test-updates.mjs
+          node --check scripts/test-updates.mjs
           node --check scripts/smoke.mjs
           npm run test:migration
           npm run test:browser-managers
+          npm run test:updates
           npm run test:updates
 
       - name: Type-check renderer
@@ -147,15 +150,18 @@ jobs:
           node --check electron/services/store.mjs
           node --check electron/services/bookmarks.mjs
           node --check electron/services/site-permissions.mjs
+          node --check electron/services/update-controller.mjs
           node --check electron/services/secure-json.mjs
           node --check electron/services/passport.mjs
           node --check electron/services/browser-discovery.mjs
           node --check electron/services/migration.mjs
           node --check scripts/test-migration.mjs
           node --check scripts/test-browser-managers.mjs
+          node --check scripts/test-updates.mjs
           node --check scripts/smoke.mjs
           npm run test:migration
           npm run test:browser-managers
+          npm run test:updates
 
       - name: Type-check renderer
         run: npm run typecheck
