@@ -12,7 +12,26 @@ import type {
   UsageEntry,
 } from "./types";
 
-export interface PassportProfile {\n  version: 1;\n  displayName: string;\n  bio: string;\n  locale: string;\n  createdAt: number;\n  updatedAt: number;\n}\n\ninterface LoomBridge {
+export interface PassportProfile {
+  version: 1;
+  displayName: string;
+  username: string;
+  bio: string;
+  locale: string;
+  avatarDataUrl: string | null;
+  profileVisibility: boolean;
+  customization: {
+    accentColor: string;
+    surface: "ivory" | "paper" | "midnight";
+    header: "lavender" | "solid" | "minimal";
+    typography: "modern" | "editorial";
+    cornerStyle: "rounded" | "soft" | "classic";
+  };
+  createdAt: number;
+  updatedAt: number;
+}
+
+interface LoomBridge {
   platform: string;
   private: boolean;
   privatePartition: string;
@@ -85,7 +104,7 @@ export interface PassportProfile {\n  version: 1;\n  displayName: string;\n  bio
   };
   passport: {
     get: () => Promise<PassportProfile>;
-    update: (patch: Partial<Pick<PassportProfile, "displayName" | "bio" | "locale">>) => Promise<PassportProfile>;
+    update: (patch: Partial<Pick<PassportProfile, "displayName" | "username" | "bio" | "locale" | "avatarDataUrl" | "profileVisibility">> & { customization?: Partial<PassportProfile["customization"]> }) => Promise<PassportProfile>;
     export: () => Promise<string>;
     delete: () => Promise<boolean>;
   };
