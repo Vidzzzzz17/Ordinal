@@ -35,6 +35,7 @@ jobs:
           node --check electron/services/ai.mjs
           node --check electron/services/settings.mjs
           node --check electron/services/store.mjs
+          node --check electron/services/secure-json.mjs
           node --check scripts/smoke.mjs
 
       - name: Type-check renderer
