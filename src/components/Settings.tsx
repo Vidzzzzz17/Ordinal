@@ -13,7 +13,7 @@ import {
   Info,
 } from "lucide-react";
 import type { MemoryNote, ModelsState, SettingsData, Skill } from "../types";
-import type { BrowserBookmark, BrowserImportPreview, DetectedBrowserProfile } from "../bridge";
+import type { BrowserBookmark, BrowserImportPreview, DetectedBrowserProfile, UpdateState } from "../bridge";
 import { allSkills } from "../lib/skills";
 import { HEAT_WEEKS, buildHeat, topHosts } from "../lib/stats";
 import { hostOf, timeAgo } from "../lib/util";
@@ -72,6 +72,8 @@ export function SettingsModal({
   const [importBusy, setImportBusy] = useState(false);
   const [importMessage, setImportMessage] = useState("");
   const [bookmarks, setBookmarks] = useState<BrowserBookmark[]>([]);
+  const [updateState, setUpdateState] = useState<UpdateState | null>(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
   const [stats, setStats] = useState<{
     pages: number;
     tasks: number;
@@ -102,6 +104,50 @@ export function SettingsModal({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!window.loom) return;
+    let alive = true;
+    const unsubscribe = window.loom.updates.onStatus((state) => {
+      if (alive) setUpdateState(state);
+    });
+    window.loom.updates.status().then((state) => {
+      if (alive) setUpdateState(state);
+    }).catch(() => {});
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const checkForUpdates = async () => {
+    if (!window.loom || updateBusy) return;
+    setUpdateBusy(true);
+    try {
+      setUpdateState(await window.loom.updates.check());
+    } catch (error) {
+      setUpdateState((current) => current ? {
+        ...current,
+        status: "error",
+        message: String((error as Error)?.message ?? error),
+      } : null);
+    } finally {
+      setUpdateBusy(false);
+    }
+  };
+
+  const installUpdate = async () => {
+    if (!window.loom) return;
+    try {
+      await window.loom.updates.install();
+    } catch (error) {
+      setUpdateState((current) => current ? {
+        ...current,
+        status: "error",
+        message: String((error as Error)?.message ?? error),
+      } : null);
+    }
+  };
 
   useEffect(() => {
     setModelDraft(settings.model);
@@ -797,6 +843,29 @@ export function SettingsModal({
                   <div><span>Engine</span><span>Chromium (Electron)</span></div>
                   <div><span>AI</span><span>Ollama · OpenRouter · AI Gateway</span></div>
                   <div><span>Privacy</span><span>Local-first. Tasks and notes live on this PC.</span></div>
+                </div>
+                <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Software updates</div>
+                    <div className="setting-desc" role="status" aria-live="polite">
+                      {updateState?.message ?? "Ordinal checks for updates automatically."}
+                    </div>
+                    {updateState?.status === "downloading" && (
+                      <div className="setting-desc">{updateState.percent}% downloaded</div>
+                    )}
+                  </div>
+                  {updateState?.status === "downloaded" ? (
+                    <button type="button" className="btn btn-primary" onClick={installUpdate}>Restart to update</button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={updateBusy || updateState?.status === "checking" || updateState?.status === "downloading" || updateState?.status === "unavailable"}
+                      onClick={checkForUpdates}
+                    >
+                      {updateBusy || updateState?.status === "checking" ? "Checking…" : updateState?.status === "downloading" ? "Downloading…" : "Check for updates"}
+                    </button>
+                  )}
                 </div>
               </div>
             </section>
