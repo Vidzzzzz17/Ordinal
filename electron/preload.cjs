@@ -24,6 +24,12 @@ contextBridge.exposeInMainWorld("loom", {
   app: {
     info: () => invoke("app:info"),
   },
+  updates: {
+    status: () => invoke("updates:status"),
+    check: () => invoke("updates:check"),
+    install: () => invoke("updates:install"),
+    onStatus: (callback) => listen("updates:status", callback),
+  },
   settings: {
     get: () => invoke("settings:get"),
     setPreference: (patch) => invoke("settings:setPreference", patch),
