@@ -208,6 +208,16 @@ export function SettingsModal({
           <div className="settings-content" ref={scrollRef}>
             <section id="stats" ref={(el) => { sectionRefs.current.stats = el; }}>
               <SectionLabel>Your Loom</SectionLabel>
+              {!settings.secureStorageProtected && (
+                <div className="settings-card" role="status">
+                  <div className="settings-card-title">Local encryption needs attention</div>
+                  <div className="settings-card-copy">
+                    Current system keyring backend: {settings.secureStorageBackend}. Loom encrypts profile files,
+                    but this backend does not provide strong OS-backed protection. Configure a desktop credential
+                    store for stronger protection.
+                  </div>
+                </div>
+              )}
               <div className="stats-grid">
                 {statsCards.map((card) => (
                   <div className="stat-card" key={card.label}>
