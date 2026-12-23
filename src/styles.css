@@ -3267,3 +3267,149 @@ button:disabled {
   .downloads-panel { max-height: calc(100vh - 20px); }
   .download-meta { gap: 4px 7px; }
 }
+
+
+/* ---- What's new / in-app changelog ---- */
+.whats-new-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 125;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(12, 12, 11, 0.3);
+  backdrop-filter: blur(9px);
+  animation: fade-in 0.16s ease-out;
+}
+.whats-new-panel {
+  width: min(660px, 100%);
+  max-height: min(760px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  box-shadow: var(--shadow-pop);
+}
+.whats-new-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 24px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.whats-new-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+}
+.whats-new-mark {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.whats-new-eyebrow {
+  margin: 0 0 5px !important;
+  color: var(--ink-3) !important;
+  font-size: 9px !important;
+  font-weight: 650;
+  letter-spacing: .12em;
+}
+.whats-new-heading h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 620;
+  letter-spacing: -.035em;
+}
+.whats-new-heading div > p:last-child {
+  margin: 5px 0 0;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+.whats-new-list {
+  overflow: auto;
+  padding: 4px 24px 10px;
+}
+.whats-new-item {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 12px;
+  padding: 17px 0;
+  border-bottom: 1px solid var(--line);
+}
+.whats-new-item:last-child { border-bottom: 0; }
+.whats-new-marker {
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  color: var(--ink-2);
+}
+.whats-new-date {
+  margin: 0 0 5px;
+  color: var(--ink-3);
+  font-size: 10px;
+  letter-spacing: .025em;
+}
+.whats-new-copy h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+.whats-new-description {
+  max-width: 540px;
+  margin: 6px 0 9px;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+.whats-new-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.whats-new-tags span {
+  padding: 3px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--ink-3);
+  font-size: 9.5px;
+}
+.whats-new-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 10px;
+}
+.whats-new-foot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.whats-new-foot a:hover { color: var(--ink); }
+@media (max-width: 560px) {
+  .whats-new-overlay { padding: 10px; }
+  .whats-new-panel { max-height: calc(100vh - 20px); }
+  .whats-new-head, .whats-new-list { padding-left: 16px; padding-right: 16px; }
+  .whats-new-foot { padding-left: 16px; padding-right: 16px; }
+}
