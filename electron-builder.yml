@@ -16,7 +16,7 @@ publish:
   - provider: github
     owner: Vidzzzzz17
     repo: Ordinal
-    releaseType: release
+    releaseType: draft
 win:
   target:
     - target: nsis
