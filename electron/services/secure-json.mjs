@@ -4,6 +4,12 @@ import path from "node:path";
 
 const FORMAT = "loom-encrypted-json-v1";
 
+export function secureStorageStatus() {
+  const available = safeStorage.isEncryptionAvailable();
+  const backend = typeof safeStorage.getSelectedStorageBackend === "function" ? safeStorage.getSelectedStorageBackend() : "unknown";
+  return { backend, protected: available && backend !== "basic_text" && backend !== "unknown" };
+}
+
 export function readEncryptedJson(filePath, fallback) {
   let raw;
   try {
