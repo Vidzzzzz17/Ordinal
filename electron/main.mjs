@@ -331,10 +331,15 @@ app.on("web-contents-created", (_event, contents) => {
   if (contents.getType() !== "webview") return;
   // Remote pages may browse only to ordinary web URLs. Keep file:, data:,
   // javascript:, and custom-protocol navigations out of the browser surface.
-  contents.on("will-navigate", (event, url) => {
+  contents.on("will-navigate", (event, details) => {
+    const url = typeof details === "string" ? details : details?.url;
     if (url !== "about:blank" && !safeHttpUrl(url)) event.preventDefault();
   });
-  contents.on("will-redirect", (event, url) => {
+  contents.on("will-redirect", (event, details) => {
+    // Redirect events may include subframes; leave those alone and constrain
+    // only top-level document redirects to avoid breaking embedded content.
+    if (details && typeof details === "object" && details.isMainFrame === false) return;
+    const url = typeof details === "string" ? details : details?.url;
     if (url !== "about:blank" && !safeHttpUrl(url)) event.preventDefault();
   });
   contents.setWindowOpenHandler(({ url }) => {
