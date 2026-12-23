@@ -7,6 +7,7 @@ import { ElectronBlocker, parseFilters } from "@ghostery/adblocker-electron";
 import * as ai from "./services/ai.mjs";
 import * as settings from "./services/settings.mjs";
 import * as store from "./services/store.mjs";
+import * as passport from "./services/passport.mjs";
 import { initializeSecureStorage, migrateLegacyJsonFile, readEncryptedJson } from "./services/secure-json.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -286,7 +287,7 @@ const PRIVATE_BLOCKED_CHANNELS = new Set([
   "threads:list", "threads:save", "threads:get", "threads:delete",
   "memory:add", "memory:list", "memory:update", "memory:remove", "memory:clear",
   "projects:list", "projects:save", "projects:delete",
-  "usage:add", "usage:list",
+  "usage:add", "usage:list",\n  "passport:get", "passport:update", "passport:export", "passport:delete",
 ]);
 
 function safeHttpUrl(value) {
@@ -578,7 +579,7 @@ handle("projects:save", (_event, project) => store.saveProject(project ?? {}));
 handle("projects:delete", (_event, id) => store.deleteProject(id));
 
 handle("usage:add", (_event, entry) => store.addUsage(entry ?? {}));
-handle("usage:list", (_event, limit) => store.listUsage(limit));
+handle("usage:list", (_event, limit) => store.listUsage(limit));\n\nhandle("passport:get", () => passport.getPassport());\nhandle("passport:update", (_event, patch) => passport.updatePassport(patch));\nhandle("passport:export", () => passport.exportPassport());\nhandle("passport:delete", () => passport.deletePassport());
 
 handle("shell:openExternal", (_event, url) => {
   const safeUrl = safeHttpUrl(url);
