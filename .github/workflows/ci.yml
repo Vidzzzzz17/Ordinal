@@ -5,6 +5,10 @@ on:
   push:
     branches: [main, feat/passport-profile-backend]
 
+concurrency:
+  group: ordinal-ci-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
