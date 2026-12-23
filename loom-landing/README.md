@@ -1,15 +1,19 @@
-# Ordinal download page
+# Ordinal website
 
-Run `node generate.cjs` to regenerate the static pages and `node check.cjs` to verify routes, assets, and anchor targets. Run `node preview.cjs` and open http://127.0.0.1:3087. Serve the site over HTTPS in production. The browser uses the Web Crypto API to verify downloads, which requires a secure context such as HTTPS or localhost.
+This folder contains the recovered static Ordinal Browser website.
 
-## Prepare a release
+## Local development
 
-1. Build the Windows and Android apps in the sibling `loom` folder.
-2. Run `node ../loom/scripts/package-downloads.cjs` here to split the two apps into 8 MiB files and update both manifests.
-3. Run `node prepare-downloads.cjs` to validate byte counts and SHA-256 hashes before serving `dist`.
-4. For a source-only deployment, first publish the release parts to your own HTTPS file host and set `ORDINAL_DOWNLOAD_BASE` to the URL of that directory. Deploying a prepared `dist` directly needs no external file host.
+Run `node generate.cjs` to regenerate the static pages, then `node check.cjs` to validate routes, local links, assets and anchor targets. Run `node preview.cjs` and open http://127.0.0.1:3087.
 
-The tour shows screenshots of the app rendered at desktop and phone widths. The mobile view is a layout preview.
+## Downloads
 
-The site follows the main page types and navigation of [Dia](https://www.diabrowser.com/) with original Ordinal content, platform guides and release history. The controls and transitions take cues from [Skiper UI](https://skiper-ui.com/components) and [Bluma](https://bluma.design/). Pip is an original SVG illustration inspired by the black-and-white artwork at [Notioly](https://www.notioly.com/). Icon and font notices are in `dist/credits.txt`.
+The website links to the canonical [Ordinal GitHub Releases](https://github.com/Vidzzzzz17/Ordinal/releases) page for published Windows and macOS installers. The site does not host stale installer binaries or rely on an old split-file manifest. Add a platform download to a release only when its asset has been built and verified.
 
+## Deployment
+
+Vercel builds the static routes with `node generate.cjs && node check.cjs` and serves `dist`. Installer packaging is intentionally not part of the website build; browser release workflows remain separate.
+
+## Design credits
+
+The site contains original Ordinal copy and artwork. Icon and font notices are in `dist/credits.txt`.
