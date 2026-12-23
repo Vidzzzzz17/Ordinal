@@ -5,8 +5,10 @@ on:
   push:
     branches: [main, feat/passport-profile-backend]
 
+# Keep push and pull_request runs in separate groups. They share the same
+# branch name, but cancelling one event can leave the other matrix incomplete.
 concurrency:
-  group: ordinal-ci-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: ordinal-ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -50,7 +52,7 @@ jobs:
             }
           '
 
-      - name: Check JavaScript syntax
+      - name: Check JavaScript syntax and migration tests
         run: |
           node --check electron/main.mjs
           node --check electron/preload.cjs
@@ -59,6 +61,7 @@ jobs:
           node --check electron/services/store.mjs
           node --check electron/services/secure-json.mjs
           node --check electron/services/passport.mjs
+          node --check electron/services/browser-discovery.mjs
           node --check electron/services/migration.mjs
           node --check scripts/test-migration.mjs
           node --check scripts/smoke.mjs
@@ -89,9 +92,9 @@ jobs:
           '
 
   cross-platform:
-    name: Build on ${{ matrix.os }}
+    name: Build and test on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -114,7 +117,7 @@ jobs:
       - name: Audit dependencies
         run: npm audit --audit-level=high
 
-      - name: Check JavaScript syntax
+      - name: Check JavaScript syntax and migration tests
         run: |
           node --check electron/main.mjs
           node --check electron/preload.cjs
@@ -123,7 +126,11 @@ jobs:
           node --check electron/services/store.mjs
           node --check electron/services/secure-json.mjs
           node --check electron/services/passport.mjs
+          node --check electron/services/browser-discovery.mjs
+          node --check electron/services/migration.mjs
+          node --check scripts/test-migration.mjs
           node --check scripts/smoke.mjs
+          npm run test:migration
 
       - name: Type-check renderer
         run: npm run typecheck
