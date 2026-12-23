@@ -246,7 +246,10 @@ async function createWindow({ private: isPrivate = false } = {}) {
   const privatePartition = isPrivate ? `loom-private-${randomUUID()}` : null;
   const browserPartition = privatePartition ?? "persist:loom";
   const browserSession = session.fromPartition(browserPartition);
-  await applyAdBlocking(browserSession, settings.publicSettings().adBlockingEnabled, isPrivate);
+  // Never hold the browser window hostage to a remote filter-list fetch. The
+  // session starts immediately; protection becomes active as soon as the cached
+  // or freshly downloaded engine is ready, and the UI reports its loading state.
+  void applyAdBlocking(browserSession, settings.publicSettings().adBlockingEnabled, isPrivate);
   configureSitePermissions(browserSession);
   const win = new BrowserWindow({
     width: 1440,
