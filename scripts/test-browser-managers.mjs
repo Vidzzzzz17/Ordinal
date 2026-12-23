@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createBookmarkStore } from "../electron/services/bookmarks.mjs";
+import { createBookmarkStore, normalizeBookmarkUrl } from "../electron/services/bookmarks.mjs";
 import {
   SITE_PERMISSION_TYPES,
   listPermissionGrants,
@@ -7,25 +7,13 @@ import {
   revokePermissionGrant,
 } from "../electron/services/site-permissions.mjs";
 
-function normalizeStoredUrl(value) {
-  const raw = String(value ?? "").trim();
-  if (!raw || raw.length > 8192) return "";
-  try {
-    const url = new URL(raw);
-    if (!["http:", "https:"].includes(url.protocol) || !url.hostname || url.username || url.password) return "";
-    return url.href;
-  } catch {
-    return "";
-  }
-}
-
 // Exercise the exact bookmark operations used by the encrypted app store.
 const data = { bookmarks: [] };
 let writes = 0;
 const bookmarks = createBookmarkStore({
   getData: () => data,
   persist: () => { writes += 1; },
-  normalizeUrl: normalizeStoredUrl,
+  normalizeUrl: normalizeBookmarkUrl,
 });
 
 assert.deepEqual(bookmarks.list(), []);
