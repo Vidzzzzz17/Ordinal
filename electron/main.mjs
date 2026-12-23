@@ -624,6 +624,16 @@ async function runSmoke(win) {
     if (!decryptedProfile.memory?.some((note) => note.text === storageMarker)) {
       throw new Error("Encrypted profile data could not be decrypted after writing.");
     }
+    const legacyProfilePath = path.join(app.getPath("userData"), "legacy-migration-smoke.json");
+    const legacyMarker = "loom-legacy-migration-smoke-" + Date.now();
+    fs.writeFileSync(legacyProfilePath, JSON.stringify({ marker: legacyMarker }), { mode: 0o600 });
+    const migratedProfile = readEncryptedJson(legacyProfilePath, {});
+    const migratedText = fs.readFileSync(legacyProfilePath, "utf8");
+    if (migratedProfile.marker !== legacyMarker || migratedText.includes(legacyMarker) ||
+        JSON.parse(migratedText).format !== "loom-encrypted-json-v1") {
+      throw new Error("Legacy plaintext profile data was not migrated to encrypted storage.");
+    }
+    fs.rmSync(legacyProfilePath, { force: true });
     const smokeNote = store.listMemory().find((note) => note.text === storageMarker);
     if (smokeNote) store.removeMemory(smokeNote.id);
 
