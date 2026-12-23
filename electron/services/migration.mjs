@@ -3,7 +3,7 @@ import path from "node:path";
 
 const MAX_ENTRIES = 5000;
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
-const MAX_FILES = 8;
+const MAX_FILES = 16;
 
 function decodeEntities(value) {
   return String(value ?? "")
