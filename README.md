@@ -53,7 +53,8 @@ renderers without Node.js integration or a preload bridge. Website permissions
 are denied by default; camera/microphone, geolocation, and notifications require
 a top-level secure-origin request and an explicit prompt. Grants are limited to
 the current browser session. Loom also applies a restrictive Content Security
-Policy to its local application UI.
+Policy to its local application UI, sends Do Not Track and Global Privacy Control
+signals, and trims cross-site referrers to their origin.
 
 Browser settings, history, conversations, projects, and saved memory are
 encrypted at rest using Electron's `safeStorage` integration. Existing
