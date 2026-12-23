@@ -683,6 +683,37 @@ async function runSmoke(win) {
       throw new Error("Browser settings are not encrypted at rest.");
     }
 
+    const passportSmoke = await js(`(async () => {
+      const api = window.loom.passport;
+      const marker = "ordinal-passport-smoke-" + Date.now();
+      const updated = await api.update({
+        displayName: marker,
+        username: "ordinal_smoke",
+        profileVisibility: true,
+        customization: { accentColor: "#79648C" },
+      });
+      const exported = await api.export();
+      const valid = updated.displayName === marker &&
+        updated.username === "ordinal_smoke" &&
+        updated.customization.accentColor === "#79648C" &&
+        exported.includes(marker);
+      await api.delete();
+      const cleared = await api.get();
+      return { valid, cleared: cleared.displayName === "" && cleared.username === "" && cleared.profileVisibility === false };
+    })()`);
+    if (!passportSmoke?.valid || !passportSmoke?.cleared) {
+      throw new Error("Ordinal Passport persistence, export, or reset smoke test failed.");
+    }
+    const passportFilePath = path.join(app.getPath("userData"), "passport.json");
+    const passportFileText = fs.readFileSync(passportFilePath, "utf8");
+    if (passportFileText.includes("ordinal_smoke") || passportFileText.includes("ordinal-passport-smoke")) {
+      throw new Error("Ordinal Passport data was written in plaintext.");
+    }
+    const passportInvalidPatchRejected = await js(
+      `window.loom.passport.update({ unexpectedField: true }).then(() => false, () => true)`,
+    );
+    if (!passportInvalidPatchRejected) throw new Error("Ordinal Passport accepted an unknown profile field.");
+
     if (process.env.LOOM_SMOKE_REQUIRE_ADBLOCK === "1") {
       const protectionStatus = await js("window.loom && window.loom.settings.get().then((value) => value.adBlockingStatus)");
       if (protectionStatus !== "ready") throw new Error(`Ad/tracker protection failed to initialize: ${protectionStatus ?? "unavailable"}`);
