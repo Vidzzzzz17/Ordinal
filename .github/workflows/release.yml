@@ -1,0 +1,95 @@
+name: Release installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ordinal-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Package ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows x64
+            os: windows-latest
+            args: --win nsis --x64
+          - platform: macOS universal
+            os: macos-latest
+            args: --mac dmg zip --universal
+          - platform: Linux x64
+            os: ubuntu-latest
+            args: --linux AppImage deb --x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Audit production dependency tree
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Build renderer
+        run: npm run build
+
+      - name: Build native installer
+        shell: bash
+        run: npx --yes electron-builder@26.0.12 --config electron-builder.yml ${{ matrix.args }}
+
+      - name: Verify installer outputs and generate checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d release
+          find release -maxdepth 1 -type f -size +1M -print
+          case "${{ runner.os }}" in
+            Windows)
+              find release -maxdepth 1 -type f -name '*.exe' -size +1M | grep .
+              ;;
+            macOS)
+              find release -maxdepth 1 -type f -name '*.dmg' -size +1M | grep .
+              find release -maxdepth 1 -type f -name '*.zip' -size +1M | grep .
+              hdiutil verify release/*.dmg
+              ;;
+            Linux)
+              find release -maxdepth 1 -type f -name '*.AppImage' -size +1M | grep .
+              find release -maxdepth 1 -type f -name '*.deb' -size +1M | grep .
+              dpkg-deb --info release/*.deb
+              ;;
+          esac
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            powershell -NoProfile -Command "Get-ChildItem release -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { \"$($_.Hash)  $($_.Path | Split-Path -Leaf)\" } | Set-Content release/SHA256SUMS.txt"
+          else
+            (cd release && shasum -a 256 * > SHA256SUMS.txt)
+          fi
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ordinal-${{ runner.os }}-${{ runner.arch }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
