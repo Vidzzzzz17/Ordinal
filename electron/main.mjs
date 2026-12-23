@@ -44,14 +44,16 @@ function configureDownloads(browserSession) {
       event.preventDefault();
       return;
     }
+    item.pause();
     const filename = path.basename(item.getFilename() || "download");
     void dialog.showSaveDialog(win, { title: "Save download", defaultPath: filename })
       .then(({ canceled, filePath }) => {
-        if (canceled || !filePath || item.isDestroyed()) {
-          if (!item.isDestroyed()) item.cancel();
+        if (canceled || !filePath || item.isDone()) {
+          if (!item.isDone()) item.cancel();
           return;
         }
         item.setSavePath(filePath);
+        item.resume();
         const send = (state) => {
           if (!win.isDestroyed()) win.webContents.send("browser:download-event", {
             state,
@@ -67,7 +69,7 @@ function configureDownloads(browserSession) {
       })
       .catch((error) => {
         console.error("DOWNLOAD DIALOG:", error);
-        if (!item.isDestroyed()) item.cancel();
+        if (!item.isDone()) item.cancel();
       });
   });
 }
