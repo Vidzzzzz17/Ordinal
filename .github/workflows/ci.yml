@@ -9,9 +9,10 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  verify-linux:
+    name: Linux security and Electron smoke tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,6 +74,13 @@ jobs:
       - name: Install Linux credential store for secure-storage tests
         run: sudo apt-get update && sudo apt-get install -y gnome-keyring
 
+      - name: Run Electron smoke test with a session keyring
+        run: |
+          dbus-run-session -- bash -lc '
+            eval "$(printf "\\n" | gnome-keyring-daemon --unlock --components=secrets)"
+            LOOM_SMOKE_NO_SCREENSHOTS=1 LOOM_SMOKE_REQUIRE_ADBLOCK=1 xvfb-run -a npm run smoke
+          '
+
   cross-platform:
     name: Build on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -118,10 +126,3 @@ jobs:
 
       - name: Download Electron binary
         run: node -e "require('electron')"
-
-      - name: Run Electron smoke test with a session keyring
-        run: |
-          dbus-run-session -- bash -lc '
-            eval "$(printf "\\n" | gnome-keyring-daemon --unlock --components=secrets)"
-            LOOM_SMOKE_NO_SCREENSHOTS=1 LOOM_SMOKE_REQUIRE_ADBLOCK=1 xvfb-run -a npm run smoke
-          '
