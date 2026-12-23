@@ -1,5 +1,7 @@
 # Ordinal
 
+<img width="603" height="413" alt="Screenshot 2026-12-16 074819" src="https://github.com/user-attachments/assets/cec3329a-3fe3-4d01-a6ec-3f19ca39516b" />
+
 **A private desktop browser with an integrated AI workspace.**
 
 Ordinal brings everyday browsing and task-oriented AI into one focused desktop environment. Browse real websites, work with page context, and keep research, conversations, and projects alongside the pages they belong to.
