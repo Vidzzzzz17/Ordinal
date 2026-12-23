@@ -6,8 +6,8 @@ const routes = new Set();
 const appLogos = require("./app-logos.cjs");
 const siteName = "Ordinal Browser";
 const workspace = process.env.ORDINAL_WORKSPACE_STAGE === "1";
-const repo = "https://github.com/vidit5791/loom";
-const branch = repo + "/tree/loom/windows-android-0.2.0";
+const repo = "https://github.com/Vidzzzzz17/Ordinal";
+const branch = repo;
 const link = (url, text, cls = "") =>
   '<a class="' + cls + '" href="' + url + '">' + text + "</a>";
 const cta = link(
@@ -34,7 +34,7 @@ const groups = {
     ["students", "Students"],
     ["plans", "Plans"],
     ["windows", "Windows"],
-    ["android", "Android"],
+    ["macos", "macOS"],
     ["download", "Download"],
   ],
   Resources: [
@@ -96,7 +96,7 @@ function page(route, title, content, cls = "") {
   const html =
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
     (route ? title + " — " + siteName : siteName) +
-    '</title><meta property="og:site_name" content="' + siteName + '"><meta name="description" content="Ordinal Browser for Windows and Android. Split two websites, search open tabs and ask a model you choose."><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/site.css"></head><body id="top" class="' +
+    '</title><meta property="og:site_name" content="' + siteName + '"><meta name="description" content="Ordinal Browser for Windows and macOS. Split two websites, search open tabs and ask a model you choose."><link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/site.css"></head><body id="top" class="' +
     cls +
     '">' +
     nav +
@@ -150,10 +150,10 @@ const features = [
     "commands",
   ],
   [
-    "Android",
-    "Keep tabs within reach",
-    "Tap the count in the bottom bar to open your drawer. On a phone, split pages stack vertically.",
-    "drawer",
+    "macOS",
+    "A focused home for open pages",
+    "Keep your tabs organized, move between pages quickly and use split view to compare two websites.",
+    "ordinal",
   ],
   [
     "Private windows",
@@ -261,7 +261,7 @@ page(
   "A browser for Windows and Android",
   '<section class="splash"><h1>Two pages. One train of thought.</h1><button id="tour" aria-label="Play the Ordinal tour"><img src="/ordinal.jpg" alt="Ordinal on Coral Reef"><span>▶ &nbsp; Watch the tour</span></button><div class="arc">' +
     cta +
-    "<small>Ordinal Browser for Windows and Android</small></div></section>" +
+    "<small>Ordinal Browser for Windows and macOS</small></div></section>" +
     '<dialog id="film" aria-label="Ordinal tour"><button id="dismiss" data-icon="x" aria-label="Close tour"></button><img id="frame" src="/ordinal.jpg" alt="Ordinal browser"><div><button id="prev" data-icon="arrow-left" aria-label="Previous slide"></button><span id="subtitle"></span><button id="play" aria-label="Pause tour">Pause</button><button id="next" data-icon="arrow-right" aria-label="Next slide"></button></div></dialog>' +
     walk +
     rail +
@@ -576,7 +576,7 @@ for (const [i, [v, title, desc, sub, copy, pic, body]] of releases.entries()) {
   page(issueUrl(v).slice(1, -1), title, issue, "journal");
   if (!i) page("release-notes/latest", title, issue, "journal");
 }
-const platforms = { windows: "Windows", android: "Android" };
+const platforms = { windows: "Windows", macos: "macOS" };
 function logEntry(row, os) {
   const [v, title, desc, sub, copy, , body] = row;
   return (
@@ -613,7 +613,7 @@ for (const key of ["", ...Object.keys(platforms)]) {
     .map((r) => {
       const targets = key ? [key] : Object.keys(platforms);
       return (
-        logEntry(r, platforms[key] || "Windows + Android") +
+        logEntry(r, platforms[key] || "Windows + macOS") +
         '<div class="links">' +
         targets
           .map((k) =>
@@ -649,8 +649,8 @@ for (const key of ["", ...Object.keys(platforms)]) {
             .replace("</h2>", "</h1>") +
           "<p>" +
           (key === "android"
-            ? "Android uses the system WebView. The current APK is a debug build for Android 9 and later."
-            : "Windows uses Chromium through Electron. The current portable build is unsigned and requires 64-bit Windows.") +
+            ? "The macOS universal package and its signing status are described in the relevant release notes."
+            : "The Windows installer and its signing status are described in the relevant release notes.") +
           "</p>" +
           cta +
           "</section>" +
@@ -709,7 +709,7 @@ doc("security", "Security", [
   ],
   [
     "Preview limitations",
-    "The Windows release is unsigned, and Android uses a debug signature. Manual updates are required. " +
+    "Signing and notarization status can vary by release. Check the current release notes and published verification details before installing. " +
       link("/security/bulletins/", "Read security bulletins →"),
   ],
 ]);
@@ -731,7 +731,7 @@ const privacySections = [
   ],
   [
     "Private windows",
-    "Windows uses a temporary session. Android uses a separate process and clears private cookies, cache and web storage when entering and leaving a session. After an interruption, data may remain until the next private launch. Websites and your network can still see visits.",
+    "Private windows use a temporary session. Websites and your network can still see visits.",
   ],
   [
     "Using Ask",
@@ -756,8 +756,8 @@ doc("trust", "Trust center", [
   ],
   [
     "Check a download",
-    "The download page compares the assembled file against the size and SHA-256 in its release manifest. The digest checks file consistency. The preview has no verified publisher signature. " +
-      link("/downloads/manifest.json", "View checksums →"),
+    "The GitHub Releases page is the source for published installers and any release checksums or verification details. " +
+      link(repo + "/releases", "View Ordinal releases →"),
   ],
   [
     "Read the limits",
@@ -786,9 +786,9 @@ doc("termsofuse", "Preview use", [
 doc("help", "Help", [
   [
     "Install Ordinal",
-    "Choose your platform on the " +
+    "Choose Windows or macOS on the " +
       link("/download/", "download page") +
-      ". The Windows file runs as a portable app. Android needs version 9 or newer. Both are test builds.",
+      ". Review the release notes for platform requirements and signing status.",
   ],
   [
     "Arrange a split",
@@ -818,18 +818,16 @@ function platformCard(key) {
   const name = platforms[key];
   return (
     '<article><span data-icon="' +
-    (key === "windows" ? "monitor" : "smartphone") +
+    "monitor" +
     '"></span><h2>' +
     name +
     "</h2><p>" +
     (key === "windows"
-      ? "64-bit Windows · Portable EXE<br>Unsigned preview"
-      : "Android 9 or later · APK<br>Debug-signed preview") +
-    '</p><button data-icon="download" class="button" data-download="' +
-    key +
-    '">Download for ' +
+      ? "Windows installer · See release assets"
+      : "Universal macOS installer · See release assets") +
+    '</p><a class="button" href="' + repo + '/releases">View ' +
     name +
-    "</button>" +
+    " release assets</a>" +
     link("/" + key + "/", "See " + name + " details →") +
     "</article>"
   );
@@ -875,8 +873,8 @@ for (const [key, name] of Object.entries(platforms))
       name +
       "</h1><p>" +
       (key === "windows"
-        ? "64-bit portable app · Unsigned EXE"
-        : "Android 9 or later · Debug-signed APK") +
+        ? "Windows installer · See current release assets"
+        : "Universal macOS installer · See current release assets") +
       '</p><button data-icon="download" class="button" data-download="' +
       key +
       '">Download for ' +
@@ -887,8 +885,8 @@ for (const [key, name] of Object.entries(platforms))
       picture(key === "windows" ? "ordinal" : "phone", name) +
       "<p>" +
       (key === "windows"
-        ? "Launch the portable file to open the browser. Updates are manual."
-        : "Use the bottom bar to open tabs and the More menu to stack two pages. This preview does not download files from websites.") +
+        ? "Download the current Windows installer from the Ordinal GitHub Releases page. Review the release notes before installing."
+        : "Install the universal macOS package from the Ordinal GitHub Releases page. Review the release notes for the supported macOS version and signing status.") +
       "</p>" +
       link("/help/", "Installation help →") +
       "</section>",
@@ -928,10 +926,10 @@ const specials = {
   ],
   about: [
     "Meet Ordinal.",
-    "A Windows and Android browser with painted tabs and three companions. Meet Pip, Miso and Fig.",
+    "A desktop browser built around focused browsing, split view and useful tab controls.",
     "orchard",
-    "From Loom to Ordinal",
-    "A warm sidebar and a single search field carried over from the first builds. The latest release adds paired pages, reusable drafts and command search. " +
+    "Designed around the open page",
+     "A focused browser interface keeps your pages, search and useful actions close at hand. " +
       link("/release-notes/", "Read field notes →"),
   ],
   careers: [
