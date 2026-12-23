@@ -26,7 +26,7 @@ function parseBookmarksHtml(source) {
   while ((match = anchor.exec(source)) && bookmarks.length < MAX_ENTRIES) {
     const attrs = match[1];
     const href = attrs.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
-    const url = safeUrl(href?.[1] ?? href?.[2] ?? href?.[3]);
+    const url = safeUrl(decodeEntities(href?.[1] ?? href?.[2] ?? href?.[3]));
     if (!url) continue;
     const title = decodeEntities(match[2].replace(/<[^>]*>/g, "").trim()).slice(0, 300) || url;
     const added = attrs.match(/\badd_date\s*=\s*["']?(\d+)/i);
