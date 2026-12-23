@@ -77,7 +77,7 @@ for browser-engine updates, endpoint security, or careful permission choices.
 
 ## Run it
 
-Requires Node 20+ (Windows, macOS, or Linux; key storage uses the OS
+Requires Node 22.12+ (Windows, macOS, or Linux; key storage uses the OS
 credential store).
 
 ```bash
