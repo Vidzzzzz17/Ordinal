@@ -649,6 +649,13 @@ handle("migration:commit", (_event, token) => {
 });
 handle("bookmarks:list", (_event, limit) => store.listBookmarks(limit));
 
+handle("browser:openTab", (event, url) => {
+  const safeUrl = safeHttpUrl(url);
+  if (!safeUrl) throw new Error("Only valid http(s) links can be opened.");
+  windowFrom(event).webContents.send("loom:open-tab", safeUrl);
+  return true;
+});
+
 handle("shell:openExternal", (_event, url) => {
   const safeUrl = safeHttpUrl(url);
   if (!safeUrl) throw new Error("Only valid http(s) links can be opened.");
