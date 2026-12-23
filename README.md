@@ -13,6 +13,8 @@ Built with Electron, Chromium, React, and TypeScript.
 
 ## Product
 
+Ordinal's public product overview and expanded feature copy are maintained in [`docs/website-release-copy.md`](docs/website-release-copy.md). The visual identity direction for original mascots is documented in [`docs/mascot-system.md`](docs/mascot-system.md).
+
 - **A real browser.** Chromium-powered tabs, navigation, history, find-in-page, zoom, favicons, and popup handling.
 - **An AI workspace beside the page.** Ask questions grounded in the current page, bring other tabs into context, and keep work organized as tasks.
 - **Provider choice.** Use a local Ollama model or connect supported hosted providers. Provider credentials are stored in the OS-backed secure-storage layer.
