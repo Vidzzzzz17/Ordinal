@@ -32,6 +32,45 @@ const siteAllowlistBySession = new Map();
 const siteFilterIdsBySession = new Map();
 const permissionGrantsBySession = new WeakMap();
 const privacyHeadersConfigured = new WeakSet();
+const downloadSessions = new WeakSet();
+
+function configureDownloads(browserSession) {
+  if (downloadSessions.has(browserSession)) return;
+  downloadSessions.add(browserSession);
+  browserSession.on("will-download", (event, item, sourceContents) => {
+    const host = sourceContents.hostWebContents;
+    const win = host ? BrowserWindow.fromWebContents(host) : null;
+    if (!win || win.isDestroyed()) {
+      event.preventDefault();
+      return;
+    }
+    const filename = path.basename(item.getFilename() || "download");
+    void dialog.showSaveDialog(win, { title: "Save download", defaultPath: filename })
+      .then(({ canceled, filePath }) => {
+        if (canceled || !filePath || item.isDestroyed()) {
+          if (!item.isDestroyed()) item.cancel();
+          return;
+        }
+        item.setSavePath(filePath);
+        const send = (state) => {
+          if (!win.isDestroyed()) win.webContents.send("browser:download-event", {
+            state,
+            filename: path.basename(filePath),
+            receivedBytes: item.getReceivedBytes(),
+            totalBytes: item.getTotalBytes(),
+            savePath: state === "completed" ? filePath : undefined,
+          });
+        };
+        send("started");
+        item.on("updated", (_event, state) => send(state === "interrupted" ? "interrupted" : "progress"));
+        item.once("done", (_event, state) => send(state));
+      })
+      .catch((error) => {
+        console.error("DOWNLOAD DIALOG:", error);
+        if (!item.isDestroyed()) item.cancel();
+      });
+  });
+}
 const pendingBrowserImports = new Map();
 const discoveredBrowserProfiles = new Map();
 // Core lists: general ads, privacy/tracking, and uBlock's broad network rules.
@@ -367,6 +406,7 @@ async function createWindow({ private: isPrivate = false } = {}) {
   // or freshly downloaded engine is ready, and the UI reports its loading state.
   void applyAdBlocking(browserSession, settings.publicSettings().adBlockingEnabled, isPrivate);
   configureSitePermissions(browserSession);
+  configureDownloads(browserSession);
   configurePrivacyHeaders(browserSession);
   const win = new BrowserWindow({
     width: 1440,
