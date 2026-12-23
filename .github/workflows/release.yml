@@ -27,6 +27,7 @@ jobs:
     name: Package ${{ matrix.platform }}
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - platform: Windows x64
@@ -38,6 +39,9 @@ jobs:
             os: macos-latest
             args: --mac dmg zip --universal
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+      actions: read
     timeout-minutes: 60
     steps:
       - name: Check out source
@@ -97,11 +101,16 @@ jobs:
         env:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: npx --yes electron-builder@26.0.12 --config electron-builder.yml --win nsis --x64 --config.forceCodeSigning=true --publish never
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_MODE: ${{ startsWith(github.ref, 'refs/tags/v') && 'always' || 'never' }}
+        run: npx --yes electron-builder@26.0.12 --config electron-builder.yml --win nsis --x64 --config.forceCodeSigning=true --publish "$PUBLISH_MODE"
 
       - name: Build unsigned Windows validation installer
         if: runner.os == 'Windows' && !(startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.signing))
-        run: npx --yes electron-builder@26.0.12 --config electron-builder.yml --win nsis --x64
+        run: npx --yes electron-builder@26.0.12 --config electron-builder.yml --win nsis --x64 --publish never
 
       - name: Build signed macOS installer and notarize
         if: runner.os == 'macOS' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.signing))
@@ -112,6 +121,8 @@ jobs:
           APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_MODE: ${{ startsWith(github.ref, 'refs/tags/v') && 'always' || 'never' }}
         run: |
           set -euo pipefail
           key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
@@ -119,7 +130,7 @@ jobs:
           chmod 600 "$key_path"
           openssl pkey -in "$key_path" -noout
           export APPLE_API_KEY="$key_path"
-          npx --yes electron-builder@26.0.12 --config electron-builder.yml --mac dmg zip --universal --config.forceCodeSigning=true --publish never
+          npx --yes electron-builder@26.0.12 --config electron-builder.yml --mac dmg zip --universal --config.forceCodeSigning=true --publish "$PUBLISH_MODE"
 
       - name: Build unsigned macOS validation installer
         if: runner.os == 'macOS' && !(startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.signing))
@@ -188,6 +199,7 @@ jobs:
           fi
 
       - name: Verify platform auto-update metadata
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
           set -euo pipefail
@@ -280,5 +292,6 @@ jobs:
         run: |
           set -euo pipefail
           notes="docs/releases/${GITHUB_REF_NAME}.md"
-          mapfile -d '' assets < <(find release-artifacts -type f -print0 | sort -z)
-          gh release create "$GITHUB_REF_NAME" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --title "Ordinal $GITHUB_REF_NAME" --notes-file "$notes" --verify-tag
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null
+          gh release upload "$GITHUB_REF_NAME" release-artifacts/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Ordinal $GITHUB_REF_NAME" --notes-file "$notes" --draft=false
