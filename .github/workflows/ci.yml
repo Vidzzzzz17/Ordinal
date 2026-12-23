@@ -55,7 +55,10 @@ jobs:
           node --check electron/services/store.mjs
           node --check electron/services/secure-json.mjs
           node --check electron/services/passport.mjs
+          node --check electron/services/migration.mjs
+          node --check scripts/test-migration.mjs
           node --check scripts/smoke.mjs
+          npm run test:migration
 
       - name: Type-check renderer
         run: npm run typecheck
