@@ -30,11 +30,15 @@ const siteAllowlistBySession = new Map();
 const siteFilterIdsBySession = new Map();
 const permissionGrantsBySession = new WeakMap();
 const privacyHeadersConfigured = new WeakSet();
+// Core lists: general ads, privacy/tracking, and uBlock's broad network rules.
+// Keep annoyance/cookie-wall lists opt-in later; they can break site functionality.
 const AD_FILTER_LISTS = [
   "https://easylist.to/easylist/easylist.txt",
   "https://easylist.to/easylist/easyprivacy.txt",
+  "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+  "https://ublockorigin.github.io/uAssets/filters/privacy.txt",
 ];
-const FILTER_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const FILTER_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 let adBlocker = null;
 let adBlockerPromise = null;
 const privateAdBlockers = new Map();
@@ -91,10 +95,25 @@ async function getAdBlocker(isPrivate, browserSession) {
       });
       return blocker;
     })
-    .catch((error) => {
-      if (isPrivate) privateAdBlockers.delete(browserSession);
-      else adBlockerPromise = null;
-      throw error;
+    .catch(async (error) => {
+      // If an update/download fails, keep the last known-good engine rather
+      // than silently dropping all protection while the user is offline.
+      try {
+        const cached = await fs.promises.readFile(cachePath);
+        const restored = ElectronBlocker.deserialize(cached, config);
+        if (isPrivate) {
+          const state = privateAdBlockers.get(browserSession) ?? {};
+          privateAdBlockers.set(browserSession, { ...state, blocker: restored, promise: Promise.resolve(restored) });
+        } else {
+          adBlocker = restored;
+        }
+        restored.on("request-blocked", () => { adBlockingCount += 1; });
+        return restored;
+      } catch {
+        if (isPrivate) privateAdBlockers.delete(browserSession);
+        else adBlockerPromise = null;
+        throw error;
+      }
     });
 
   if (isPrivate) privateAdBlockers.set(browserSession, { promise });
