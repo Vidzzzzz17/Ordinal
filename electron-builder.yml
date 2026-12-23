@@ -49,7 +49,3 @@ linux:
       arch:
         - x64
   artifactName: ${productName}-${version}-linux-${arch}.${ext}
-  desktop:
-    Name: Ordinal
-    Comment: Private desktop browser
-    Categories: Network;WebBrowser;
