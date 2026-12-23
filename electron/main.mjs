@@ -638,6 +638,7 @@ async function runSmoke(win) {
     const smokeNote = store.listMemory().find((note) => note.text === storageMarker);
     if (smokeNote) store.removeMemory(smokeNote.id);
 
+    settings.setPreference({ adBlockingAllowlist: settings.publicSettings().adBlockingAllowlist });
     const encryptedSettingsPath = path.join(app.getPath("userData"), "settings.json");
     const encryptedSettingsText = fs.readFileSync(encryptedSettingsPath, "utf8");
     if (JSON.parse(encryptedSettingsText).format !== "loom-encrypted-json-v1") {
