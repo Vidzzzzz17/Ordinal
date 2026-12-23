@@ -25,7 +25,7 @@ const parseIni = (text) => {
   }
   return sections.filter((section) => /^Profile\d+$/.test(section.name)).map(({ values }) => ({
     name: values.Name || values.Path || "Firefox profile",
-    path: values.IsRelative === "0" ? values.Path : path.resolve(path.join(os.homedir(), "Library", "Application Support", "Firefox", "Profiles"), values.Path || ""),
+    path: values.Path || "",
   }));
 };
 
