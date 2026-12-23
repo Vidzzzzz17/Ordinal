@@ -44,7 +44,7 @@ export function PassportCard() {
   };
   const chooseAvatar = async (file?: File) => {
     if (!file) return;
-    if (!/^image\\/(png|jpeg|webp)$/.test(file.type) || file.size > 1_000_000) {
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 1_000_000) {
       setMessage("Choose a PNG, JPEG, or WebP image under 1 MB."); return;
     }
     const reader = new FileReader();
