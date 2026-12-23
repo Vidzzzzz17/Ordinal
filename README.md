@@ -6,7 +6,7 @@ Ordinal brings everyday browsing and task-oriented AI into one focused desktop e
 
 Built with Electron, Chromium, React, and TypeScript.
 
-[![CI](https://github.com/Vidzzzzz17/Ordinal/actions/workflows/ci.yml/badge.svg)](https://github.com/Vidzzzzz17/Ordinal/actions/workflows/ci.yml)
+[![CI](https://github.com/Vidzzzzz17/loom/actions/workflows/ci.yml/badge.svg)](https://github.com/Vidzzzzz17/loom/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-informational.svg)](LICENSE)
 
 ---
@@ -49,7 +49,7 @@ See [Security Policy](SECURITY.md) and [Security Model](docs/security-model.md).
 ### Install and run
 
 ```bash
-git clone https://github.com/Vidzzzzz17/Ordinal.git
+git clone https://github.com/Vidzzzzz17/loom.git Ordinal
 cd Ordinal
 npm ci
 npm run dev
