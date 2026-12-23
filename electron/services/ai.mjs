@@ -72,6 +72,11 @@ const chatSchema = z.object({
   project: z.object({ name: z.string().max(80), instruction: z.string().max(2000) }).optional(),
   agent: z.boolean().optional(),
   temperature: z.number().min(0).max(1.5).optional(),
+}).superRefine((value, ctx) => {
+  const messageBytes = value.messages.reduce((total, message) => total + message.content.length, 0);
+  const contextBytes = (value.context ?? []).reduce((total, page) => total + (page.text?.length ?? 0) + (page.selection?.length ?? 0) + (page.description?.length ?? 0), 0);
+  if (messageBytes > 120_000) ctx.addIssue({ code: "custom", message: "Conversation input is too large." });
+  if (contextBytes > 30_000) ctx.addIssue({ code: "custom", message: "Attached page context is too large." });
 });
 
 function contextBlock(context = []) {
@@ -154,7 +159,7 @@ function describeError(error, provider) {
 }
 
 async function fetchJson(url, init, timeoutMs = 60_000) {
-  const response = await fetch(url, { ...init, signal: init?.signal ?? AbortSignal.timeout(timeoutMs) });
+  const response = await fetch(url, { ...init, redirect: "error", signal: init?.signal ?? AbortSignal.timeout(timeoutMs) });
   const text = await response.text();
   let body = null;
   try {
@@ -184,6 +189,10 @@ function sseLines(response, onDelta) {
       const { done, value } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
+      if (buffer.length > 256_000) {
+        await reader.cancel("Provider stream line exceeded the safety limit.");
+        throw new Error("The AI provider returned an oversized stream event.");
+      }
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? "";
       for (const line of lines) {
@@ -201,6 +210,7 @@ async function streamOllama(input, model, onDelta, signal) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     signal,
+    redirect: "error",
     body: JSON.stringify({
       model,
       stream: true,
@@ -241,6 +251,7 @@ async function streamOpenAICompatible({ baseUrl, apiKey, model, extraHeaders = {
       ...extraHeaders,
     },
     signal,
+    redirect: "error",
     body: JSON.stringify(body),
   });
   if (!response.ok) {
@@ -316,11 +327,18 @@ export async function chat(payload, onDelta) {
     else model = "openai/gpt-5.3";
   }
 
+  if (activeRequests.has(input.requestId)) throw new Error("A request with this identifier is already running.");
+  if (activeRequests.size >= 4) throw new Error("Ordinal is already handling four AI requests. Wait for one to finish.");
   const controller = new AbortController();
   activeRequests.set(input.requestId, controller);
 
   let text = "";
   const emit = (delta) => {
+    if (typeof delta !== "string" || !delta) return;
+    if (text.length + delta.length > 1_000_000) {
+      controller.abort();
+      throw new Error("The AI response exceeded Ordinal's 1 MB safety limit.");
+    }
     text += delta;
     onDelta?.(delta);
   };
@@ -362,10 +380,13 @@ export async function chat(payload, onDelta) {
 }
 
 export async function test(payload) {
-  const provider = payload?.provider ?? publicSettings().provider;
-  const key = String(payload?.key ?? "").trim();
-  const model = String(payload?.model ?? "").trim();
-  const url = normalizeOllamaUrl(String(payload?.url ?? "").trim() || publicSettings().ollamaUrl);
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("Invalid provider test request.");
+  const provider = payload.provider ?? publicSettings().provider;
+  if (!["ollama", "openrouter", "gateway"].includes(provider)) throw new Error("Unknown AI provider.");
+  const key = String(payload.key ?? "").trim();
+  const model = String(payload.model ?? "").trim();
+  if (key.length > 512 || model.length > 120) throw new Error("Provider test input exceeds the allowed size.");
+  const url = normalizeOllamaUrl(String(payload.url ?? "").trim() || publicSettings().ollamaUrl);
 
   try {
     if (provider === "gateway") {
