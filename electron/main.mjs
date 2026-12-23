@@ -641,6 +641,7 @@ handle("migration:select", async (event) => {
     filename: selection.filePaths.map((file) => path.basename(file)).join(", "),
     bookmarks: parsed.bookmarks.length,
     history: parsed.history.length,
+    sources: parsed.sources ?? [],
   };
 });
 handle("migration:commit", (_event, token) => {
