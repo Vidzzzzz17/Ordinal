@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/feat/passport-profile-backend'
     name: Package ${{ matrix.platform }}
     strategy:
       fail-fast: false
@@ -97,7 +97,7 @@ jobs:
         env:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: npx --yes electron-builder@26.0.12 --config electron-builder.yml --win nsis --x64 --config.forceCodeSigning=true
+        run: npx --yes electron-builder@26.0.12 --config electron-builder.yml --win nsis --x64 --config.forceCodeSigning=true --publish never
 
       - name: Build unsigned Windows validation installer
         if: runner.os == 'Windows' && !(startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.signing))
@@ -119,11 +119,11 @@ jobs:
           chmod 600 "$key_path"
           openssl pkey -in "$key_path" -noout
           export APPLE_API_KEY="$key_path"
-          npx --yes electron-builder@26.0.12 --config electron-builder.yml --mac dmg zip --universal --config.forceCodeSigning=true
+          npx --yes electron-builder@26.0.12 --config electron-builder.yml --mac dmg zip --universal --config.forceCodeSigning=true --publish never
 
       - name: Build unsigned macOS validation installer
         if: runner.os == 'macOS' && !(startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.signing))
-        run: npx --yes electron-builder@26.0.12 --config electron-builder.yml --mac dmg zip --universal --config.mac.notarize=false
+        run: npx --yes electron-builder@26.0.12 --config electron-builder.yml --mac dmg zip --universal --config.mac.notarize=false --publish never
 
       - name: Verify Windows Authenticode signatures
         if: runner.os == 'Windows' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.signing))
@@ -187,6 +187,28 @@ jobs:
             grep -qw x86_64 <<< "$archs"
           fi
 
+      - name: Verify platform auto-update metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            metadata="release/latest.yml"
+          else
+            metadata="release/latest-mac.yml"
+          fi
+          test -s "$metadata" || { echo "::error::Missing $metadata; electron-builder did not produce updater metadata."; exit 1; }
+          node --input-type=module - "$metadata" <<'NODE'
+            import assert from "node:assert/strict";
+            import { readFileSync } from "node:fs";
+            const path = process.argv[2];
+            const metadata = readFileSync(path, "utf8");
+            assert.match(metadata, /^version:\\s*\\S+/m, "Updater metadata must declare a version");
+            assert.match(metadata, /^files:\\s*$/m, "Updater metadata must include downloadable files");
+            assert.match(metadata, /sha512:\\s*\\S+/, "Updater metadata must include SHA-512 integrity data");
+            assert.match(metadata, /\\.(?:exe|zip)/, "Updater metadata must reference an installable update package");
+            console.log(`Validated ${path} for versioned automatic updates.`);
+          NODE
+
       - name: Generate installer SHA-256 manifest
         shell: bash
         run: |
@@ -213,58 +235,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-
-  windows-preview:
-    name: Build Windows preview installer
-    permissions:
-      contents: write
-      actions: read
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/passport-profile-backend'
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out latest browser source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: true
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-      - name: Generate and commit the complete npm lockfile
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: sync automatic updater lockfile"
-            git push
-          fi
-      - name: Install locked dependencies
-        run: npm ci
-      - name: Type-check renderer
-        run: npm run typecheck
-      - name: Build renderer
-        run: npm run build
-      - name: Package unsigned Windows x64 installer
-        run: npx --yes electron-builder@26.0.12 --config electron-builder.yml --win nsis --x64 --publish never
-      - name: Verify installer exists
-        shell: pwsh
-        run: |
-          $installer = Get-ChildItem release -File -Filter '*-setup.exe' | Select-Object -First 1
-          if (-not $installer -or $installer.Length -lt 1MB) { throw 'Windows installer missing or unexpectedly small.' }
-          Get-FileHash $installer.FullName -Algorithm SHA256 | Format-List
-      - name: Upload Windows preview installer
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: ordinal-windows-preview
-          path: release/*
-          if-no-files-found: error
-          retention-days: 30
 
   publish:
     name: Publish versioned GitHub release
