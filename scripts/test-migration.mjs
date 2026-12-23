@@ -22,6 +22,7 @@ const jsonResult = parseBrowserImport(JSON.stringify({
 assert.equal(jsonResult.history.length, 1);
 assert.equal(jsonResult.bookmarks.length, 1);
 assert.equal(jsonResult.bookmarks[0].title, "Saved");
+assert.ok(Math.abs(jsonResult.bookmarks[0].addedAt - 1_700_000_000_000) < 5, "Chromium bookmark timestamps should normalize from string microseconds");
 assert.throws(() => parseBrowserImport(JSON.stringify([{ url: "file:///etc/passwd" }]), "history.json"), /No supported/);
 assert.throws(() => parseBrowserImport("{bad", "history.json"), /Unsupported/);
 assert.throws(() => parseBrowserImport("{}", "empty.json"), /No supported/);
