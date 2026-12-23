@@ -615,7 +615,7 @@ handle("migration:select", async (event) => {
   const selection = await dialog.showOpenDialog(win, {
     title: "Import browser data",
     properties: ["openFile", "multiSelections"],
-    filters: [{ name: "Browser data", extensions: ["html", "htm", "json", "sqlite", "db"] }],
+    filters: [{ name: "All browser data files", extensions: ["*"] }],
   });
   if (selection.canceled || !selection.filePaths.length) return null;
   if (selection.filePaths.length > IMPORT_LIMITS.maxFiles) {
