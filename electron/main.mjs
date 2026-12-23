@@ -597,6 +597,7 @@ async function runSmoke(win) {
   };
 
   try {
+    console.log("SMOKE STORAGE BACKEND " + settingsSnapshot().secureStorageBackend);
     await sleep(1800);
     const probe = await js(
       `({ root: !!document.querySelector('#root'), shell: !!document.querySelector('.loom-shell'), rail: !!document.querySelector('.rail'), task: !!document.querySelector('.task-view'), title: document.title, text: document.body.innerText.slice(0, 160) })`,
