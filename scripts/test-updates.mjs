@@ -47,6 +47,8 @@ assert.equal(win.getState().status, "checking");
 winUpdater.emit("update-available", { version: "0.3.0" });
 assert.equal(win.getState().status, "downloading");
 assert.equal(win.getState().availableVersion, "0.3.0");
+await win.check();
+assert.equal(winUpdater.checkCalls, 1, "do not start another check while an update is downloading");
 winUpdater.emit("download-progress", { percent: 42.6 });
 assert.equal(win.getState().percent, 43);
 winUpdater.emit("download-progress", { percent: 140 });
