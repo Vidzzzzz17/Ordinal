@@ -57,12 +57,15 @@ Policy to its local application UI, sends Do Not Track and Global Privacy Contro
 signals, and trims cross-site referrers to their origin.
 
 Browser settings, history, conversations, projects, and saved memory are
-encrypted at rest using Electron's `safeStorage` integration. Existing
-plaintext JSON profiles are migrated when first read and rewritten in encrypted
-form. The quality of the underlying encryption depends on the operating
-system's credential-store backend; Linux installations should use a desktop
-keyring rather than Electron's `basic_text` fallback. If encryption is
-unavailable, Loom refuses to write profile data in plaintext.
+encrypted at rest with AES-256-GCM. A random profile key is wrapped by
+Electron's asynchronous `safeStorage` API and the operating system credential
+store. Existing plaintext and earlier encrypted JSON profiles are migrated
+before the browser opens. The quality of key protection depends on the
+operating system's credential-store backend; Linux installations should use a
+desktop keyring rather than Electron's `basic_text` fallback. Loom warns when
+that fallback is active and refuses to store hosted AI credentials without a
+protected keyring. If secure storage is unavailable, Loom refuses to start
+rather than silently writing profile data in plaintext.
 
 Ollama connections use loopback HTTP by default. Remote Ollama endpoints must
 use HTTPS; plaintext HTTP to another device and URLs containing embedded
