@@ -12,7 +12,7 @@ import type {
   UsageEntry,
 } from "./types";
 
-interface LoomBridge {
+export interface PassportProfile {\n  version: 1;\n  displayName: string;\n  bio: string;\n  locale: string;\n  createdAt: number;\n  updatedAt: number;\n}\n\ninterface LoomBridge {
   platform: string;
   private: boolean;
   privatePartition: string;
