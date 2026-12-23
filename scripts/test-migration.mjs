@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseBrowserImport, parseBrowserImportFile, parseBrowserImportFiles } from "../electron/services/migration.mjs";
+import { discoverInstalledBrowserProfiles } from "../electron/services/browser-discovery.mjs";
 
 const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><DT><A HREF="https://example.com" ADD_DATE="1700000000">Example &amp; Docs</A><DT><A HREF="javascript:alert(1)">Bad link</A></DL>`;
 const htmlResult = parseBrowserImport(html, "bookmarks.htm");
@@ -50,6 +51,27 @@ try {
   assert.equal(firefoxResult.bookmarks[0].title, "Firefox bookmark");
   assert.ok(Math.abs(firefoxResult.history[0].ts - 1_700_000_000_000) < 5);
 
+  const localAppData = path.join(directory, "LocalAppData");
+  const roamingAppData = path.join(directory, "RoamingAppData");
+  const chromeProfile = path.join(localAppData, "Google", "Chrome", "User Data", "Default");
+  const edgeProfile = path.join(localAppData, "Microsoft", "Edge", "User Data", "Profile 1");
+  const firefoxRoot = path.join(roamingAppData, "Mozilla", "Firefox");
+  const firefoxProfile = path.join(firefoxRoot, "Profiles", "test.default-release");
+  await fs.promises.mkdir(chromeProfile, { recursive: true });
+  await fs.promises.mkdir(edgeProfile, { recursive: true });
+  await fs.promises.mkdir(firefoxProfile, { recursive: true });
+  await fs.promises.writeFile(path.join(chromeProfile, "Bookmarks"), JSON.stringify({ roots: { bookmark_bar: { children: [] } } }));
+  await fs.promises.writeFile(path.join(chromeProfile, "History"), "not-a-real-db");
+  await fs.promises.writeFile(path.join(edgeProfile, "Bookmarks"), "{}");
+  await fs.promises.writeFile(path.join(firefoxProfile, "places.sqlite"), "SQLite fixture");
+  await fs.promises.writeFile(path.join(firefoxRoot, "profiles.ini"), "[Profile0]\\nName=Default\\nIsRelative=1\\nPath=Profiles/test.default-release\\n");
+  const discovered = await discoverInstalledBrowserProfiles("win32", directory, {
+    LOCALAPPDATA: localAppData,
+    APPDATA: roamingAppData,
+  });
+  assert.ok(discovered.some((profile) => profile.browser === "Chrome" && profile.profileName === "Default"));
+  assert.ok(discovered.some((profile) => profile.browser === "Edge" && profile.profileName === "Profile 1"));
+  assert.ok(discovered.some((profile) => profile.browser === "Firefox" && profile.files[0].endsWith("places.sqlite")));
   const htmlPath = path.join(directory, "bookmarks.html");
   await fs.promises.writeFile(htmlPath, html);
   const combined = await parseBrowserImportFiles([chromePath, firefoxPath, htmlPath]);
