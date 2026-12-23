@@ -694,6 +694,37 @@ handle("updates:install", () => {
   autoUpdater.quitAndInstall(false, true);
   return true;
 });
+handle("permissions:list", (event) => {
+  const win = windowFrom(event);
+  if (win.__loomPrivate) return [];
+  const browserSession = session.fromPartition("persist:loom");
+  configureSitePermissions(browserSession);
+  const grants = permissionGrantsBySession.get(browserSession);
+  if (!grants) return [];
+  return [...grants.entries()].flatMap(([origin, permissions]) =>
+    [...permissions].map((permission) => ({ origin, permission })),
+  ).sort((a, b) => a.origin.localeCompare(b.origin) || a.permission.localeCompare(b.permission));
+});
+handle("permissions:revoke", (event, originValue, permissionValue) => {
+  const win = windowFrom(event);
+  if (win.__loomPrivate) throw new Error("Permission controls are unavailable in private windows.");
+  const browserSession = session.fromPartition("persist:loom");
+  configureSitePermissions(browserSession);
+  let origin;
+  try {
+    const parsed = new URL(String(originValue ?? ""));
+    const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname.toLowerCase());
+    if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && loopback)) throw new Error();
+    origin = parsed.origin;
+  } catch { throw new Error("Invalid permission origin."); }
+  const permission = String(permissionValue ?? "");
+  if (!["media", "geolocation", "notifications"].includes(permission)) throw new Error("Unsupported site permission.");
+  const grants = permissionGrantsBySession.get(browserSession);
+  const current = grants?.get(origin);
+  if (!current?.delete(permission)) return false;
+  if (current.size === 0) grants.delete(origin);
+  return true;
+});
 handle("protection:siteState", (event, url) => {
   const win = windowFrom(event);
   return siteProtectionState(win.webContents.session, Boolean(win.__loomPrivate), url);
