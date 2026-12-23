@@ -69,7 +69,7 @@ async function getAdBlocker(isPrivate, browserSession) {
     read: async (filePath) => {
       const stat = await fs.promises.stat(filePath);
       if (Date.now() - stat.mtimeMs > FILTER_CACHE_MAX_AGE_MS) {
-        throw new Error("Ad-blocking filter cache is older than seven days.");
+        throw new Error("Ad-blocking filter cache is older than 24 hours.");
       }
       return fs.promises.readFile(filePath);
     },
@@ -706,8 +706,11 @@ async function runSmoke(win) {
     }
     const passportFilePath = path.join(app.getPath("userData"), "passport.json");
     const passportFileText = fs.readFileSync(passportFilePath, "utf8");
-    if (passportFileText.includes("ordinal_smoke") || passportFileText.includes("ordinal-passport-smoke")) {
-      throw new Error("Ordinal Passport data was written in plaintext.");
+    const passportEnvelope = JSON.parse(passportFileText);
+    if (passportEnvelope.format !== "loom-encrypted-json-v2" ||
+        passportFileText.includes("ordinal_smoke") ||
+        passportFileText.includes("ordinal-passport-smoke")) {
+      throw new Error("Ordinal Passport data was not stored in the encrypted profile format.");
     }
     const passportInvalidPatchRejected = await js(
       `window.loom.passport.update({ unexpectedField: true }).then(() => false, () => true)`,
