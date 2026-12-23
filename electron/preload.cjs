@@ -93,4 +93,5 @@ contextBridge.exposeInMainWorld("loom", {
     openExternal: (url) => invoke("shell:openExternal", url),
   },
   onOpenTab: (callback) => listen("loom:open-tab", callback),
+  onDownloadEvent: (callback) => listen("browser:download-event", callback),
 });
