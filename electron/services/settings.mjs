@@ -1,6 +1,7 @@
 import { app, safeStorage } from "electron";
 import fs from "node:fs";
 import path from "node:path";
+import { readEncryptedJson, writeEncryptedJson } from "./secure-json.mjs";
 
 const file = () => path.join(app.getPath("userData"), "settings.json");
 let cache = null;
@@ -11,27 +12,27 @@ const THEMES = new Set(["light", "dark", "system"]);
 const SEARCH_ENGINES = new Set(["duckduckgo", "google", "brave"]);
 const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
 
+export function normalizeOllamaUrl(value = DEFAULT_OLLAMA_URL) {
+  let url;
+  try { url = new URL(String(value).trim()); }
+  catch { throw new Error("Enter a valid Ollama URL."); }
+  const host = url.hostname.toLowerCase();
+  const loopback = host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
+  if (url.username || url.password || (url.protocol !== "https:" && !(url.protocol === "http:" && loopback))) {
+    throw new Error("Ollama must use HTTPS, or HTTP on this device's loopback address.");
+  }
+  return url.href.replace(/\/+$/, "");
+}
+
 export function readSettings() {
   if (cache) return cache;
-  try {
-    cache = JSON.parse(fs.readFileSync(file(), "utf8"));
-  } catch {
-    cache = {};
-  }
+  cache = readEncryptedJson(file(), {});
   cache.skills ??= [];
   return cache;
 }
 
 function persist() {
-  const target = file();
-  const temporary = `${target}.tmp-${process.pid}`;
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  try {
-    fs.writeFileSync(temporary, JSON.stringify(cache, null, 2), { encoding: "utf8", mode: 0o600 });
-    fs.renameSync(temporary, target);
-  } finally {
-    try { fs.rmSync(temporary, { force: true }); } catch { /* best-effort temp cleanup */ }
-  }
+  writeEncryptedJson(file(), cache);
 }
 
 function decrypt(field) {
@@ -104,7 +105,7 @@ export function setPreference(patch = {}) {
   if (THEMES.has(patch.theme)) s.theme = patch.theme;
   if (SEARCH_ENGINES.has(patch.searchEngine)) s.searchEngine = patch.searchEngine;
   if (typeof patch.ollamaUrl === "string" && patch.ollamaUrl.trim())
-    s.ollamaUrl = patch.ollamaUrl.trim().replace(/\/+$/, "");
+    s.ollamaUrl = normalizeOllamaUrl(patch.ollamaUrl);
   if (typeof patch.sidebarOpen === "boolean") s.sidebarOpen = patch.sidebarOpen;
   if (Number.isFinite(patch.sidebarWidth))
     s.sidebarWidth = Math.min(520, Math.max(310, Math.round(patch.sidebarWidth)));
@@ -125,7 +126,10 @@ export function publicSettings() {
     model: typeof s.model === "string" ? s.model : "",
     theme: THEMES.has(s.theme) ? s.theme : "system",
     searchEngine: SEARCH_ENGINES.has(s.searchEngine) ? s.searchEngine : "duckduckgo",
-    ollamaUrl: typeof s.ollamaUrl === "string" && s.ollamaUrl ? s.ollamaUrl : DEFAULT_OLLAMA_URL,
+    ollamaUrl: (() => {
+      try { return normalizeOllamaUrl(s.ollamaUrl || DEFAULT_OLLAMA_URL); }
+      catch { return DEFAULT_OLLAMA_URL; }
+    })(),
     sidebarOpen: s.sidebarOpen !== false,
     sidebarWidth: Number.isFinite(s.sidebarWidth) ? s.sidebarWidth : 360,
     bubbleEnabled: s.bubbleEnabled !== false,
