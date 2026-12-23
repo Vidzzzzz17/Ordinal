@@ -128,6 +128,7 @@ interface LoomBridge {
     export: () => Promise<string>;
     delete: () => Promise<boolean>;
   };
+  browser: { openTab: (url: string) => Promise<boolean> };
   shell: { openExternal: (url: string) => Promise<void> };
   onOpenTab: (callback: (url: string) => void) => () => void;
 }
