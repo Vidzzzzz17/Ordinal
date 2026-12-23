@@ -3,8 +3,33 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f4f2ed">
-<meta name="description" content="Ordinal is a thoughtful desktop browser with an integrated AI workspace, private sessions, local Passport and browser data import.">
+<meta name="description" content="Meet Ordinal, a thoughtful Chromium desktop browser for Windows and macOS with an integrated AI workspace, private sessions, local Passport, tracker blocking and browser data import.">
+<meta name="keywords" content="Ordinal browser, private browser, desktop browser, Chromium browser, AI browser, Windows browser, macOS browser, browser privacy, ad blocking, browser migration">
+<meta name="author" content="Ordinal">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+<link rel="canonical" href="https://ordinal-browser.vercel.app/">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Ordinal">
+<meta property="og:title" content="Ordinal — A calmer way to browse">
+<meta property="og:description" content="A thoughtful desktop browser with a focused AI workspace, private sessions, local Passport and built-in tracker protection.">
+<meta property="og:url" content="https://ordinal-browser.vercel.app/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Ordinal — A calmer way to browse">
+<meta name="twitter:description" content="A thoughtful desktop browser with a focused AI workspace, private sessions, local Passport and built-in tracker protection.">
 <title>Ordinal — A calmer way to browse</title>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Ordinal",
+  "applicationCategory": "BrowserApplication",
+  "operatingSystem": "Windows, macOS",
+  "description": "A Chromium desktop browser with an integrated AI workspace, private sessions, local Passport, tracker blocking and browser data import.",
+  "url": "https://ordinal-browser.vercel.app/",
+  "author": { "@type": "Person", "name": "Vidit Sharma" }
+}
+</script>
 <style>
 :root{color-scheme:light;--paper:#f4f2ed;--ink:#202020;--muted:#74716d;--line:#dedbd4;--accent:#79648c;--white:#fffefa;--serif:Georgia,'Times New Roman',serif;--sans:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}a{color:inherit;text-decoration:none}.wrap{width:min(1160px,calc(100% - 48px));margin:auto}
@@ -16,7 +41,7 @@ header{height:76px;display:flex;align-items:center;border-bottom:1px solid var(-
 </style>
 </head>
 <body>
-<header><div class="wrap nav"><a class="brand" href="#"><span class="mark">o</span> ordinal</a><nav class="navlinks"><a href="#product">Product</a><a href="#privacy">Privacy</a><a href="#whats-new">What's new</a><a href="#downloads">Downloads</a></nav><a class="nav-cta" href="#downloads">Get Ordinal ↗</a></div></header>
+<header><div class="wrap nav"><a class="brand" href="#"><span class="mark">o</span> ordinal</a><nav class="navlinks"><a href="#product">Product</a><a href="#privacy">Privacy</a><a href="#whats-new">What's new</a><a href="#faq">FAQ</a><a href="#downloads">Downloads</a></nav><a class="nav-cta" href="#downloads">Get Ordinal ↗</a></div></header>
 <main>
 <section class="wrap hero"><div><div class="eyebrow">A desktop browser, thoughtfully made</div><h1>Browse with<br>room to think.</h1><p>Ordinal brings everyday browsing and a focused AI workspace into one considered environment. Keep the pages you're exploring, the questions you're asking and the work you're doing close together.</p><div class="actions"><a class="button" href="#downloads">Discover Ordinal ↗</a><a class="button secondary" href="#whats-new">See what's new</a></div><p class="hero-note">Designed for Windows and macOS. Your browser, your pace.</p></div>
 <div class="illustration"><div class="art-card"><img class="mascot-img" src="./assets/wayfinder.svg" alt="The Wayfinder, Ordinal’s original curious companion"><div class="art-caption">The Wayfinder · Ordinal mascot</div></div></div></section>
@@ -42,7 +67,29 @@ header{height:76px;display:flex;align-items:center;border-bottom:1px solid var(-
 <article class="feature"><span class="number">Transparency</span><h3>Know the limits.</h3><p>Passwords, cookies, payment methods, tokens, extensions, open tabs, downloads and autofill are not included in browser migration. Private browsing is not anonymity.</p></article>
 <article class="feature"><span class="number">Coming next</span><h3>Original companions.</h3><p>Four original SVG companions now introduce Ordinal’s visual language: the Wayfinder, Keeper, Scout and Companion. Their linework is designed for the website and can scale into onboarding and empty states.</p></article>
 </div></div></section>
-<section class="section" id="downloads"><div class="wrap"><div class="download"><div><div class="eyebrow" style="color:#b8a7ca">Make room for better browsing</div><h2>Meet your next browser.</h2><p>Ordinal is preparing its Windows and macOS desktop release. Public release downloads will be published on GitHub Releases after platform signing, notarization and final installation checks are complete.</p><p class="fine">Preview builds are not the same as signed public releases. Do not install an unsigned build unless you understand and accept that limitation.</p></div><div class="download-actions"><a class="button" href="https://github.com/Vidzzzzz17/Ordinal/releases/latest/download/Ordinal-0.2.0-mac-universal.dmg">Download for macOS ↗</a><a class="button secondary" href="https://github.com/Vidzzzzz17/Ordinal/releases/latest">Windows release ↗</a><span class="fine">The macOS universal DMG link will become available when the signed and notarized v0.2.0 release is published. Preview artifacts are not public downloads.</span></div></div></div></section>
+<section class="section" id="faq"><div class="wrap"><div class="section-head"><div><div class="eyebrow">A few useful answers</div><h2>Before you make the switch.</h2></div><p class="section-intro">Clear answers about platforms, privacy, migration and the current release status.</p></div><div class="grid">
+<article class="feature"><span class="number">01 / Platforms</span><h3>Which platforms does Ordinal support?</h3><p>Ordinal is focused on Windows x64 and universal macOS builds. Linux installers are not part of the current release plan.</p></article>
+<article class="feature"><span class="number">02 / Migration</span><h3>Can I bring my browser data?</h3><p>Yes. Supported imports include bookmarks and recent per-site history from Chrome, Edge, Brave, Firefox and Arc. Passwords, cookies, payment details and active sessions are not imported.</p></article>
+<article class="feature"><span class="number">03 / Privacy</span><h3>Does Ordinal upload my Passport?</h3><p>No cloud profile or account service is introduced. Passport data is stored locally. If you use a hosted AI provider, only the prompt and page context you choose to send are shared with that provider.</p></article>
+<article class="feature"><span class="number">04 / AI</span><h3>Can I use a local AI model?</h3><p>Ordinal supports a local Ollama connection as well as supported hosted providers. Local model availability depends on your own device and model setup.</p></article>
+<article class="feature"><span class="number">05 / Updates</span><h3>Will Ordinal update automatically?</h3><p>Automatic update support is being prepared for published, versioned releases. Existing installations need an installer containing the updater before they can receive future in-app updates.</p></article>
+<article class="feature"><span class="number">06 / Release</span><h3>Are public installers available now?</h3><p>Public signed and notarized installers will appear on GitHub Releases after platform signing and final installation checks are complete. Preview artifacts are not production releases.</p></article>
+</div></div></section>
+<section class="section" id="downloads"><div class="wrap"><div class="download"><div><div class="eyebrow" style="color:#b8a7ca">Make room for better browsing</div><h2>Meet your next browser.</h2><p>Ordinal is preparing its Windows and macOS desktop release. Public release downloads will be published on GitHub Releases after platform signing, notarization and final installation checks are complete.</p><p class="fine">Preview builds are not the same as signed public releases. Do not install an unsigned build unless you understand and accept that limitation.</p></div><div class="download-actions"><a class="button" href="https://github.com/Vidzzzzz17/Ordinal/releases/latest">View macOS release ↗</a><a class="button secondary" href="https://github.com/Vidzzzzz17/Ordinal/releases/latest">View Windows release ↗</a><span class="fine">No public release is published yet. Installer links will become available here after signed Windows and notarized macOS packages pass final checks.</span></div></div></div></section>
 </main>
 <footer><div class="wrap foot"><div>© 2026 Ordinal. A little more room to think.</div><div class="footlinks"><a href="https://github.com/Vidzzzzz17/ordinal">GitHub</a><a href="https://github.com/Vidzzzzz17/ordinal/blob/main/docs/security-model.md">Security model</a><a href="https://github.com/Vidzzzzz17/ordinal/blob/main/CHANGELOG.md">Changelog</a></div></div></footer>
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {"@type":"Question","name":"Which platforms does Ordinal support?","acceptedAnswer":{"@type":"Answer","text":"Ordinal is focused on Windows x64 and universal macOS builds. Linux installers are not part of the current release plan."}},
+    {"@type":"Question","name":"Can I bring my browser data?","acceptedAnswer":{"@type":"Answer","text":"Ordinal can import bookmarks and recent per-site history from supported Chrome, Edge, Brave, Firefox and Arc profiles. Passwords, cookies, payment details and active sessions are not imported."}},
+    {"@type":"Question","name":"Does Ordinal upload my Passport?","acceptedAnswer":{"@type":"Answer","text":"Passport data is stored locally. There is no cloud profile or account service. Hosted AI providers receive only prompts and page context the user chooses to send."}},
+    {"@type":"Question","name":"Can I use a local AI model?","acceptedAnswer":{"@type":"Answer","text":"Ordinal supports a local Ollama connection as well as supported hosted providers."}},
+    {"@type":"Question","name":"Are public installers available now?","acceptedAnswer":{"@type":"Answer","text":"Public signed and notarized installers will appear on GitHub Releases after platform signing and final installation checks are complete."}}
+  ]
+}
+</script>
 </body></html>
