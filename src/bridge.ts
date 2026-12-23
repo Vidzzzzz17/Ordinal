@@ -55,6 +55,14 @@ export interface BrowserBookmark {
   importedAt: number;
 }
 
+export interface UpdateState {
+  status: "idle" | "unavailable" | "checking" | "current" | "downloading" | "downloaded" | "error";
+  currentVersion: string;
+  availableVersion: string | null;
+  percent: number;
+  message: string;
+}
+
 interface LoomBridge {
   platform: string;
   private: boolean;
@@ -72,6 +80,12 @@ interface LoomBridge {
     openPrivate: () => Promise<boolean>;
   };
   app: { info: () => Promise<{ version: string; platform: string; private: boolean }> };
+  updates: {
+    status: () => Promise<UpdateState>;
+    check: () => Promise<UpdateState>;
+    install: () => Promise<boolean>;
+    onStatus: (callback: (state: UpdateState) => void) => () => void;
+  };
   settings: {
     get: () => Promise<SettingsData>;
     setPreference: (patch: Partial<SettingsData> & { skills?: Skill[] }) => Promise<SettingsData>;
