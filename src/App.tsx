@@ -993,6 +993,8 @@ export default function App() {
         onOpenProfile={() => openProfile("activity")}
         onToggleTheme={toggleTheme}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenDownloads={() => setDownloadsOpen(true)}
+        onOpenWhatsNew={() => setWhatsNewOpen(true)}
         onNewPrivate={() => window.loom?.window.openPrivate()}
       />
       <div className="body-row">
