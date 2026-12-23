@@ -32,10 +32,6 @@ jobs:
             artifact_name: macOS-Universal
             os: macos-latest
             args: --mac dmg zip --universal
-          - platform: Linux x64
-            artifact_name: Linux-X64
-            os: ubuntu-latest
-            args: --linux AppImage deb --x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -110,7 +106,6 @@ jobs:
         run: |
           set -euo pipefail
           test -d release
-          find release -maxdepth 1 -type f -size +1M -print
           case "${{ runner.os }}" in
             Windows)
               find release -maxdepth 1 -type f -name '*.exe' -size +1M | grep .
@@ -130,25 +125,19 @@ jobs:
                 xcrun stapler validate release/*.dmg
               fi
               ;;
-            Linux)
-              find release -maxdepth 1 -type f -name '*.AppImage' -size +1M | grep .
-              find release -maxdepth 1 -type f -name '*.deb' -size +1M | grep .
-              dpkg-deb --info release/*.deb
-              ;;
           esac
           node --input-type=module -e '
             import { createHash } from "node:crypto";
             import { readdirSync, readFileSync, writeFileSync } from "node:fs";
             import path from "node:path";
             const dir = "release";
-            // Hash only distributable files, not unpacked app directories.
             const files = readdirSync(dir, { withFileTypes: true })
               .filter((entry) => entry.isFile() && entry.name !== "SHA256SUMS.txt")
               .map((entry) => entry.name)
               .sort();
             if (files.length === 0) throw new Error("No installer files found to checksum.");
             const lines = files.map((name) => createHash("sha256").update(readFileSync(path.join(dir, name))).digest("hex") + "  " + name);
-            writeFileSync(path.join(dir, "SHA256SUMS.txt"), lines.join("\n") + "\n");
+            writeFileSync(path.join(dir, "SHA256SUMS.txt"), lines.join("\\n") + "\\n");
           '
 
       - name: Upload release artifacts
