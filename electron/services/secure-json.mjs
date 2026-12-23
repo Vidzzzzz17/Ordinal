@@ -15,8 +15,9 @@ export function readEncryptedJson(filePath, fallback) {
 
   const stored = JSON.parse(raw);
   if (stored?.format !== FORMAT) {
-    // One-way migration: existing plaintext profiles are read once and become
-    // encrypted the next time the application persists them.
+    // One-way migration: encrypt existing plaintext profiles immediately
+    // after reading them, without exposing their contents to the renderer.
+    writeEncryptedJson(filePath, stored);
     return stored;
   }
   if (!safeStorage.isEncryptionAvailable()) {
