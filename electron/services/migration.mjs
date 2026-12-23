@@ -1,5 +1,9 @@
+import fs from "node:fs";
+import path from "node:path";
+
 const MAX_ENTRIES = 5000;
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_FILE_BYTES = 100 * 1024 * 1024;
+const MAX_FILES = 8;
 
 function decodeEntities(value) {
   return String(value ?? "")
@@ -44,61 +48,175 @@ function flattenBookmarks(node, output, depth = 0) {
   if (typeof node !== "object") return;
   const url = safeUrl(node.url ?? node.uri);
   if (url) {
-    output.push({ url, title: String(node.name ?? node.title ?? url).slice(0, 300), addedAt: Number(node.dateAdded) || null });
+    output.push({ url, title: String(node.name ?? node.title ?? url).slice(0, 300), addedAt: normalizeTimestamp(node.dateAdded) });
     return;
   }
   for (const [key, value] of Object.entries(node)) {
-    if (["children", "roots", "bookmark_bar", "other", "synced", "menu", "toolbar", "unfiled"].includes(key)) {
+    if (["children", "roots", "bookmark_bar", "other", "synced", "menu", "toolbar", "unfiled", "reading_list", "readingList", "mobile"].includes(key)) {
       flattenBookmarks(value, output, depth + 1);
     }
   }
 }
 
-function normalizeHistory(items) {
+function normalizeTimestamp(value, chromium = false) {
+  const raw = Number(value);
+  if (!Number.isFinite(raw) || raw <= 0) return null;
+  if (chromium && raw > 1e14) return Math.round(raw / 1000 - 11_644_473_600_000);
+  if (raw > 1e14) return Math.round(raw / 1000);
+  if (raw > 1e12) return Math.round(raw);
+  if (raw > 1e9) return Math.round(raw * 1000);
+  return null;
+}
+
+function normalizeHistory(items, chromium = false) {
   if (!Array.isArray(items)) return [];
   const result = [];
   for (const item of items.slice(0, MAX_ENTRIES * 2)) {
     const url = safeUrl(typeof item === "string" ? item : item?.url ?? item?.uri);
     if (!url) continue;
-    const rawTime = Number(item?.ts ?? item?.visitTime ?? item?.lastVisitTime ?? item?.time);
-    const ts = Number.isFinite(rawTime) && rawTime > 0
-      ? (rawTime > 1e12 ? rawTime : rawTime * 1000)
-      : Date.now();
+    const rawTime = item && typeof item === "object"
+      ? (item.ts ?? item.visitTime ?? item.lastVisitTime ?? item.time)
+      : null;
+    const ts = normalizeTimestamp(rawTime, chromium) ?? Date.now();
     result.push({ url, title: String(item?.title ?? item?.name ?? url).slice(0, 300), ts });
     if (result.length >= MAX_ENTRIES) break;
   }
   return result;
 }
 
-export function parseBrowserImport(source, filename = "browser-export.json") {
-  const text = String(source ?? "");
-  if (Buffer.byteLength(text, "utf8") > MAX_FILE_BYTES) throw new Error("The selected export is larger than 20 MB.");
-  const lower = String(filename).toLowerCase();
-  let bookmarks = [];
-  let history = [];
-
-  if (lower.endsWith(".html") || lower.endsWith(".htm") || /<!doctype netscape-bookmark-file|<title>bookmarks/i.test(text.slice(0, 4096))) {
-    bookmarks = parseBookmarksHtml(text);
-  } else {
-    let data;
-    try { data = JSON.parse(text); }
-    catch { throw new Error("Unsupported export. Choose a browser bookmarks HTML file or a supported JSON export."); }
-    if (Array.isArray(data)) {
-      history = normalizeHistory(data);
-    } else if (data && typeof data === "object") {
-      history = normalizeHistory(data.history ?? data.visits ?? []);
-      flattenBookmarks(data.bookmarks ?? data.roots ?? [], bookmarks);
-    } else {
-      throw new Error("The selected JSON file does not contain browser data.");
-    }
-  }
-
-  const uniqueBookmarks = [...new Map(bookmarks.map((item) => [item.url, item])).values()].slice(0, MAX_ENTRIES);
-  const uniqueHistory = [...new Map(history.map((item) => [item.url, item])).values()].slice(0, MAX_ENTRIES);
-  if (!uniqueBookmarks.length && !uniqueHistory.length) {
-    throw new Error("No supported bookmarks or history entries were found in this file.");
-  }
-  return { bookmarks: uniqueBookmarks, history: uniqueHistory };
+function dedupe(bookmarks, history) {
+  return {
+    bookmarks: [...new Map(bookmarks.map((item) => [item.url, item])).values()].slice(0, MAX_ENTRIES),
+    history: [...new Map(history.map((item) => [item.url, item])).values()].slice(0, MAX_ENTRIES),
+  };
 }
 
-export const IMPORT_LIMITS = Object.freeze({ maxEntries: MAX_ENTRIES, maxFileBytes: MAX_FILE_BYTES });
+function parseJson(source) {
+  let data;
+  try { data = JSON.parse(source); }
+  catch { throw new Error("Unsupported file. Choose a browser Bookmarks JSON, history JSON, or HTML export."); }
+  const bookmarks = [];
+  let history = [];
+  if (Array.isArray(data)) {
+    history = normalizeHistory(data);
+  } else if (data && typeof data === "object") {
+    history = normalizeHistory(data.history ?? data.visits ?? data.entries ?? []);
+    flattenBookmarks(data.bookmarks ?? data.roots ?? data, bookmarks);
+  } else {
+    throw new Error("The selected JSON file does not contain browser data.");
+  }
+  return dedupe(bookmarks, history);
+}
+
+function tableExists(db, name) {
+  return Boolean(db.prepare("SELECT 1 AS found FROM sqlite_master WHERE type='table' AND name=?").get(name));
+}
+
+function tableColumns(db, table) {
+  return new Set(db.prepare(`PRAGMA table_info("${table}")`).all().map((row) => String(row.name)));
+}
+
+function parseSqliteDatabase(db, filename) {
+  const bookmarks = [];
+  const history = [];
+  const isFirefox = tableExists(db, "moz_places");
+  const isChromium = tableExists(db, "urls") && tableExists(db, "visits");
+
+  if (isFirefox) {
+    const places = tableColumns(db, "moz_places");
+    const bookmarkTable = tableExists(db, "moz_bookmarks");
+    if (bookmarkTable) {
+      const rows = db.prepare(`
+        SELECT p.url AS url, COALESCE(b.title, p.title, p.url) AS title, b.dateAdded AS addedAt
+        FROM moz_bookmarks b
+        JOIN moz_places p ON p.id = b.fk
+        WHERE b.type = 1 AND p.url IS NOT NULL
+        ORDER BY b.dateAdded DESC
+        LIMIT ${MAX_ENTRIES}
+      `).all();
+      for (const row of rows) {
+        const url = safeUrl(row.url);
+        if (url) bookmarks.push({ url, title: String(row.title ?? url).slice(0, 300), addedAt: normalizeTimestamp(row.addedAt) });
+      }
+    }
+    if (places.has("last_visit_date")) {
+      const rows = db.prepare(`
+        SELECT url, COALESCE(title, url) AS title, last_visit_date AS lastVisit
+        FROM moz_places
+        WHERE last_visit_date > 0
+        ORDER BY last_visit_date DESC
+        LIMIT ${MAX_ENTRIES}
+      `).all();
+      for (const row of rows) {
+        const url = safeUrl(row.url);
+        if (url) history.push({ url, title: String(row.title ?? url).slice(0, 300), ts: normalizeTimestamp(row.lastVisit) ?? Date.now() });
+      }
+    }
+    return { ...dedupe(bookmarks, history), browser: "Firefox" };
+  }
+
+  if (isChromium) {
+    if (tableExists(db, "urls")) {
+      const rows = db.prepare(`
+        SELECT url, COALESCE(title, url) AS title, last_visit_time AS lastVisit
+        FROM urls
+        WHERE last_visit_time > 0
+        ORDER BY last_visit_time DESC
+        LIMIT ${MAX_ENTRIES}
+      `).all();
+      for (const row of rows) {
+        const url = safeUrl(row.url);
+        if (url) history.push({ url, title: String(row.title ?? url).slice(0, 300), ts: normalizeTimestamp(row.lastVisit, true) ?? Date.now() });
+      }
+    }
+    return { ...dedupe(bookmarks, history), browser: "Chromium-based browser" };
+  }
+
+  throw new Error(`The selected database is not a supported Firefox or Chromium browser database: ${path.basename(filename)}.`);
+}
+
+export function parseBrowserImport(source, filename = "browser-export.json") {
+  const text = String(source ?? "");
+  if (Buffer.byteLength(text, "utf8") > MAX_FILE_BYTES) throw new Error("The selected file is larger than 100 MB.");
+  const lower = String(filename).toLowerCase();
+  let parsed;
+  if (lower.endsWith(".html") || lower.endsWith(".htm") || /<!doctype netscape-bookmark-file|<title>bookmarks/i.test(text.slice(0, 4096))) {
+    parsed = dedupe(parseBookmarksHtml(text), []);
+  } else {
+    parsed = parseJson(text);
+  }
+  if (!parsed.bookmarks.length && !parsed.history.length) {
+    throw new Error("No supported bookmarks or history entries were found in this file.");
+  }
+  return parsed;
+}
+
+export async function parseBrowserImportFile(filePath) {
+  const stat = await fs.promises.stat(filePath);
+  if (!stat.isFile() || stat.size > MAX_FILE_BYTES) throw new Error("Choose a browser data file smaller than 100 MB.");
+  const handle = await fs.promises.open(filePath, "r");
+  const header = Buffer.alloc(16);
+  try { await handle.read(header, 0, 16, 0); } finally { await handle.close(); }
+  if (header.toString("utf8", 0, 15) === "SQLite format 3") {
+    let DatabaseSync;
+    try { ({ DatabaseSync } = await import("node:sqlite")); }
+    catch { throw new Error("This Ordinal build cannot read SQLite browser databases. Export bookmarks as HTML instead."); }
+    const db = new DatabaseSync(filePath, { readOnly: true });
+    try { return parseSqliteDatabase(db, filePath); }
+    finally { db.close(); }
+  }
+  const source = await fs.promises.readFile(filePath, "utf8");
+  return parseBrowserImport(source, path.basename(filePath));
+}
+
+export async function parseBrowserImportFiles(filePaths) {
+  if (!Array.isArray(filePaths) || filePaths.length < 1 || filePaths.length > MAX_FILES) {
+    throw new Error(`Choose between 1 and ${MAX_FILES} browser data files.`);
+  }
+  const parsedFiles = await Promise.all(filePaths.map((filePath) => parseBrowserImportFile(filePath)));
+  const merged = dedupe(parsedFiles.flatMap((item) => item.bookmarks), parsedFiles.flatMap((item) => item.history));
+  if (!merged.bookmarks.length && !merged.history.length) throw new Error("No supported browser data was found in the selected files.");
+  return { ...merged, sources: parsedFiles.map((item) => item.browser).filter(Boolean) };
+}
+
+export const IMPORT_LIMITS = Object.freeze({ maxEntries: MAX_ENTRIES, maxFileBytes: MAX_FILE_BYTES, maxFiles: MAX_FILES });
