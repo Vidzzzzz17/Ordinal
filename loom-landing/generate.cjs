@@ -843,25 +843,12 @@ page(
       ? '<section class="article"><h2>Try Workspace Preview 0.6.1</h2><p>Try Spaces and tab comparison without replacing your existing Ordinal preview.</p>' +
         link("/workspace-preview/", "See the test builds →") + '</section>'
       : "") +
-    '<section class="article"><h2>Before you install</h2><p>These are early builds. Updates are manual. Ask requires a separate Ollama server and model. Check the ' +
+    '<section class="article"><h2>Before you install</h2><p>Installers are published with their release notes. Ask requires a separate Ollama server and model. Check the ' +
     link("/trust/", "release details") +
     " before installing.</p></section>",
 );
-if (workspace)
-  page(
-    "workspace-preview",
-    "Workspace Preview 0.6.1",
-    '<div class="fade"></div><section class="lead"><h1>Ordinal Workspace Preview</h1>' +
-      '<p>0.6.1 · Optional test build</p></section>' +
-      '<section class="article"><p>Workspace Preview downloads are not currently published from this recovered site. Use the current GitHub release page for supported installers.</p>' +
-      link(repo + "/releases", "View published releases ↗", "button") + "</section>" +
-      progress.replace('id="download-progress"', 'id="download-progress" data-release="workspace"') +
-      '<section class="article"><h2>What to try</h2><p>Save pages in Spaces, search or rename collections, and export or restore a Markdown backup. Ask Ordinal lets you choose tabs for a comparison, then review the question before sending it to your configured Ollama server.</p>' +
-      '<p>Spaces store links and titles, not logins or browsing profiles. Imports do not open links or upload the file. Backups may contain private URLs; choose where you save them.</p>' +
-      '<h2>Before installing</h2><p>These are test packages, not a stable release or an in-place update. The Windows package opened on a clean runner. The Android package launched in an Android 15 emulator; phone and Android feature-flow tests are still pending. Updates are manual.</p>' +
-      link("/workspace-preview/files/manifest.json", "File sizes and SHA-256 checksums →") + " · " +
-      link("/download/", "Keep using Ordinal 0.6.0 →") + "</section>",
-  );
+// Optional workspace preview route removed; only published stable release links are shown.
+
 for (const [key, name] of Object.entries(platforms))
   page(
     key,
@@ -1014,7 +1001,7 @@ page(
   '<div class="fade"></div><section class="lead"><h1>Use Ordinal with a VPN.</h1><p>A free, device-level option for Windows and macOS.</p></section>' +
     '<section class="article"><h2>Connect with Proton VPN Free</h2><p>Ordinal does not have a built-in VPN. Proton’s separate app sets up the connection, and the VPN applies to Ordinal when your device routes the browser through it. Ordinal never connects or shows VPN status on your behalf.</p><ol><li>Download the free app from Proton for your device.</li><li>Open Proton VPN, choose the free option and connect. Approve the operating-system VPN prompt if it appears.</li><li>Check that Proton shows Connected, then open Ordinal. If you enable split tunneling, make sure Ordinal is not excluded.</li></ol><p>' +
     link("https://protonvpn.com/free-vpn/windows", "Proton VPN Free for Windows ↗") +
-    " · " + link("https://protonvpn.com/free-vpn/mac", "Proton VPN Free for Android ↗") +
+    " · " + link("https://protonvpn.com/download", "Proton VPN downloads ↗") +
     '</p><h2>What changes and what doesn’t</h2><p>Private browsing is separate from a VPN. A VPN changes the network route; it does not hide you from a site you sign into or stop Ask from sending information you choose to share with your model.</p>' +
     link("/privacy/", "Read Ordinal’s privacy guide →") + "</section>",
 );
