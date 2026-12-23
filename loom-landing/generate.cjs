@@ -88,7 +88,7 @@ const footer =
 const end =
   '<section class="ending"><h2>Take Ordinal for a spin.</h2>' +
   cta +
-  "<small>Windows and Android · Preview 0.6.0</small></section>";
+  "<small>Windows and macOS · Current release assets</small></section>";
 function page(route, title, content, cls = "") {
   const dir = path.join(out, route);
   fs.mkdirSync(dir, { recursive: true });
@@ -258,7 +258,7 @@ const privacyDemo =
   "</section>";
 page(
   "",
-  "A browser for Windows and Android",
+  "A browser for Windows and macOS",
   '<section class="splash"><h1>Two pages. One train of thought.</h1><button id="tour" aria-label="Play the Ordinal tour"><img src="/ordinal.jpg" alt="Ordinal on Coral Reef"><span>▶ &nbsp; Watch the tour</span></button><div class="arc">' +
     cta +
     "<small>Ordinal Browser for Windows and macOS</small></div></section>" +
@@ -424,7 +424,7 @@ page(
       )
       .join("") +
     '</div><p id="empty" hidden>No apps match your search.</p><p class="muted">These are links to web apps, not Ordinal integrations. Sign-in and available features depend on each service.</p></section>' +
-    '<section class="article"><h2>Keep the source in sight</h2><p>Open the app and its reference in two tabs. Use Split view to put them side by side, then keep the pane you are editing in focus. On Android, look under the three-dot menu.</p><h2>Compare tabs without sending your whole session</h2><p>In Workspace Preview, Ask lets you attach up to three tabs to a question. Review the list before sending. A follow-up does not automatically attach those tabs again.</p>' +
+    '<section class="article"><h2>Keep the source in sight</h2><p>Open the app and its reference in two tabs. Use Split view to put them side by side, then keep the pane you are editing in focus. On macOS, use the window controls to arrange your pages.</p><h2>Compare tabs without sending your whole session</h2><p>In Workspace Preview, Ask lets you attach up to three tabs to a question. Review the list before sending. A follow-up does not automatically attach those tabs again.</p>' +
     link(workspace ? "/workspace-preview/" : "/download/", workspace ? "See the Workspace Preview →" : "See browser downloads →") +
     '<h2>Save a project setup</h2><p>Use Spaces in Workspace Preview to save a collection of links on this device. For example, put a pull request, its issue and the design reference in one Space. Export a Markdown backup when you want to keep a portable copy.</p>' +
     link("/vpn/", "Set up a free VPN →") + "</section>" +
@@ -495,7 +495,7 @@ const releases = [
     "A quieter new tab",
     "Choose Kite Hill, Cypress Grove or plain Paper in Settings. Switch between Web and Ask in the same field.",
     "ordinal",
-    "The Android drawer moves tabs off the page, freeing up the width of the screen. Private windows have their own dark palette.",
+    "The desktop interface keeps open pages close at hand. Private windows have their own dark palette.",
   ],
   [
     "0.2.0",
@@ -648,7 +648,7 @@ for (const key of ["", ...Object.keys(platforms)]) {
             .replace("<h2>", "<h1>")
             .replace("</h2>", "</h1>") +
           "<p>" +
-          (key === "android"
+          (key === "macos"
             ? "The macOS universal package and its signing status are described in the relevant release notes."
             : "The Windows installer and its signing status are described in the relevant release notes.") +
           "</p>" +
@@ -691,7 +691,7 @@ doc("security", "Security", [
   ],
   [
     "Browser boundaries",
-    "Websites open in separate browsing views. The Windows app turns off Node access for websites. Android exposes the app controls only to its bundled interface. Camera, microphone, location and notification permissions are disabled in this preview.",
+    "Websites open in separate browsing views. The Windows app turns off Node access for websites. The desktop app restricts website access to native application controls. Review current release notes for permission availability and limitations.",
   ],
   [
     "Blocking",
@@ -716,7 +716,7 @@ doc("security", "Security", [
 doc("security/bulletins", "Security bulletins", [
   [
     "Current preview",
-    "No dedicated security advisories are included in the Ordinal 0.6.0 release notes. This preview has not had an independent security audit.",
+    "No dedicated security advisories are published here. Review the repository and release notes for current security information.",
   ],
   [
     "Updates",
@@ -751,7 +751,7 @@ for (const key of ["privacy", "privacy-policy"])
 doc("trust", "Trust center", [
   [
     "Review the code",
-    "Inspect the desktop and Android sources, bundled blocklist and integration tests. " +
+    "Inspect the desktop source, bundled blocklist and integration tests. " +
       link(branch, "View on GitHub ↗"),
   ],
   [
@@ -1011,10 +1011,10 @@ page(
 page(
   "vpn",
   "Free VPN setup",
-  '<div class="fade"></div><section class="lead"><h1>Use Ordinal with a VPN.</h1><p>A free, device-level option for Windows and Android.</p></section>' +
+  '<div class="fade"></div><section class="lead"><h1>Use Ordinal with a VPN.</h1><p>A free, device-level option for Windows and macOS.</p></section>' +
     '<section class="article"><h2>Connect with Proton VPN Free</h2><p>Ordinal does not have a built-in VPN. Proton’s separate app sets up the connection, and the VPN applies to Ordinal when your device routes the browser through it. Ordinal never connects or shows VPN status on your behalf.</p><ol><li>Download the free app from Proton for your device.</li><li>Open Proton VPN, choose the free option and connect. Approve the operating-system VPN prompt if it appears.</li><li>Check that Proton shows Connected, then open Ordinal. If you enable split tunneling, make sure Ordinal is not excluded.</li></ol><p>' +
     link("https://protonvpn.com/free-vpn/windows", "Proton VPN Free for Windows ↗") +
-    " · " + link("https://protonvpn.com/free-vpn/android", "Proton VPN Free for Android ↗") +
+    " · " + link("https://protonvpn.com/free-vpn/mac", "Proton VPN Free for Android ↗") +
     '</p><h2>What changes and what doesn’t</h2><p>Private browsing is separate from a VPN. A VPN changes the network route; it does not hide you from a site you sign into or stop Ask from sending information you choose to share with your model.</p>' +
     link("/privacy/", "Read Ordinal’s privacy guide →") + "</section>",
 );
