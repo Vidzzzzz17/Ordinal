@@ -72,6 +72,12 @@ export function SettingsModal({
   const [importBusy, setImportBusy] = useState(false);
   const [importMessage, setImportMessage] = useState("");
   const [bookmarks, setBookmarks] = useState<BrowserBookmark[]>([]);
+  const [bookmarkSearch, setBookmarkSearch] = useState("");
+  const [editingBookmarkId, setEditingBookmarkId] = useState<string | null>(null);
+  const [bookmarkTitleDraft, setBookmarkTitleDraft] = useState("");
+  const [bookmarkBusy, setBookmarkBusy] = useState(false);
+  const [permissionGrants, setPermissionGrants] = useState<{ origin: string; permission: "media" | "geolocation" | "notifications" }[]>([]);
+  const [permissionsBusy, setPermissionsBusy] = useState(false);
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const [updateBusy, setUpdateBusy] = useState(false);
   const [stats, setStats] = useState<{
@@ -86,6 +92,7 @@ export function SettingsModal({
     if (!window.loom) return;
     let alive = true;
     window.loom.bookmarks.list(5000).then(setBookmarks).catch(() => {});
+    window.loom.permissions.list().then(setPermissionGrants).catch(() => {});
     window.loom.migration.discover().then((profiles) => { if (alive) setDetectedProfiles(profiles); }).catch(() => {});
     Promise.all([window.loom.history.list(400), window.loom.threads.list(), window.loom.memory.list()])
       .then(([history, threads, notes]) => {
