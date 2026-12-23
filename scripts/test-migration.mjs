@@ -64,7 +64,7 @@ try {
   await fs.promises.writeFile(path.join(chromeProfile, "History"), "not-a-real-db");
   await fs.promises.writeFile(path.join(edgeProfile, "Bookmarks"), "{}");
   await fs.promises.writeFile(path.join(firefoxProfile, "places.sqlite"), "SQLite fixture");
-  await fs.promises.writeFile(path.join(firefoxRoot, "profiles.ini"), "[Profile0]\\nName=Default\\nIsRelative=1\\nPath=Profiles/test.default-release\\n");
+  await fs.promises.writeFile(path.join(firefoxRoot, "profiles.ini"), "[Profile0]\nName=Default\nIsRelative=1\nPath=Profiles/test.default-release\n");
   const discovered = await discoverInstalledBrowserProfiles("win32", directory, {
     LOCALAPPDATA: localAppData,
     APPDATA: roamingAppData,
