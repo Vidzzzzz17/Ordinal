@@ -752,6 +752,10 @@ async function runSmoke(win) {
       if (!privateSmokeWindow.webContents.isLoading()) return resolve();
       privateSmokeWindow.webContents.once("did-finish-load", resolve);
     });
+    const privatePassportBlocked = await privateSmokeWindow.webContents.executeJavaScript(
+      `window.loom.passport.get().then(() => false, () => true)`,
+    );
+    if (!privatePassportBlocked) throw new Error("Private window unexpectedly accessed the regular Passport profile.");
     const privateSiteAllowed = await privateSmokeWindow.webContents.executeJavaScript(
       `window.loom.protection.setSite("https://example.com", true)`,
     );
