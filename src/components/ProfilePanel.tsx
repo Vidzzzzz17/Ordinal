@@ -17,8 +17,9 @@ import {
 import type { HistoryEntry, MemoryNote, Project, ThreadSummary, UsageEntry } from "../types";
 import { HEAT_WEEKS, buildHeat, topHosts, weekCount } from "../lib/stats";
 import { timeAgo } from "../lib/util";
+import { PassportCard } from "./PassportCard";
 
-type ProfileTab = "activity" | "memory" | "projects";
+type ProfileTab = "activity" | "memory" | "projects" | "passport";
 
 interface ProfilePanelProps {
   initialTab: ProfileTab;
@@ -40,6 +41,7 @@ const TABS: { id: ProfileTab; label: string }[] = [
   { id: "activity", label: "Activity" },
   { id: "memory", label: "Memory" },
   { id: "projects", label: "Projects" },
+  { id: "passport", label: "Passport" },
 ];
 
 function compact(value: number): string {
@@ -127,6 +129,7 @@ export function ProfilePanel({
           {tab === "memory" && (
             <MemoryTab memory={memory} onAdd={onAddMemory} onUpdate={onUpdateMemory} onRemove={onRemoveMemory} />
           )}
+          {tab === "passport" && <PassportCard />}
           {tab === "projects" && (
             <ProjectsTab
               projects={projects}
