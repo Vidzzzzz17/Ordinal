@@ -1,5 +1,4 @@
 import { app, safeStorage } from "electron";
-import fs from "node:fs";
 import path from "node:path";
 import { readEncryptedJson, writeEncryptedJson } from "./secure-json.mjs";
 
