@@ -36,6 +36,7 @@ export interface BrowserImportPreview {
   filename: string;
   bookmarks: number;
   history: number;
+  sources?: string[];
 }
 
 export interface BrowserBookmark {
