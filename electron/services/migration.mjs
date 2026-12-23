@@ -11,7 +11,9 @@ function decodeEntities(value) {
 
 function safeUrl(value) {
   try {
-    const url = new URL(String(value ?? "").trim());
+    const raw = String(value ?? "").trim();
+    if (!raw || raw.length > 8192) return null;
+    const url = new URL(raw);
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
     return url.href;
   } catch { return null; }
@@ -33,10 +35,10 @@ function parseBookmarksHtml(source) {
   return bookmarks;
 }
 
-function flattenBookmarks(node, output) {
-  if (!node || output.length >= MAX_ENTRIES) return;
+function flattenBookmarks(node, output, depth = 0) {
+  if (!node || output.length >= MAX_ENTRIES || depth > 40) return;
   if (Array.isArray(node)) {
-    for (const item of node) flattenBookmarks(item, output);
+    for (const item of node) flattenBookmarks(item, output, depth + 1);
     return;
   }
   if (typeof node !== "object") return;
@@ -47,7 +49,7 @@ function flattenBookmarks(node, output) {
   }
   for (const [key, value] of Object.entries(node)) {
     if (["children", "roots", "bookmark_bar", "other", "synced", "menu", "toolbar", "unfiled"].includes(key)) {
-      flattenBookmarks(value, output);
+      flattenBookmarks(value, output, depth + 1);
     }
   }
 }
@@ -75,7 +77,7 @@ export function parseBrowserImport(source, filename = "browser-export.json") {
   let bookmarks = [];
   let history = [];
 
-  if (lower.endsWith(".html") || /<!doctype netscape-bookmark-file|<title>bookmarks/i.test(text.slice(0, 4096))) {
+  if (lower.endsWith(".html") || lower.endsWith(".htm") || /<!doctype netscape-bookmark-file|<title>bookmarks/i.test(text.slice(0, 4096))) {
     bookmarks = parseBookmarksHtml(text);
   } else {
     let data;
