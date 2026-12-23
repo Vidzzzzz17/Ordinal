@@ -644,8 +644,8 @@ handle("migration:select-discovered", async (event, profileIds) => {
     const stat = await fs.promises.stat(file);
     if (!stat.isFile()) throw new Error("A detected browser data file is no longer available.");
     totalBytes += stat.size;
-    if (stat.size > IMPORT_LIMITS.maxFileBytes || totalBytes > IMPORT_LIMITS.maxFileBytes * IMPORT_LIMITS.maxFiles) {
-      throw new Error("The detected browser data exceeds the import size limit.");
+    if (stat.size > IMPORT_LIMITS.maxFileBytes || totalBytes > IMPORT_LIMITS.maxTotalBytes) {
+      throw new Error("The detected browser data exceeds the 50 MB combined import limit.");
     }
   }
   const parsed = await parseBrowserImportFiles(files);
@@ -675,8 +675,8 @@ handle("migration:select", async (event) => {
     const stat = await fs.promises.stat(selectedPath);
     if (!stat.isFile()) throw new Error("Every selected item must be a regular file.");
     totalBytes += stat.size;
-    if (stat.size > IMPORT_LIMITS.maxFileBytes || totalBytes > IMPORT_LIMITS.maxFileBytes * IMPORT_LIMITS.maxFiles) {
-      throw new Error("The selected browser data exceeds the per-file or combined size limit.");
+    if (stat.size > IMPORT_LIMITS.maxFileBytes || totalBytes > IMPORT_LIMITS.maxTotalBytes) {
+      throw new Error("Each selected file must be no larger than 25 MB and the combined import must not exceed 50 MB.");
     }
   }
   const parsed = await parseBrowserImportFiles(selection.filePaths);
