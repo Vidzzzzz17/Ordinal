@@ -83,6 +83,12 @@ export interface PassportProfile {\n  version: 1;\n  displayName: string;\n  bio
     add: (entry: { kind: "chat" | "action"; tokens?: number }) => Promise<boolean>;
     list: (limit?: number) => Promise<UsageEntry[]>;
   };
+  passport: {
+    get: () => Promise<PassportProfile>;
+    update: (patch: Partial<Pick<PassportProfile, "displayName" | "bio" | "locale">>) => Promise<PassportProfile>;
+    export: () => Promise<string>;
+    delete: () => Promise<boolean>;
+  };
   shell: { openExternal: (url: string) => Promise<void> };
   onOpenTab: (callback: (url: string) => void) => () => void;
 }
