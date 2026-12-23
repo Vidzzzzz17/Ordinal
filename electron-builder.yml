@@ -37,8 +37,8 @@ mac:
       arch:
         - universal
   artifactName: ${productName}-${version}-mac-universal.${ext}
-  hardenedRuntime: false
-  gatekeeperAssess: false
+  hardenedRuntime: true
+  gatekeeperAssess: true
 linux:
   category: Network;WebBrowser;
   target:
