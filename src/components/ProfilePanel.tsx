@@ -96,7 +96,7 @@ export function ProfilePanel({
             <UserRound size={16} />
           </span>
           <div className="profile-head-text">
-            <h1>Your Loom</h1>
+            <h1>Your Ordinal</h1>
             <p>
               {threads.length} task{threads.length === 1 ? "" : "s"} · {history.length} page
               {history.length === 1 ? "" : "s"} visited · saved on this device
@@ -316,7 +316,7 @@ function MemoryTab({
           rows={2}
           value={draft}
           maxLength={2000}
-          placeholder="Something Loom should remember — a preference, a fact, a link."
+          placeholder="Something Ordinal should remember — a preference, a fact, a link."
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
@@ -473,7 +473,7 @@ function ProjectsTab({
             value={instruction}
             rows={3}
             maxLength={2000}
-            placeholder="Instructions Loom should follow in every task here — tone, format, what to always check."
+            placeholder="Instructions Ordinal should follow in every task here — tone, format, what to always check."
             onChange={(event) => setInstruction(event.target.value)}
           />
           <div className="prof-form-actions">

@@ -76,7 +76,7 @@ export default function App() {
 
   const chat = useChat(settings, {
     onMemorySaved: (note) => {
-      setToast(`Saved to Loom’s memory — “${note.slice(0, 60)}${note.length > 60 ? "…" : ""}”`);
+      setToast(`Saved to Ordinal’s memory — “${note.slice(0, 60)}${note.length > 60 ? "…" : ""}”`);
       window.loom?.memory.list().then(setMemory).catch(() => {});
     },
     resolveProject: (id) => (id ? projectsRef.current.find((project) => project.id === id) : undefined),
@@ -717,10 +717,10 @@ export default function App() {
   useEffect(() => {
     document.title =
       activeTab.kind === "web" && activeTab.title
-        ? `${activeTab.title} — Loom`
+        ? `${activeTab.title} — Ordinal`
         : activeTab.kind === "task" && chat.thread.title !== "New task"
-          ? `${chat.thread.title} — Loom`
-          : "Loom";
+          ? `${chat.thread.title} — Ordinal`
+          : "Ordinal";
   }, [activeTab.kind, activeTab.title, chat.thread.title]);
 
   useEffect(() => {
@@ -891,7 +891,7 @@ export default function App() {
     return (
       <div className="boot">
         <span className="boot-orb">✳</span>
-        <span className="boot-word">loom</span>
+        <span className="boot-word">ordinal</span>
       </div>
     );
   }

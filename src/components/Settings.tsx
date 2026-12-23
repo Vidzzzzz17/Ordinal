@@ -32,7 +32,7 @@ interface SettingsModalProps {
 }
 
 const SECTIONS = [
-  { id: "stats", label: "Your Loom" },
+  { id: "stats", label: "Your Ordinal" },
   { id: "appearance", label: "Appearance" },
   { id: "protection", label: "Protection" },
   { id: "ai", label: "Intelligence" },
@@ -191,7 +191,7 @@ export function SettingsModal({
         <div className="settings-head">
           <div>
             <div className="settings-title">Settings</div>
-            <div className="settings-sub">Loom {settings.version} · early preview</div>
+            <div className="settings-sub">Ordinal {settings.version} · preview</div>
           </div>
           <button type="button" className="settings-close" aria-label="Close" onClick={onClose}>
             <X size={16} />
@@ -213,7 +213,7 @@ export function SettingsModal({
                   <div className="setting-info" style={{ padding: "12px 0" }}>
                     <div className="setting-name">Local encryption needs attention</div>
                     <div className="setting-desc full">
-                      Current system keyring backend: {settings.secureStorageBackend}. Loom encrypts profile files,
+                      Current system keyring backend: {settings.secureStorageBackend}. Ordinal encrypts profile files,
                       but this backend does not provide strong OS-backed protection. Configure a desktop credential
                       store for stronger protection.
                     </div>
@@ -336,7 +336,7 @@ export function SettingsModal({
                 <div className="setting-row">
                   <div className="setting-info">
                     <div className="setting-name">Block ads & trackers</div>
-                    <div className="setting-desc">Blocks ads and trackers at the network level. Regular windows also hide matching page elements; private windows keep filtering isolated. Lists refresh weekly when Loom starts.</div>
+                    <div className="setting-desc">Blocks ads and trackers at the network level. Regular windows also hide matching page elements; private windows keep filtering isolated. Lists refresh weekly when Ordinal starts.</div>
                   </div>
                   <Toggle
                     checked={settings.adBlockingEnabled}
@@ -392,7 +392,7 @@ export function SettingsModal({
                   <div className="setting-info">
                     <div className="setting-name">Provider</div>
                     <div className="setting-desc">
-                      {models?.providers.find((provider) => provider.id === settings.provider)?.subtitle ?? "Choose where Loom's thinking happens."}
+                      {models?.providers.find((provider) => provider.id === settings.provider)?.subtitle ?? "Choose which AI provider Ordinal uses."}
                     </div>
                   </div>
                   <div className="segmented">
@@ -580,7 +580,7 @@ export function SettingsModal({
               <SectionLabel>Memory & data</SectionLabel>
               <div className="settings-card">
                 <div className="setting-desc full">
-                  Loom keeps recent pages, saved notes and past threads beside you — stored only on this PC.
+                  Ordinal keeps recent pages, saved notes and past threads beside you — stored only on this PC.
                 </div>
                 <div className="memory-list">
                   {memory.length === 0 && <div className="model-empty">Nothing saved yet. Use “Save to memory” on any page.</div>}
@@ -622,7 +622,7 @@ export function SettingsModal({
                     type="button"
                     className="btn"
                     onClick={() => {
-                      if (window.confirm("Clear Loom's memory notes?")) onClearMemory();
+                      if (window.confirm("Clear Ordinal's memory notes?")) onClearMemory();
                     }}
                   >
                     Clear memory
@@ -639,7 +639,7 @@ export function SettingsModal({
                     <LoomGlyph size={16} strokeWidth={1.6} />
                   </span>
                   <div>
-                    <div className="about-name">loom<span className="about-dot">.</span></div>
+                    <div className="about-name">ordinal<span className="about-dot">.</span></div>
                     <div className="about-tag">A browser that thinks alongside you.</div>
                   </div>
                 </div>

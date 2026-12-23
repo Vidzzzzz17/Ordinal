@@ -76,7 +76,7 @@ export function TitleBar({
           <button
             type="button"
             className="avatar-btn"
-            aria-label="Loom menu"
+            aria-label="Ordinal menu"
             onClick={() => setMenuOpen((value) => !value)}
           >
             <span className="avatar">L</span>
@@ -88,7 +88,7 @@ export function TitleBar({
                 <>
                   <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenProfile(); }}>
                     <UserRound size={14} />
-                    <span className="pop-row-label">Your Loom</span>
+                    <span className="pop-row-label">Your Ordinal</span>
                     <span className="pop-hint">activity</span>
                   </button>
                   <div className="pop-sep" />
@@ -105,7 +105,7 @@ export function TitleBar({
               </button>
               <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenPalette(); }}>
                 <Search size={14} />
-                <span className="pop-row-label">Search Loom</span>
+                <span className="pop-row-label">Search Ordinal</span>
                 <Kbd>{modKey()}K</Kbd>
               </button>
               <div className="pop-sep" />
@@ -129,7 +129,7 @@ export function TitleBar({
                   <Kbd>{modKey()},</Kbd>
                 </button>
               )}
-              <div className="pop-note">Loom 0.2 · early preview</div>
+              <div className="pop-note">Ordinal 0.2 · preview</div>
             </div>
           )}
         </div>
