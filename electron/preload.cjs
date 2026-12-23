@@ -68,6 +68,12 @@ contextBridge.exposeInMainWorld("loom", {
     add: (entry) => invoke("usage:add", entry),
     list: (limit) => invoke("usage:list", limit),
   },
+  passport: {
+    get: () => invoke("passport:get"),
+    update: (patch) => invoke("passport:update", patch),
+    export: () => invoke("passport:export"),
+    delete: () => invoke("passport:delete"),
+  },
   shell: {
     openExternal: (url) => invoke("shell:openExternal", url),
   },
