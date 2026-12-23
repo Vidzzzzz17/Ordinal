@@ -6,6 +6,8 @@ const htmlResult = parseBrowserImport(html, "bookmarks.htm");
 assert.equal(htmlResult.bookmarks.length, 1);
 assert.equal(htmlResult.bookmarks[0].title, "Example & Docs");
 assert.equal(htmlResult.bookmarks[0].url, "https://example.com/");
+const queryHtml = `<A HREF="https://example.com/?a=1&amp;b=2">Query</A>`;
+assert.equal(parseBrowserImport(queryHtml, "query.html").bookmarks[0].url, "https://example.com/?a=1&b=2");
 
 const jsonResult = parseBrowserImport(JSON.stringify({
   history: [{ url: "https://example.org", title: "History", lastVisitTime: 1700000000000 }],
