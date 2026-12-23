@@ -14,7 +14,7 @@ Thank you for considering a contribution to Ordinal.
 Requirements: Node.js 22.12+ and npm.
 
 ```bash
-git clone https://github.com/Vidzzzzz17/Ordinal.git
+git clone https://github.com/Vidzzzzz17/loom.git Ordinal
 cd Ordinal
 npm ci
 npm run dev
