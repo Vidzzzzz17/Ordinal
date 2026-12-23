@@ -230,11 +230,21 @@ jobs:
           (cd release-artifacts && find . -type f ! -name 'SHA256SUMS.txt' -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS.txt)
           test -s release-artifacts/SHA256SUMS.txt
 
-      - name: Publish installers and checksums
+      - name: Verify release tag and notes match application version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          test "$GITHUB_REF_NAME" = "v$version" || { echo "::error::Tag $GITHUB_REF_NAME does not match package.json version v$version"; exit 1; }
+          notes="docs/releases/${GITHUB_REF_NAME}.md"
+          test -s "$notes" || { echo "::error::Missing release notes: $notes"; exit 1; }
+
+      - name: Publish installers and checksums with reviewed release notes
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          notes="docs/releases/${GITHUB_REF_NAME}.md"
           mapfile -d '' assets < <(find release-artifacts -type f -print0 | sort -z)
-          gh release create "$GITHUB_REF_NAME" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --title "Ordinal $GITHUB_REF_NAME" --generate-notes --verify-tag
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --title "Ordinal $GITHUB_REF_NAME" --notes-file "$notes" --verify-tag
