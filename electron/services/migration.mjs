@@ -59,7 +59,7 @@ function flattenBookmarks(node, output, depth = 0) {
 }
 
 function normalizeTimestamp(value, chromium = false) {
-  if (typeof value === "string" && !/^\\d+(?:\\.\\d+)?$/.test(value.trim())) {
+  if (typeof value === "string" && !/^\d+(?:\.\d+)?$/.test(value.trim())) {
     const parsed = Date.parse(value);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   }
