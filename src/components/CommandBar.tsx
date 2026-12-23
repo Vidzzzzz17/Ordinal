@@ -81,8 +81,8 @@ export function CommandBar(props: CommandBarProps) {
     if (q && !privateMode) {
       list.push({
         key: "ask",
-        category: "Ask Loom",
-        label: `Ask Loom — “${query.trim().slice(0, 70)}”`,
+        category: "Ask Ordinal",
+        label: `Ask Ordinal — “${query.trim().slice(0, 70)}”`,
         sub: "with the page you're on",
         icon: <Sparkles size={14} />,
         run: () => onAsk(query.trim()),
@@ -119,7 +119,7 @@ export function CommandBar(props: CommandBarProps) {
             {
               key: "profile",
               category: "Actions",
-              label: "Your Loom",
+              label: "Your Ordinal",
               sub: "activity, memory, projects",
               icon: <UserRound size={14} />,
               run: onOpenProfile,
@@ -167,7 +167,7 @@ export function CommandBar(props: CommandBarProps) {
       });
     }
 
-    const ordered = ["Ask Loom", "Switch tab", "Actions", "Skills", "Saved threads", "History"];
+    const ordered = ["Ask Ordinal", "Switch tab", "Actions", "Skills", "Saved threads", "History"];
     return list.sort((a, b) => ordered.indexOf(a.category) - ordered.indexOf(b.category));
   }, [
     query,
@@ -210,7 +210,7 @@ export function CommandBar(props: CommandBarProps) {
           <input
             ref={inputRef}
             value={query}
-            placeholder="Search tabs, tasks, actions… or ask Loom"
+            placeholder="Search tabs, tasks, actions… or ask Ordinal"
             spellCheck={false}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -232,7 +232,7 @@ export function CommandBar(props: CommandBarProps) {
           <Kbd>esc</Kbd>
         </div>
         <div className="cmdk-list">
-          {items.length === 0 && <div className="cmdk-empty">Nothing matches that — try “new task” or “ask Loom”.</div>}
+          {items.length === 0 && <div className="cmdk-empty">Nothing matches that — try “new task” or “ask Ordinal”.</div>}
           {items.map((item, position) => {
             const header = item.category !== lastCategory ? item.category : null;
             lastCategory = item.category;
