@@ -496,6 +496,25 @@ export function SettingsModal({
                 )}
                 <div className="setting-row">
                   <div className="setting-info">
+                    <div className="setting-name">Website permissions</div>
+                    <div className="setting-desc">Review and revoke session approvals for camera and microphone, location, and notifications. New requests are blocked until approved.</div>
+                  </div>
+                  <button type="button" className="btn" disabled={permissionsBusy} onClick={async () => { setPermissionsBusy(true); try { setPermissionGrants(await window.loom!.permissions.list()); } catch (error) { setFlash(String((error as Error)?.message ?? error)); } finally { setPermissionsBusy(false); } }}>{permissionsBusy ? "Refreshing…" : "Refresh"}</button>
+                </div>
+                <div className="memory-list">
+                  {permissionGrants.length === 0 && <div className="model-empty">No active website permissions.</div>}
+                  {permissionGrants.map((grant) => (
+                    <div className="memory-item" key={grant.origin + ":" + grant.permission}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div className="memory-text">{grant.origin}</div>
+                        <div className="memory-meta">{grant.permission === "media" ? "Camera & microphone" : grant.permission === "geolocation" ? "Location" : "Notifications"} · This session</div>
+                      </div>
+                      <button type="button" className="btn btn-quiet" disabled={permissionsBusy} onClick={async () => { setPermissionsBusy(true); try { await window.loom!.permissions.revoke(grant.origin, grant.permission); setPermissionGrants(await window.loom!.permissions.list()); setFlash("Website permission revoked"); } catch (error) { setFlash(String((error as Error)?.message ?? error)); } finally { setPermissionsBusy(false); } }}>Revoke</button>
+                    </div>
+                  ))}
+                </div>
+                <div className="setting-row">
+                  <div className="setting-info">
                     <div className="setting-name">Protection status</div>
                     <div className="setting-desc">
                       {settings.adBlockingStatus === "ready"
