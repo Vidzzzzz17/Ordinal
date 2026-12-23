@@ -13,6 +13,7 @@ import {
   Info,
 } from "lucide-react";
 import type { MemoryNote, ModelsState, SettingsData, Skill } from "../types";
+import type { BrowserBookmark, BrowserImportPreview } from "../bridge";
 import { allSkills } from "../lib/skills";
 import { HEAT_WEEKS, buildHeat, topHosts } from "../lib/stats";
 import { hostOf, timeAgo } from "../lib/util";
@@ -65,6 +66,10 @@ export function SettingsModal({
   const [flash, setFlash] = useState<string | null>(null);
   const [skillName, setSkillName] = useState("");
   const [skillInstruction, setSkillInstruction] = useState("");
+  const [importPreview, setImportPreview] = useState<BrowserImportPreview | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importMessage, setImportMessage] = useState("");
+  const [bookmarks, setBookmarks] = useState<BrowserBookmark[]>([]);
   const [stats, setStats] = useState<{
     pages: number;
     tasks: number;
@@ -76,6 +81,7 @@ export function SettingsModal({
   useEffect(() => {
     if (!window.loom) return;
     let alive = true;
+    window.loom.bookmarks.list(5000).then(setBookmarks).catch(() => {});
     Promise.all([window.loom.history.list(400), window.loom.threads.list(), window.loom.memory.list()])
       .then(([history, threads, notes]) => {
         if (!alive) return;
@@ -111,6 +117,40 @@ export function SettingsModal({
 
   const jump = (id: string) => {
     sectionRefs.current[id]?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const chooseBrowserExport = async () => {
+    if (!window.loom || importBusy) return;
+    setImportBusy(true);
+    setImportMessage("");
+    try {
+      const preview = await window.loom.migration.select();
+      if (preview) setImportPreview(preview);
+    } catch (error) {
+      setImportMessage(String((error as Error)?.message ?? error));
+    } finally {
+      setImportBusy(false);
+    }
+  };
+
+  const confirmBrowserImport = async () => {
+    if (!window.loom || !importPreview || importBusy) return;
+    setImportBusy(true);
+    setImportMessage("");
+    try {
+      const result = await window.loom.migration.commit(importPreview.token);
+      const saved = await window.loom.bookmarks.list(5000);
+      setBookmarks(saved);
+      setImportPreview(null);
+      setImportMessage(`Imported ${result.importedBookmarks} bookmarks and ${result.importedHistory} history entries. ${result.totalBookmarks} bookmarks are now saved on this device.`);
+      const history = await window.loom.history.list(400);
+      setStats((previous) => previous ? { ...previous, pages: history.length, history: history.map(({ url, ts }) => ({ url, ts })) } : previous);
+    } catch (error) {
+      setImportMessage(String((error as Error)?.message ?? error));
+      setImportPreview(null);
+    } finally {
+      setImportBusy(false);
+    }
   };
 
   const saveKey = async (provider: "openrouter" | "gateway", value: string) => {
@@ -598,6 +638,43 @@ export function SettingsModal({
                     </div>
                   ))}
                 </div>
+                <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Bring your browser data</div>
+                    <div className="setting-desc">Import bookmarks from an HTML export or bookmarks and history from a supported JSON export. Data is previewed before it is added to this device.</div>
+                  </div>
+                  <button type="button" className="btn" disabled={importBusy} onClick={chooseBrowserExport}>
+                    {importBusy ? "Working…" : "Choose export"}
+                  </button>
+                </div>
+                {importPreview && (
+                  <div className="settings-card">
+                    <div className="setting-name">Ready to import · {importPreview.filename}</div>
+                    <div className="setting-desc full">{importPreview.bookmarks} bookmarks and {importPreview.history} history entries found. Existing entries are kept; duplicates are skipped or updated. Passwords, cookies and active sessions are not imported.</div>
+                    <div className="setting-row">
+                      <button type="button" className="btn btn-primary" disabled={importBusy} onClick={confirmBrowserImport}>Import selected data</button>
+                      <button type="button" className="btn" disabled={importBusy} onClick={() => setImportPreview(null)}>Cancel</button>
+                    </div>
+                  </div>
+                )}
+                {importMessage && <div className="setting-desc full" role="status" aria-live="polite">{importMessage}</div>}
+                {bookmarks.length > 0 && (
+                  <div className="settings-card">
+                    <div className="setting-name">Saved bookmarks · {bookmarks.length}</div>
+                    <div className="memory-list">
+                      {bookmarks.slice(0, 8).map((bookmark) => (
+                        <div className="memory-item" key={bookmark.id}>
+                          <span className="memory-mark">↗</span>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div className="memory-text">{bookmark.title}</div>
+                            <div className="memory-meta">{hostOf(bookmark.url)}</div>
+                          </div>
+                          <button type="button" className="btn" onClick={() => window.loom?.browser.openTab(bookmark.url)}>Open</button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="setting-row">
                   <div className="setting-info">
                     <div className="setting-name">Forget browsing history</div>
