@@ -37,6 +37,7 @@ interface ContentToolbarProps {
   onOpenSettings: () => void;
   onNewPrivate: () => void;
   onOpenDownloads: () => void;
+  onOpenWhatsNew: () => void;
   isBookmarked: boolean;
   onToggleBookmark: () => void;
 }
@@ -59,6 +60,7 @@ export function ContentToolbar({
   onOpenSettings,
   onNewPrivate,
   onOpenDownloads,
+  onOpenWhatsNew,
   isBookmarked,
   onToggleBookmark,
 }: ContentToolbarProps) {
@@ -153,6 +155,16 @@ export function ContentToolbar({
                 >
                   <Download size={14} /> Downloads
                   <Kbd>Ctrl J</Kbd>
+                </button>
+                <button
+                  type="button"
+                  className="menu-row"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenWhatsNew();
+                  }}
+                >
+                  <Sparkles size={14} /> What’s new
                 </button>
                 <button
                   type="button"
