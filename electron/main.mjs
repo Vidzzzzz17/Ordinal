@@ -11,7 +11,17 @@ import { readEncryptedJson } from "./services/secure-json.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isSmoke = process.env.LOOM_SMOKE === "1";
-const devServerUrl = process.env.VITE_DEV_SERVER_URL;
+const devServerUrl = (() => {
+  const value = process.env.VITE_DEV_SERVER_URL;
+  if (!value) return null;
+  const url = new URL(value);
+  const host = url.hostname.toLowerCase();
+  const loopback = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+  if (!loopback || !["http:", "https:"].includes(url.protocol)) {
+    throw new Error("The development renderer must be served from a loopback address.");
+  }
+  return url.href;
+})();
 
 const windows = new Set();
 const browsingSessions = new Map();
@@ -258,6 +268,7 @@ const PRIVATE_BLOCKED_CHANNELS = new Set([
 function safeHttpUrl(value) {
   try {
     const url = new URL(String(value));
+    if (url.username || url.password || !url.hostname) return null;
     return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
   } catch {
     return null;
@@ -359,6 +370,11 @@ async function createWindow({ private: isPrivate = false } = {}) {
     webPreferences.allowRunningInsecureContent = false;
     webPreferences.sandbox = true;
     webPreferences.webviewTag = false;
+    webPreferences.nodeIntegrationInSubFrames = false;
+    webPreferences.nodeIntegrationInWorker = false;
+    webPreferences.experimentalFeatures = false;
+    webPreferences.plugins = false;
+    delete webPreferences.enableBlinkFeatures;
     if (params.src !== "about:blank" && !safeHttpUrl(params.src)) event.preventDefault();
   });
 
