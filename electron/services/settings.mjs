@@ -1,6 +1,6 @@
 import { app, safeStorage } from "electron";
 import path from "node:path";
-import { readEncryptedJson, writeEncryptedJson } from "./secure-json.mjs";
+import { readEncryptedJson, secureStorageStatus, writeEncryptedJson } from "./secure-json.mjs";
 
 const file = () => path.join(app.getPath("userData"), "settings.json");
 let cache = null;
@@ -139,5 +139,6 @@ export function publicSettings() {
     openrouterKeySet: Boolean(s.openrouterKeyEnc),
     gatewayKeySet: Boolean(s.gatewayKeyEnc),
     version: app.getVersion(),
+    ...{ secureStorageBackend: secureStorageStatus().backend, secureStorageProtected: secureStorageStatus().protected },
   };
 }
