@@ -54,11 +54,11 @@ jobs:
             for (const file of ["loom-landing/robots.txt", "loom-landing/sitemap.xml", "loom-landing/favicon.svg"]) {
               assert.ok(existsSync(file), `Missing website SEO asset: ${file}`);
             }
-            const sectionIds = new Set([...landing.matchAll(/\\bid="([^"]+)"/g)].map((match) => match[1]));
+            const sectionIds = new Set([...landing.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]));
             for (const [, target] of landing.matchAll(/href="#([^"]+)"/g)) {
               assert.ok(sectionIds.has(target), `Broken website section link: #${target}`);
             }
-            for (const [, asset] of landing.matchAll(/(?:src|href)="(\\.\\/assets\\/[^"]+)"/g)) {
+            for (const [, asset] of landing.matchAll(/(?:src|href)="(\.\/assets\/[^"]+)"/g)) {
               assert.ok(existsSync(`loom-landing/${asset.slice(2)}`), `Missing website asset: ${asset}`);
             }
             for (const file of ["LICENSE", "SECURITY.md", "CONTRIBUTING.md", "docs/architecture.md", "docs/security-model.md", ".github/PULL_REQUEST_TEMPLATE.md", ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/feature_request.yml"]) {
