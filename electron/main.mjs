@@ -100,7 +100,7 @@ async function getAdBlocker(isPrivate, browserSession) {
       // than silently dropping all protection while the user is offline.
       try {
         const cached = await fs.promises.readFile(cachePath);
-        const restored = ElectronBlocker.deserialize(cached, config);
+        const restored = ElectronBlocker.deserialize(cached);
         if (isPrivate) {
           const state = privateAdBlockers.get(browserSession) ?? {};
           privateAdBlockers.set(browserSession, { ...state, blocker: restored, promise: Promise.resolve(restored) });
@@ -108,6 +108,7 @@ async function getAdBlocker(isPrivate, browserSession) {
           adBlocker = restored;
         }
         restored.on("request-blocked", () => { adBlockingCount += 1; });
+        adBlockingError = "Using the last saved filter set; an update will be retried on a later launch.";
         return restored;
       } catch {
         if (isPrivate) privateAdBlockers.delete(browserSession);
