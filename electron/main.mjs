@@ -16,6 +16,7 @@ const windows = new Set();
 const browsingSessions = new Map();
 const siteAllowlistBySession = new Map();
 const siteFilterIdsBySession = new Map();
+const permissionGrantsBySession = new WeakMap();
 const AD_FILTER_LISTS = [
   "https://easylist.to/easylist/easylist.txt",
   "https://easylist.to/easylist/easyprivacy.txt",
@@ -181,24 +182,66 @@ async function applyAdBlocking(browserSession, enabled = settings.publicSettings
 }
 
 function configureSitePermissions(browserSession) {
+  const grants = new Map();
+  const supported = new Set(["media", "geolocation", "notifications"]);
+  permissionGrantsBySession.set(browserSession, grants);
+
+  const secureOrigin = (value) => {
+    try {
+      const url = new URL(value);
+      const host = url.hostname.toLowerCase();
+      const loopback = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+      if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) return null;
+      return url.origin;
+    } catch { return null; }
+  };
+
+  browserSession.setPermissionCheckHandler((requestingContents, permission, requestingOrigin, details) => {
+    if (!requestingContents || !supported.has(permission) || details?.isMainFrame !== true) return false;
+    const origin = secureOrigin(requestingOrigin);
+    if (!origin) return false;
+    return grants.get(origin)?.has(permission) === true;
+  });
+
   browserSession.setPermissionRequestHandler((requestingContents, permission, callback, details) => {
-    const requestingUrl = details?.requestingUrl ?? requestingContents.getURL();
-    const origin = safeHttpUrl(requestingUrl) ? new URL(requestingUrl).origin : "This page";
-    const hostContents = requestingContents.hostWebContents ?? requestingContents;
-    const owner = BrowserWindow.fromWebContents(hostContents);
-    if (!owner || owner.isDestroyed()) {
-      callback(false);
+    let settled = false;
+    const finish = (allowed) => {
+      if (settled) return;
+      settled = true;
+      if (allowed) {
+        const origin = secureOrigin(details?.requestingUrl ?? requestingContents?.getURL?.() ?? "");
+        if (origin) {
+          const current = grants.get(origin) ?? new Set();
+          current.add(permission);
+          grants.set(origin, current);
+        }
+      }
+      callback(Boolean(allowed));
+    };
+
+    if (!requestingContents || !supported.has(permission) || details?.isMainFrame !== true) {
+      finish(false);
       return;
     }
+    const origin = secureOrigin(details?.requestingUrl ?? requestingContents.getURL());
+    if (!origin) { finish(false); return; }
+    if (grants.get(origin)?.has(permission)) { finish(true); return; }
+
+    const hostContents = requestingContents.hostWebContents ?? requestingContents;
+    const owner = BrowserWindow.fromWebContents(hostContents);
+    if (!owner || owner.isDestroyed()) { finish(false); return; }
+    const requestedFeature = permission === "media"
+      ? (details?.mediaTypes ?? ["camera or microphone"]).join(" and ")
+      : permission;
     void dialog.showMessageBox(owner, {
       type: "question",
       buttons: ["Block", "Allow"],
       defaultId: 0,
       cancelId: 0,
       title: "Site permission",
-      message: `Allow ${origin} to use ${String(permission).replace(/-/g, " ")}?`,
-      detail: "Loom asks before giving websites access to device features.",
-    }).then(({ response }) => callback(response === 1)).catch(() => callback(false));
+      message: "Allow " + origin + " to use " + String(requestedFeature).replace(/-/g, " ") + "?",
+      detail: "This approval applies only to this site in this browser session.",
+    }).then(({ response }) => finish(response === 1)).catch(() => finish(false));
   });
 }
 const PRIVATE_BLOCKED_CHANNELS = new Set([
@@ -283,6 +326,7 @@ async function createWindow({ private: isPrivate = false } = {}) {
       privateAdBlockers.delete(browserSession);
       siteAllowlistBySession.delete(browserSession);
       siteFilterIdsBySession.delete(browserSession);
+      permissionGrantsBySession.delete(browserSession);
       browsingSessions.delete(browserSession);
       void browserSession.clearStorageData().catch((error) => console.error("PRIVATE DATA CLEANUP:", error));
       void browserSession.clearCache().catch((error) => console.error("PRIVATE CACHE CLEANUP:", error));
