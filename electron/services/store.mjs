@@ -26,8 +26,15 @@ function load() {
 }
 
 function persist() {
-  fs.mkdirSync(path.dirname(file()), { recursive: true });
-  fs.writeFileSync(file(), JSON.stringify(cache, null, 2), "utf8");
+  const target = file();
+  const temporary = `${target}.tmp-${process.pid}`;
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  try {
+    fs.writeFileSync(temporary, JSON.stringify(cache, null, 2), { encoding: "utf8", mode: 0o600 });
+    fs.renameSync(temporary, target);
+  } finally {
+    try { fs.rmSync(temporary, { force: true }); } catch { /* best-effort temp cleanup */ }
+  }
 }
 
 export function addVisit({ url, title }) {
