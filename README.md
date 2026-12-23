@@ -6,7 +6,7 @@ Ordinal brings everyday browsing and task-oriented AI into one focused desktop e
 
 Built with Electron, Chromium, React, and TypeScript.
 
-[![CI](https://github.com/Vidzzzzz17/ordinal/actions/workflows/ci.yml/badge.svg)](https://github.com/Vidzzzzz17/loom/actions/workflows/ci.yml)
+[![CI](https://github.com/Vidzzzzz17/ordinal/actions/workflows/ci.yml/badge.svg)](https://github.com/Vidzzzzz17/ordinal/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-informational.svg)](LICENSE)
 
 ---
