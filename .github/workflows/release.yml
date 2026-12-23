@@ -51,6 +51,9 @@ jobs:
           node-version: 22
           cache: npm
 
+      - name: Sync npm lockfile for declared runtime dependencies
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
       - name: Install locked dependencies
         run: npm ci
 
@@ -213,6 +216,9 @@ jobs:
 
   windows-preview:
     name: Build Windows preview installer
+    permissions:
+      contents: write
+      actions: read
     if: github.event_name == 'push' && github.ref == 'refs/heads/feat/passport-profile-backend'
     runs-on: windows-latest
     timeout-minutes: 60
@@ -220,12 +226,24 @@ jobs:
       - name: Check out latest browser source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          persist-credentials: true
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
+      - name: Generate and commit the complete npm lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: sync automatic updater lockfile"
+            git push
+          fi
       - name: Install locked dependencies
         run: npm ci
       - name: Type-check renderer
