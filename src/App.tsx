@@ -108,7 +108,7 @@ export default function App() {
   activeTabRef.current = activeTab;
 
   useEffect(() => {
-    if (!window.loom || privateMode || activeTab.kind !== "web" || !/^https?:\/\/i.test(activeTab.url)) {
+    if (!window.loom || privateMode || activeTab.kind !== "web" || !/^https?:\/\//i.test(activeTab.url)) {
       setActiveBookmarkId(null);
       return;
     }
@@ -120,7 +120,7 @@ export default function App() {
   }, [activeTab.id, activeTab.kind, activeTab.url, privateMode]);
 
   const toggleBookmark = useCallback(async () => {
-    if (!window.loom || privateMode || activeTab.kind !== "web" || !/^https?:\/\/i.test(activeTab.url)) return;
+    if (!window.loom || privateMode || activeTab.kind !== "web" || !/^https?:\/\//i.test(activeTab.url)) return;
     try {
       if (activeBookmarkId) {
         await window.loom.bookmarks.remove(activeBookmarkId);
