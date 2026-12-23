@@ -76,6 +76,9 @@ contextBridge.exposeInMainWorld("loom", {
   },
   bookmarks: {
     list: (limit) => invoke("bookmarks:list", limit),
+    add: (bookmark) => invoke("bookmarks:add", bookmark),
+    remove: (id) => invoke("bookmarks:remove", id),
+    find: (url) => invoke("bookmarks:find", url),
   },
   passport: {
     get: () => invoke("passport:get"),
