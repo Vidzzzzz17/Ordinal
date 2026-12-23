@@ -27,6 +27,7 @@ import { SettingsModal } from "./components/Settings";
 import { ProfilePanel } from "./components/ProfilePanel";
 import { SetupWizard } from "./components/SetupWizard";
 import { DownloadsPanel } from "./components/DownloadsPanel";
+import { WhatsNewPanel } from "./components/WhatsNewPanel";
 import type { DownloadRecord } from "./bridge";
 
 const makeTaskTab = (threadId?: string): Tab => ({
@@ -74,6 +75,7 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [profileOpen, setProfileOpen] = useState(false);
   const [downloadsOpen, setDownloadsOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [downloads, setDownloads] = useState<DownloadRecord[]>([]);
   const [profileTab, setProfileTab] = useState<"activity" | "memory" | "projects">("activity");
 
@@ -1028,6 +1030,7 @@ export default function App() {
                 onOpenSettings={() => setSettingsOpen(true)}
                 onNewPrivate={() => window.loom?.window.openPrivate()}
                 onOpenDownloads={() => setDownloadsOpen(true)}
+                onOpenWhatsNew={() => setWhatsNewOpen(true)}
                 isBookmarked={Boolean(activeBookmarkId)}
                 onToggleBookmark={() => void toggleBookmark()}
               />
@@ -1176,6 +1179,10 @@ export default function App() {
             setSettingsOpen(true);
           }}
         />
+      )}
+
+      {whatsNewOpen && !privateMode && (
+        <WhatsNewPanel onClose={() => setWhatsNewOpen(false)} />
       )}
 
       {downloadsOpen && !privateMode && (
