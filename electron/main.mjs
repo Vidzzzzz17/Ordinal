@@ -7,6 +7,7 @@ import { ElectronBlocker, parseFilters } from "@ghostery/adblocker-electron";
 import * as ai from "./services/ai.mjs";
 import * as settings from "./services/settings.mjs";
 import * as store from "./services/store.mjs";
+import { listPermissionGrants, revokePermissionGrant } from "./services/site-permissions.mjs";
 import * as passport from "./services/passport.mjs";
 import { parseBrowserImportFiles, IMPORT_LIMITS } from "./services/migration.mjs";
 import { discoverInstalledBrowserProfiles } from "./services/browser-discovery.mjs";
@@ -699,31 +700,14 @@ handle("permissions:list", (event) => {
   if (win.__loomPrivate) return [];
   const browserSession = session.fromPartition("persist:loom");
   configureSitePermissions(browserSession);
-  const grants = permissionGrantsBySession.get(browserSession);
-  if (!grants) return [];
-  return [...grants.entries()].flatMap(([origin, permissions]) =>
-    [...permissions].map((permission) => ({ origin, permission })),
-  ).sort((a, b) => a.origin.localeCompare(b.origin) || a.permission.localeCompare(b.permission));
+  return listPermissionGrants(permissionGrantsBySession.get(browserSession));
 });
 handle("permissions:revoke", (event, originValue, permissionValue) => {
   const win = windowFrom(event);
   if (win.__loomPrivate) throw new Error("Permission controls are unavailable in private windows.");
   const browserSession = session.fromPartition("persist:loom");
   configureSitePermissions(browserSession);
-  let origin;
-  try {
-    const parsed = new URL(String(originValue ?? ""));
-    const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname.toLowerCase());
-    if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && loopback)) throw new Error();
-    origin = parsed.origin;
-  } catch { throw new Error("Invalid permission origin."); }
-  const permission = String(permissionValue ?? "");
-  if (!["media", "geolocation", "notifications"].includes(permission)) throw new Error("Unsupported site permission.");
-  const grants = permissionGrantsBySession.get(browserSession);
-  const current = grants?.get(origin);
-  if (!current?.delete(permission)) return false;
-  if (current.size === 0) grants.delete(origin);
-  return true;
+  return revokePermissionGrant(permissionGrantsBySession.get(browserSession), originValue, permissionValue);
 });
 handle("protection:siteState", (event, url) => {
   const win = windowFrom(event);
