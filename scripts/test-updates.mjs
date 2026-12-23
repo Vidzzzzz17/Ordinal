@@ -37,10 +37,10 @@ let finishCheck;
 winUpdater.checkResult = new Promise((resolve) => { finishCheck = resolve; });
 const firstCheck = win.check();
 const secondCheck = win.check();
-await Promise.all([firstCheck, secondCheck]);
 assert.equal(winUpdater.checkCalls, 1, "concurrent checks must be coalesced");
+finishCheck();
+await Promise.all([firstCheck, secondCheck]);
 assert.equal(win.getState().status, "checking");
-finishCheck?.();
 
 winUpdater.emit("checking-for-update");
 assert.equal(win.getState().status, "checking");
