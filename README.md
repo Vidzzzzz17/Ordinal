@@ -63,6 +63,22 @@ Ordinal's distributable installers target **Windows x64** and **macOS universal 
 
 Linux installer packages are not part of the release pipeline. Linux remains available as a development/CI environment, not a supported packaged release target.
 
+### Release signing (maintainers)
+
+Version-tag releases are configured to fail closed unless signing credentials are present and the platform verification steps pass. Configure these as **GitHub Actions repository secrets** before creating a version tag; never commit certificates, passwords, or private keys to the repository.
+
+- `WIN_CSC_LINK`: base64-encoded PFX/P12 Authenticode code-signing certificate.
+- `WIN_CSC_KEY_PASSWORD`: password for that certificate.
+- `MAC_CSC_LINK`: base64-encoded Developer ID Application certificate in P12/PFX format.
+- `MAC_CSC_KEY_PASSWORD`: password for that certificate.
+- `APPLE_API_KEY_P8_BASE64`: base64-encoded App Store Connect API private key (.p8).
+- `APPLE_API_KEY_ID`: App Store Connect API key ID.
+- `APPLE_API_ISSUER`: App Store Connect issuer UUID.
+
+The Apple account must have the appropriate Developer ID signing capability and notarization access. The release workflow verifies the Windows Authenticode signatures and the macOS Developer ID signature, Gatekeeper assessment, and stapled notarization ticket before artifacts can be published. A normal pull-request build is intentionally unsigned and is not a public release.
+
+A release maintainer with the required organizational authority should obtain and configure these credentials. Do not send signing secrets through chat, issues, or pull-request comments. See the [release workflow](.github/workflows/release.yml) for the exact checks.
+
 ### Production build
 
 ```bash
