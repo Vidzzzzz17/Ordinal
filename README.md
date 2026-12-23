@@ -46,6 +46,35 @@ hosted model.
   12-week heatmap, most-visited sites, and recent tasks. Memory is a searchable
   notebook you can add to, edit, and prune. Everything stays local.
 
+## Security and privacy
+
+Loom treats website content as untrusted. Remote pages run in sandboxed webview
+renderers without Node.js integration or a preload bridge. Website permissions
+are denied by default; camera/microphone, geolocation, and notifications require
+a top-level secure-origin request and an explicit prompt. Grants are limited to
+the current browser session. Loom also applies a restrictive Content Security
+Policy to its local application UI.
+
+Browser settings, history, conversations, projects, and saved memory are
+encrypted at rest using Electron's `safeStorage` integration. Existing
+plaintext JSON profiles are migrated when first read and rewritten in encrypted
+form. The quality of the underlying encryption depends on the operating
+system's credential-store backend; Linux installations should use a desktop
+keyring rather than Electron's `basic_text` fallback. If encryption is
+unavailable, Loom refuses to write profile data in plaintext.
+
+Ollama connections use loopback HTTP by default. Remote Ollama endpoints must
+use HTTPS; plaintext HTTP to another device and URLs containing embedded
+credentials are rejected. AI providers receive the prompts and page context
+that the user submits to them, so hosted providers remain subject to their own
+privacy policies. Private windows do not save history, chats, memory, or
+projects to the regular profile, but private browsing is not anonymity: sites,
+network operators, and internet providers may still observe connections.
+
+Ad/tracker filtering uses EasyList and EasyPrivacy. Filter lists are downloaded
+from their maintainers and cached locally; this feature is not a substitute
+for browser-engine updates, endpoint security, or careful permission choices.
+
 ## Run it
 
 Requires Node 20+ (Windows, macOS, or Linux; key storage uses the OS
