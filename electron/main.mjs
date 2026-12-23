@@ -13,6 +13,7 @@ import { parseBrowserImportFiles, IMPORT_LIMITS } from "./services/migration.mjs
 import { discoverInstalledBrowserProfiles } from "./services/browser-discovery.mjs";
 import { initializeSecureStorage, migrateLegacyJsonFile, readEncryptedJson } from "./services/secure-json.mjs";
 import electronUpdater from "electron-updater";
+import { createUpdateController } from "./services/update-controller.mjs";
 
 const { autoUpdater } = electronUpdater;
 
@@ -44,84 +45,33 @@ const MAX_DOWNLOAD_RECORDS = 100;
 function publishDownloadRecord(win, record) {
   if (win && !win.isDestroyed()) win.webContents.send("browser:download-event", { ...record });
 }
-const updateState = {
-  status: "idle",
-  currentVersion: app.getVersion(),
-  availableVersion: null,
-  percent: 0,
-  message: "Ordinal checks for updates automatically.",
-};
-
-function publishUpdateState(patch) {
-  Object.assign(updateState, patch);
+function publishUpdateState(state) {
   for (const win of windows) {
-    if (!win.isDestroyed()) win.webContents.send("updates:status", { ...updateState });
+    if (!win.isDestroyed()) win.webContents.send("updates:status", { ...state });
   }
 }
+
+const updateController = createUpdateController({
+  updater: autoUpdater,
+  appVersion: app.getVersion(),
+  platform: process.platform,
+  isPackaged: app.isPackaged,
+  publish: publishUpdateState,
+});
 
 async function checkForUpdates() {
-  if (!app.isPackaged || !["win32", "darwin"].includes(process.platform)) {
-    publishUpdateState({
-      status: "unavailable",
-      message: "Automatic updates are available in installed Windows and macOS builds.",
-    });
-    return { ...updateState };
-  }
-  publishUpdateState({ status: "checking", percent: 0, message: "Checking for a newer version…" });
-  try {
-    await autoUpdater.checkForUpdates();
-  } catch (error) {
-    publishUpdateState({
-      status: "error",
-      message: String(error?.message ?? error).slice(0, 240),
-    });
-  }
-  return { ...updateState };
+  return updateController.check();
 }
 
-autoUpdater.autoDownload = true;
-autoUpdater.autoInstallOnAppQuit = true;
-autoUpdater.allowPrerelease = false;
-autoUpdater.on("checking-for-update", () => {
-  publishUpdateState({ status: "checking", message: "Checking for a newer version…" });
-});
-autoUpdater.on("update-available", (info) => {
-  publishUpdateState({
-    status: "downloading",
-    availableVersion: info.version,
-    percent: 0,
-    message: `Ordinal ${info.version} is available. Downloading in the background…`,
-  });
-});
-autoUpdater.on("update-not-available", () => {
-  publishUpdateState({
-    status: "current",
-    availableVersion: null,
-    percent: 0,
-    message: "You're using the latest version of Ordinal.",
-  });
-});
-autoUpdater.on("download-progress", (progress) => {
-  publishUpdateState({
-    status: "downloading",
-    percent: Math.max(0, Math.min(100, Math.round(progress.percent))),
-    message: `Downloading update… ${Math.round(progress.percent)}%`,
-  });
-});
-autoUpdater.on("update-downloaded", (info) => {
-  publishUpdateState({
-    status: "downloaded",
-    availableVersion: info.version,
-    percent: 100,
-    message: `Ordinal ${info.version} is ready. Restart to install the update.`,
-  });
-});
-autoUpdater.on("error", (error) => {
-  publishUpdateState({
-    status: "error",
-    message: String(error?.message ?? error).slice(0, 240),
-  });
-});
+const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+let updateCheckInterval = null;
+function startAutomaticUpdateChecks() {
+  if (!updateController.isSupported() || updateCheckInterval) return;
+  updateCheckInterval = setInterval(() => {
+    void checkForUpdates();
+  }, UPDATE_CHECK_INTERVAL_MS);
+  updateCheckInterval.unref?.();
+}
 
 function configureDownloads(browserSession) {
   if (downloadSessions.has(browserSession)) return;
@@ -686,15 +636,9 @@ handle("app:info", (event) => ({
 }));
 
 handle("settings:get", () => settingsSnapshot());
-handle("updates:status", () => ({ ...updateState }));
+handle("updates:status", () => updateController.getState());
 handle("updates:check", () => checkForUpdates());
-handle("updates:install", () => {
-  if (updateState.status !== "downloaded") {
-    throw new Error("There is no downloaded update ready to install.");
-  }
-  autoUpdater.quitAndInstall(false, true);
-  return true;
-});
+handle("updates:install", () => updateController.install());
 handle("permissions:list", (event) => {
   const win = windowFrom(event);
   if (win.__loomPrivate) return [];
@@ -1267,7 +1211,10 @@ app.whenReady().then(async () => {
   });
 
   const win = await createWindow();
-  if (!isSmoke) setTimeout(() => { void checkForUpdates(); }, 12_000);
+  if (!isSmoke) {
+    setTimeout(() => { void checkForUpdates(); }, 12_000);
+    startAutomaticUpdateChecks();
+  }
   if (isSmoke) {
     win.webContents.on("console-message", (event) => {
       if (event.level === "error") console.error("RENDERER:", event.message);
