@@ -124,7 +124,7 @@ function parseSqliteDatabase(db, filename) {
   const bookmarks = [];
   const history = [];
   const isFirefox = tableExists(db, "moz_places");
-  const isChromium = tableExists(db, "urls") && tableExists(db, "visits");
+  const isChromium = tableExists(db, "urls");
 
   if (isFirefox) {
     const places = tableColumns(db, "moz_places");
