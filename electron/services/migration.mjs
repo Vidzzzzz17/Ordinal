@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 const MAX_ENTRIES = 5000;
-const MAX_FILE_BYTES = 100 * 1024 * 1024;
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
 const MAX_FILES = 16;
 
 function decodeEntities(value) {
@@ -189,7 +190,7 @@ function parseSqliteDatabase(db, filename) {
 
 export function parseBrowserImport(source, filename = "browser-export.json") {
   const text = String(source ?? "");
-  if (Buffer.byteLength(text, "utf8") > MAX_FILE_BYTES) throw new Error("The selected file is larger than 100 MB.");
+  if (Buffer.byteLength(text, "utf8") > MAX_FILE_BYTES) throw new Error("The selected file exceeds the 25 MB import limit.");
   const lower = String(filename).toLowerCase();
   let parsed;
   if (lower.endsWith(".html") || lower.endsWith(".htm") || /<!doctype netscape-bookmark-file|<title>bookmarks/i.test(text.slice(0, 4096))) {
@@ -205,7 +206,7 @@ export function parseBrowserImport(source, filename = "browser-export.json") {
 
 export async function parseBrowserImportFile(filePath) {
   const stat = await fs.promises.stat(filePath);
-  if (!stat.isFile() || stat.size > MAX_FILE_BYTES) throw new Error("Choose a browser data file smaller than 100 MB.");
+  if (!stat.isFile() || stat.size > MAX_FILE_BYTES) throw new Error("Choose a regular browser data file no larger than 25 MB.");
   const handle = await fs.promises.open(filePath, "r");
   const header = Buffer.alloc(16);
   try { await handle.read(header, 0, 16, 0); } finally { await handle.close(); }
@@ -217,18 +218,51 @@ export async function parseBrowserImportFile(filePath) {
     try { return parseSqliteDatabase(db, filePath); }
     finally { db.close(); }
   }
-  const source = await fs.promises.readFile(filePath, "utf8");
-  return parseBrowserImport(source, path.basename(filePath));
+  const chunks = [];
+  let totalBytes = 0;
+  for await (const chunk of fs.createReadStream(filePath)) {
+    totalBytes += chunk.length;
+    if (totalBytes > MAX_FILE_BYTES) throw new Error("The selected file exceeded the 25 MB import limit while being read.");
+    chunks.push(chunk);
+  }
+  return parseBrowserImport(Buffer.concat(chunks, totalBytes).toString("utf8"), path.basename(filePath));
 }
 
 export async function parseBrowserImportFiles(filePaths) {
   if (!Array.isArray(filePaths) || filePaths.length < 1 || filePaths.length > MAX_FILES) {
     throw new Error(`Choose between 1 and ${MAX_FILES} browser data files.`);
   }
-  const parsedFiles = await Promise.all(filePaths.map((filePath) => parseBrowserImportFile(filePath)));
-  const merged = dedupe(parsedFiles.flatMap((item) => item.bookmarks), parsedFiles.flatMap((item) => item.history));
+  let totalBytes = 0;
+  for (const filePath of filePaths) {
+    const stat = await fs.promises.stat(filePath);
+    if (!stat.isFile()) throw new Error("Every selected item must be a regular file.");
+    if (stat.size > MAX_FILE_BYTES) throw new Error("Each browser data file must be no larger than 25 MB.");
+    totalBytes += stat.size;
+    if (totalBytes > MAX_TOTAL_BYTES) throw new Error("The combined browser data exceeds the 50 MB import limit.");
+  }
+
+  // Parse sequentially to avoid multiplying peak memory by the number of files.
+  const bookmarks = new Map();
+  const history = new Map();
+  const sources = [];
+  for (const filePath of filePaths) {
+    const parsed = await parseBrowserImportFile(filePath);
+    for (const item of parsed.bookmarks) {
+      if (!bookmarks.has(item.url) && bookmarks.size < MAX_ENTRIES) bookmarks.set(item.url, item);
+    }
+    for (const item of parsed.history) {
+      if (!history.has(item.url) && history.size < MAX_ENTRIES) history.set(item.url, item);
+    }
+    if (parsed.browser) sources.push(parsed.browser);
+  }
+  const merged = { bookmarks: [...bookmarks.values()], history: [...history.values()] };
   if (!merged.bookmarks.length && !merged.history.length) throw new Error("No supported browser data was found in the selected files.");
-  return { ...merged, sources: parsedFiles.map((item) => item.browser).filter(Boolean) };
+  return { ...merged, sources };
 }
 
-export const IMPORT_LIMITS = Object.freeze({ maxEntries: MAX_ENTRIES, maxFileBytes: MAX_FILE_BYTES, maxFiles: MAX_FILES });
+export const IMPORT_LIMITS = Object.freeze({
+  maxEntries: MAX_ENTRIES,
+  maxFileBytes: MAX_FILE_BYTES,
+  maxTotalBytes: MAX_TOTAL_BYTES,
+  maxFiles: MAX_FILES,
+});
