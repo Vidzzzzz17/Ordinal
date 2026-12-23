@@ -150,6 +150,8 @@ export interface SettingsData {
   openrouterKeySet: boolean;
   gatewayKeySet: boolean;
   version: string;
+  secureStorageBackend: string;
+  secureStorageProtected: boolean;
 }
 
 export interface ChatEvent {
