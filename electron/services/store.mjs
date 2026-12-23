@@ -26,9 +26,21 @@ function persist() {
   writeEncryptedJson(file(), cache);
 }
 
+function safeStoredUrl(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw || raw.length > 8192) return "";
+  try {
+    const url = new URL(raw);
+    if ((url.protocol !== "http:" && url.protocol !== "https:") || !url.hostname || url.username || url.password) return "";
+    return url.href;
+  } catch {
+    return "";
+  }
+}
+
 export function addVisit({ url, title }) {
-  const cleanUrl = String(url ?? "").trim();
-  if (!/^https?:\/\//i.test(cleanUrl)) return;
+  const cleanUrl = safeStoredUrl(url);
+  if (!cleanUrl) return;
   const data = load();
   const cleanTitle = String(title ?? "").trim().slice(0, 300) || cleanUrl;
   const last = data.history[0];
@@ -123,7 +135,7 @@ export function addMemory(note) {
   data.memory.unshift({
     id: randomUUID(),
     text,
-    url: String(note?.url ?? "").slice(0, 2000) || undefined,
+    url: safeStoredUrl(note?.url).slice(0, 2000) || undefined,
     title: String(note?.title ?? "").slice(0, 300) || undefined,
     ts: Date.now(),
   });
@@ -234,8 +246,8 @@ export function importBrowserData({ bookmarks = [], history = [] } = {}) {
   const bookmarkMap = new Map(data.bookmarks.map((item) => [item.url, item]));
   let importedBookmarks = 0;
   for (const item of bookmarks.slice(0, 5000)) {
-    const url = String(item?.url ?? "").trim();
-    if (!/^https?:\/\//i.test(url) || bookmarkMap.has(url)) continue;
+    const url = safeStoredUrl(item?.url);
+    if (!url || bookmarkMap.has(url)) continue;
     bookmarkMap.set(url, {
       id: randomUUID(),
       url,
@@ -250,8 +262,8 @@ export function importBrowserData({ bookmarks = [], history = [] } = {}) {
   const historyMap = new Map(data.history.map((item) => [item.url, item]));
   let importedHistory = 0;
   for (const item of history.slice(0, 5000)) {
-    const url = String(item?.url ?? "").trim();
-    if (!/^https?:\/\//i.test(url)) continue;
+    const url = safeStoredUrl(item?.url);
+    if (!url) continue;
     if (!historyMap.has(url)) importedHistory += 1;
     historyMap.set(url, {
       url,
