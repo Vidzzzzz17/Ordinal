@@ -336,7 +336,7 @@ export function SettingsModal({
                 <div className="setting-row">
                   <div className="setting-info">
                     <div className="setting-name">Block ads & trackers</div>
-                    <div className="setting-desc">Blocks ads and trackers at the network level. Regular windows also hide matching page elements; private windows keep filtering isolated. Lists refresh weekly when Ordinal starts.</div>
+                    <div className="setting-desc">Blocks ads and trackers at the network level. Regular windows also hide matching page elements; private windows keep filtering isolated. Filter lists refresh when they are older than 24 hours. If an update fails, Ordinal keeps the last saved filter set instead of dropping protection.</div>
                   </div>
                   <Toggle
                     checked={settings.adBlockingEnabled}
@@ -372,7 +372,7 @@ export function SettingsModal({
                     <div className="setting-name">Protection status</div>
                     <div className="setting-desc">
                       {settings.adBlockingStatus === "ready"
-                        ? `Active · ${settings.adBlockingCount.toLocaleString()} requests blocked this run`
+                        ? `Active · ${settings.adBlockingCount.toLocaleString()} requests blocked this run${settings.adBlockingError ? ` · ${settings.adBlockingError}` : ""}`
                         : settings.adBlockingStatus === "loading"
                           ? "Preparing filter lists…"
                           : settings.adBlockingStatus === "disabled"
