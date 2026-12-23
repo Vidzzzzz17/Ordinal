@@ -213,7 +213,7 @@ function Omnibox({
     if (!privateMode) {
       items.push({
         id: "ask",
-        label: `Ask Loom — “${value.trim().slice(0, 60)}”`,
+        label: `Ask Ordinal — “${value.trim().slice(0, 60)}”`,
         sub: "in a task with this page",
         icon: <Sparkles size={14} />,
         run: () => onAsk(value.trim()),
@@ -248,7 +248,7 @@ function Omnibox({
         ref={inputRef}
         className="omnibox-input"
         value={focused ? value : tab.kind === "web" ? displayUrl(tab.url) : ""}
-        placeholder={privateMode ? "Search privately or enter an address" : "Search, enter a website, or ask Loom"}
+        placeholder={privateMode ? "Search privately or enter an address" : "Search, enter a website, or ask Ordinal"}
         spellCheck={false}
         onFocus={() => {
           setFocused(true);
