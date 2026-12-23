@@ -560,6 +560,29 @@ async function runSmoke(win) {
       `({ root: !!document.querySelector('#root'), shell: !!document.querySelector('.loom-shell'), rail: !!document.querySelector('.rail'), task: !!document.querySelector('.task-view'), title: document.title, text: document.body.innerText.slice(0, 160) })`,
     );
     if (!probe.shell || !probe.task) throw new Error("App shell not rendered: " + JSON.stringify(probe));
+
+    let rejectedInsecureOllama = false;
+    try { settings.normalizeOllamaUrl("http://192.0.2.1:11434"); }
+    catch { rejectedInsecureOllama = true; }
+    if (!rejectedInsecureOllama) throw new Error("Insecure remote HTTP Ollama endpoint was not rejected.");
+
+    const storageMarker = "loom-encrypted-storage-smoke-" + Date.now();
+    store.addMemory({ text: storageMarker });
+    const encryptedProfilePath = path.join(app.getPath("userData"), "loom-data.json");
+    const encryptedProfileText = fs.readFileSync(encryptedProfilePath, "utf8");
+    const encryptedProfile = JSON.parse(encryptedProfileText);
+    if (encryptedProfile.format !== "loom-encrypted-json-v1" || encryptedProfileText.includes(storageMarker)) {
+      throw new Error("Browsing history and AI data are not encrypted at rest.");
+    }
+    const smokeNote = store.listMemory().find((note) => note.text === storageMarker);
+    if (smokeNote) store.removeMemory(smokeNote.id);
+
+    const encryptedSettingsPath = path.join(app.getPath("userData"), "settings.json");
+    const encryptedSettingsText = fs.readFileSync(encryptedSettingsPath, "utf8");
+    if (JSON.parse(encryptedSettingsText).format !== "loom-encrypted-json-v1") {
+      throw new Error("Browser settings are not encrypted at rest.");
+    }
+
     if (process.env.LOOM_SMOKE_REQUIRE_ADBLOCK === "1") {
       const protectionStatus = await js("window.loom && window.loom.settings.get().then((value) => value.adBlockingStatus)");
       if (protectionStatus !== "ready") throw new Error(`Ad/tracker protection failed to initialize: ${protectionStatus ?? "unavailable"}`);
