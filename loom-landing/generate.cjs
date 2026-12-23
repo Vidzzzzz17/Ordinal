@@ -852,11 +852,9 @@ if (workspace)
     "workspace-preview",
     "Workspace Preview 0.6.1",
     '<div class="fade"></div><section class="lead"><h1>Ordinal Workspace Preview</h1>' +
-      '<p>0.6.1 · Optional test build for Windows and Android</p></section>' +
-      '<section class="choices wrap"><article><h2>Windows</h2><p>64-bit portable EXE. The publisher is not signed; Windows may warn you. Uses a separate browsing profile.</p>' +
-      '<button class="button" data-download="windows">Download Windows preview</button></article>' +
-      '<article><h2>Android</h2><p>Android 9 or later. Debug-signed APK with a separate app ID. It can sit alongside Ordinal 0.6.0 and does not copy its data.</p>' +
-      '<button class="button" data-download="android">Download Android preview</button></article></section>' +
+      '<p>0.6.1 · Optional test build</p></section>' +
+      '<section class="article"><p>Workspace Preview downloads are not currently published from this recovered site. Use the current GitHub release page for supported installers.</p>' +
+      link(repo + "/releases", "View published releases ↗", "button") + "</section>" +
       progress.replace('id="download-progress"', 'id="download-progress" data-release="workspace"') +
       '<section class="article"><h2>What to try</h2><p>Save pages in Spaces, search or rename collections, and export or restore a Markdown backup. Ask Ordinal lets you choose tabs for a comparison, then review the question before sending it to your configured Ollama server.</p>' +
       '<p>Spaces store links and titles, not logins or browsing profiles. Imports do not open links or upload the file. Backups may contain private URLs; choose where you save them.</p>' +
@@ -872,20 +870,17 @@ for (const [key, name] of Object.entries(platforms))
       name +
       "</h1><p>" +
       (key === "windows"
-        ? "Windows installer · See current release assets"
-        : "Universal macOS installer · See current release assets") +
-      '</p><button data-icon="download" class="button" data-download="' +
-      key +
-      '">Download for ' +
+        ? "Windows installer · Current release assets"
+        : "Universal macOS installer · Current release assets") +
+      '</p><a class="button" href="' + repo + '/releases">View ' +
       name +
-      "</button>" +
-      progress +
+      " release assets</a>" +
       '</section><section class="platform">' +
-      picture(key === "windows" ? "ordinal" : "phone", name) +
+      picture("ordinal", name) +
       "<p>" +
       (key === "windows"
-        ? "Download the current Windows installer from the Ordinal GitHub Releases page. Review the release notes before installing."
-        : "Install the universal macOS package from the Ordinal GitHub Releases page. Review the release notes for the supported macOS version and signing status.") +
+        ? "Review the published Windows installer and release notes before installing."
+        : "Review the universal macOS package, signing status and release notes before installing.") +
       "</p>" +
       link("/help/", "Installation help →") +
       "</section>",
