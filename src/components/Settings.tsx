@@ -75,6 +75,7 @@ export function SettingsModal({
   const [bookmarkSearch, setBookmarkSearch] = useState("");
   const [editingBookmarkId, setEditingBookmarkId] = useState<string | null>(null);
   const [bookmarkTitleDraft, setBookmarkTitleDraft] = useState("");
+  const [bookmarkUrlDraft, setBookmarkUrlDraft] = useState("");
   const [bookmarkBusy, setBookmarkBusy] = useState(false);
   const [permissionGrants, setPermissionGrants] = useState<{ origin: string; permission: "media" | "geolocation" | "notifications" }[]>([]);
   const [permissionsBusy, setPermissionsBusy] = useState(false);
@@ -799,18 +800,18 @@ export function SettingsModal({
                     <div className="memory-item" key={bookmark.id}>
                       <span className="memory-mark">↗</span>
                       <div style={{ minWidth: 0, flex: 1 }}>
-                        {editingBookmarkId === bookmark.id ? <input className="input" aria-label="Bookmark title" value={bookmarkTitleDraft} onChange={(event) => setBookmarkTitleDraft(event.target.value)} /> : <div className="memory-text">{bookmark.title || bookmark.url}</div>}
+                        {editingBookmarkId === bookmark.id ? <><input className="input" aria-label="Bookmark title" value={bookmarkTitleDraft} onChange={(event) => setBookmarkTitleDraft(event.target.value)} /><input className="input" aria-label="Bookmark address" value={bookmarkUrlDraft} onChange={(event) => setBookmarkUrlDraft(event.target.value)} /></> : <div className="memory-text">{bookmark.title || bookmark.url}</div>}
                         <div className="memory-meta">{hostOf(bookmark.url)} · {bookmark.url}</div>
                       </div>
                       {editingBookmarkId === bookmark.id ? (
                         <>
-                          <button type="button" className="btn" disabled={bookmarkBusy || !bookmarkTitleDraft.trim()} onClick={async () => { setBookmarkBusy(true); try { const updated = await window.loom!.bookmarks.add({ url: bookmark.url, title: bookmarkTitleDraft.trim() }); if (updated.id !== bookmark.id) await window.loom!.bookmarks.remove(bookmark.id); setBookmarks(await window.loom!.bookmarks.list(5000)); setEditingBookmarkId(null); setFlash("Bookmark renamed"); } catch (error) { setFlash(String((error as Error)?.message ?? error)); } finally { setBookmarkBusy(false); } }}>Save</button>
+                          <button type="button" className="btn" disabled={bookmarkBusy || !bookmarkTitleDraft.trim() || !bookmarkUrlDraft.trim()} onClick={async () => { setBookmarkBusy(true); try { const updated = await window.loom!.bookmarks.add({ url: bookmarkUrlDraft.trim(), title: bookmarkTitleDraft.trim() }); if (updated.id !== bookmark.id) await window.loom!.bookmarks.remove(bookmark.id); setBookmarks(await window.loom!.bookmarks.list(5000)); setEditingBookmarkId(null); setFlash("Bookmark renamed"); } catch (error) { setFlash(String((error as Error)?.message ?? error)); } finally { setBookmarkBusy(false); } }}>Save</button>
                           <button type="button" className="btn" onClick={() => setEditingBookmarkId(null)}>Cancel</button>
                         </>
                       ) : (
                         <>
                           <button type="button" className="btn" onClick={() => window.loom?.browser.openTab(bookmark.url)}>Open</button>
-                          <button type="button" className="btn" onClick={() => { setEditingBookmarkId(bookmark.id); setBookmarkTitleDraft(bookmark.title); }}>Rename</button>
+                          <button type="button" className="btn" onClick={() => { setEditingBookmarkId(bookmark.id); setBookmarkTitleDraft(bookmark.title); setBookmarkUrlDraft(bookmark.url); }}>Rename</button>
                           <button type="button" className="btn btn-quiet" aria-label={"Remove bookmark " + bookmark.title} onClick={async () => { try { await window.loom!.bookmarks.remove(bookmark.id); setBookmarks((current) => current.filter((item) => item.id !== bookmark.id)); setFlash("Bookmark removed"); } catch (error) { setFlash(String((error as Error)?.message ?? error)); } }}><Trash2 size={12} /></button>
                         </>
                       )}
