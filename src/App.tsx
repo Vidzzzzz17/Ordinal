@@ -4,7 +4,6 @@ import type {
   ChatAction,
   HistoryEntry,
   MemoryNote,
-  DownloadRecord,
   ModelsState,
   Project,
   SettingsData,
@@ -28,6 +27,7 @@ import { SettingsModal } from "./components/Settings";
 import { ProfilePanel } from "./components/ProfilePanel";
 import { SetupWizard } from "./components/SetupWizard";
 import { DownloadsPanel } from "./components/DownloadsPanel";
+import type { DownloadRecord } from "./bridge";
 
 const makeTaskTab = (threadId?: string): Tab => ({
   id: uid(),
