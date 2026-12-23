@@ -141,17 +141,14 @@ jobs:
             import { readdirSync, readFileSync, writeFileSync } from "node:fs";
             import path from "node:path";
             const dir = "release";
-            // electron-builder leaves unpacked app directories (for example
-            // Ordinal.app and win-unpacked) beside the distributable files.
-            // Hash only regular files; directories are already inside the
-            // installer/archive and cannot be read with readFileSync.
+            // Hash only distributable files, not unpacked app directories.
             const files = readdirSync(dir, { withFileTypes: true })
               .filter((entry) => entry.isFile() && entry.name !== "SHA256SUMS.txt")
               .map((entry) => entry.name)
               .sort();
             if (files.length === 0) throw new Error("No installer files found to checksum.");
             const lines = files.map((name) => createHash("sha256").update(readFileSync(path.join(dir, name))).digest("hex") + "  " + name);
-            writeFileSync(path.join(dir, "SHA256SUMS.txt"), lines.join("\\n") + "\\n");
+            writeFileSync(path.join(dir, "SHA256SUMS.txt"), lines.join("\n") + "\n");
           '
 
       - name: Upload release artifacts
