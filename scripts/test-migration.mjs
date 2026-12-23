@@ -9,19 +9,21 @@ import { discoverInstalledBrowserProfiles } from "../electron/services/browser-d
 
 // AI prompts must never receive stored browsing memory unless a future explicit
 // opt-in flow is implemented. Only request-attached page context is included.
-const privateHistoryMarker = "PRIVATE_BROWSING_HISTORY_DO_NOT_SHARE";
-const privateNoteMarker = "PRIVATE_SAVED_NOTE_DO_NOT_SHARE";
-const privateThreadMarker = "PRIVATE_THREAD_TITLE_DO_NOT_SHARE";
+const aiServiceSource = await fs.promises.readFile(
+  new URL("../electron/services/ai.mjs", import.meta.url),
+  "utf8",
+);
+assert.doesNotMatch(aiServiceSource, /memoryContext|memoryBlock/);
 const defaultPrompt = buildSystemPrompt({ agent: false });
-assert.ok(!defaultPrompt.includes(privateHistoryMarker));
-assert.ok(!defaultPrompt.includes(privateNoteMarker));
-assert.ok(!defaultPrompt.includes(privateThreadMarker));
+assert.ok(!defaultPrompt.includes("Recently visited pages:"));
+assert.ok(!defaultPrompt.includes("Saved notes:"));
+assert.ok(!defaultPrompt.includes("Recent conversations:"));
 const explicitPagePrompt = buildSystemPrompt({
   agent: false,
   context: [{ title: "User attached page", url: "https://example.com/", text: "Explicitly attached content." }],
 });
 assert.ok(explicitPagePrompt.includes("Explicitly attached content."));
-assert.ok(!explicitPagePrompt.includes(privateHistoryMarker));
+assert.ok(!explicitPagePrompt.includes("Recently visited pages:"));
 assert.ok(IMPORT_LIMITS.maxFileBytes <= 25 * 1024 * 1024);
 assert.ok(IMPORT_LIMITS.maxTotalBytes <= 50 * 1024 * 1024);
 
