@@ -3,6 +3,8 @@ import { motion } from "framer-motion";
 import {
   ChevronDown,
   Copy,
+  Download,
+  Sparkles,
   Globe,
   Minus,
   Moon,
@@ -35,6 +37,8 @@ interface TitleBarProps {
   onOpenProfile: () => void;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
+  onOpenDownloads: () => void;
+  onOpenWhatsNew: () => void;
   onNewPrivate: () => void;
 }
 
@@ -53,6 +57,8 @@ export function TitleBar({
   onOpenProfile,
   onToggleTheme,
   onOpenSettings,
+  onOpenDownloads,
+  onOpenWhatsNew,
   onNewPrivate,
 }: TitleBarProps) {
   const [maximized, setMaximized] = useState(false);
@@ -108,7 +114,20 @@ export function TitleBar({
                 <span className="pop-row-label">Search Ordinal</span>
                 <Kbd>{modKey()}K</Kbd>
               </button>
-              <div className="pop-sep" />
+              {!privateMode && (
+                <>
+                  <div className="pop-sep" />
+                  <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenDownloads(); }}>
+                    <Download size={14} />
+                    <span className="pop-row-label">Downloads</span>
+                    <Kbd>{modKey()}J</Kbd>
+                  </button>
+                  <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenWhatsNew(); }}>
+                    <Sparkles size={14} />
+                    <span className="pop-row-label">What’s new</span>
+                  </button>
+                </>
+              )}
               {!privateMode && (
                 <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onToggleTheme(); }}>
                   {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
