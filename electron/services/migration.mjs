@@ -26,20 +26,36 @@ function safeUrl(value) {
 
 function parseBookmarksHtml(source) {
   const bookmarks = [];
-  const anchor = /<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi;
+  const folders = [];
+  let pendingFolder = "";
+  const tokens = /<\\/?dl\\b[^>]*>|<h3\\b[^>]*>[\\s\\S]*?<\\/h3\\s*>|<a\\b[^>]*>[\\s\\S]*?<\\/a\\s*>/gi;
   let match;
-  while ((match = anchor.exec(source)) && bookmarks.length < MAX_ENTRIES) {
-    const attrs = match[1];
-    const href = attrs.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+  while ((match = tokens.exec(source)) && bookmarks.length < MAX_ENTRIES) {
+    const token = match[0];
+    if (/^<\\/dl/i.test(token)) {
+      if (folders.length) folders.pop();
+      continue;
+    }
+    if (/^<dl/i.test(token)) {
+      if (pendingFolder) folders.push(pendingFolder);
+      pendingFolder = "";
+      continue;
+    }
+    if (/^<h3/i.test(token)) {
+      pendingFolder = decodeEntities(token.replace(/^<h3\\b[^>]*>/i, "").replace(/<\\/h3\\s*>$/i, "").replace(/<[^>]*>/g, "").trim()).slice(0, 120);
+      continue;
+    }
+    const attrs = token.match(/^<a\\b([^>]*)>/i)?.[1] ?? "";
+    const body = token.replace(/^<a\\b[^>]*>/i, "").replace(/<\\/a\\s*>$/i, "");
+    const href = attrs.match(/\\bhref\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/i);
     const url = safeUrl(decodeEntities(href?.[1] ?? href?.[2] ?? href?.[3]));
     if (!url) continue;
-    const title = decodeEntities(match[2].replace(/<[^>]*>/g, "").trim()).slice(0, 300) || url;
-    const added = attrs.match(/\badd_date\s*=\s*["']?(\d+)/i);
-    bookmarks.push({ url, title, addedAt: added ? Number(added[1]) * 1000 : null });
+    const title = decodeEntities(body.replace(/<[^>]*>/g, "").trim()).slice(0, 300) || url;
+    const added = attrs.match(/\\badd_date\\s*=\\s*["']?(\\d+)/i);
+    bookmarks.push({ url, title, addedAt: added ? Number(added[1]) * 1000 : null, folder: folders.join(" / ").slice(0, 500) || undefined });
   }
   return bookmarks;
 }
-
 function flattenBookmarks(node, output, depth = 0, folders = []) {
   if (!node || output.length >= MAX_ENTRIES || depth > 40) return;
   if (Array.isArray(node)) {
