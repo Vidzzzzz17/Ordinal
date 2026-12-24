@@ -54,3 +54,4 @@ Notable product and security changes in Ordinal.
 - Added Studio feature regression checks.
 - Upgraded Studio spaces to keep each workspace's live tab/webview set isolated in memory, restore its saved pages after restart, and support rename/delete; cleanup and AI page actions stay scoped to the active workspace.
 - Hydrate the active workspace's saved page set during startup so the default workspace is restored without first switching away and back.
+- Persist the last active workspace so Ordinal reopens into the same space and hydrates its saved tab set on launch.
