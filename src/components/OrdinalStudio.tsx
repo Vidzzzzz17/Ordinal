@@ -1,0 +1,123 @@
+import { useEffect, useMemo, useState } from "react";
+import { Archive, BookOpen, Focus, Layers3, Lightbulb, Plus, Search, Sparkles, X } from "lucide-react";
+import type { Tab } from "../types";
+
+type Saved = { id: string; name: string; tabs: Array<{ url: string; title: string }> };
+type Space = { id: string; name: string; tabIds: string[] };
+type Props = {
+  tabs: Tab[]; activeId: string; privateMode: boolean;
+  onSelectTab: (id: string) => void;
+  onAsk: (prompt: string, usePage: boolean) => void;
+  onCompare: (prompt: string) => void;
+  onToggleSplit: () => void; splitEnabled: boolean;
+  onFocusMode: (enabled: boolean) => void;
+  onRestore: (tabs: Array<{ url: string; title: string }>) => void;
+};
+const read = <T,>(key: string, fallback: T): T => {
+  try { const value = localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; }
+  catch { return fallback; }
+};
+
+export function OrdinalStudio({ tabs, activeId, privateMode, onSelectTab, onAsk, onCompare, onToggleSplit, splitEnabled, onFocusMode, onRestore }: Props) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [focus, setFocus] = useState(false);
+  const [context, setContext] = useState(false);
+  const [spaces, setSpaces] = useState<Space[]>(() => privateMode ? [{ id: "default", name: "Private", tabIds: [] }] : read("ordinal.spaces.v1", [{ id: "default", name: "Everyday", tabIds: [] }]));
+  const [space, setSpace] = useState("default");
+  const [groups, setGroups] = useState<Saved[]>(() => privateMode ? [] : read("ordinal.groups.v1", []));
+  const [sessions, setSessions] = useState<Saved[]>(() => privateMode ? [] : read("ordinal.sessions.v1", []));
+  const [light, setLight] = useState(() => localStorage.getItem("ordinal.light") !== "off");
+  const active = tabs.find(tab => tab.id === activeId);
+  const web = tabs.filter(tab => tab.kind === "web");
+  const filtered = useMemo(() => tabs.filter(tab => (tab.title + " " + tab.url).toLowerCase().includes(query.toLowerCase())), [tabs, query]);
+
+  useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.spaces.v1", JSON.stringify(spaces)); }, [spaces, privateMode]);
+  useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.groups.v1", JSON.stringify(groups)); }, [groups, privateMode]);
+  useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.sessions.v1", JSON.stringify(sessions)); }, [sessions, privateMode]);
+  useEffect(() => {
+    document.documentElement.dataset.ordinalLight = light ? "on" : "off";
+    localStorage.setItem("ordinal.light", light ? "on" : "off");
+  }, [light]);
+  useEffect(() => {
+    document.documentElement.dataset.ordinalFocus = focus ? "on" : "off";
+    onFocusMode(focus);
+    return () => { delete document.documentElement.dataset.ordinalFocus; };
+  }, [focus]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "k") {
+        event.preventDefault(); setOpen(value => !value);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const save = (kind: "groups" | "sessions") => {
+    if (privateMode) return;
+    const pages = web.map(tab => ({ url: tab.url || tab.src || "", title: tab.title || tab.url || "Untitled" })).filter(tab => tab.url && tab.url !== "about:blank");
+    if (!pages.length) return;
+    const item = { id: crypto.randomUUID(), name: kind === "groups" ? "Tab group" : "Session", tabs: pages };
+    if (kind === "groups") setGroups(value => [...value, item]); else setSessions(value => [...value, item]);
+  };
+  const createSpace = () => {
+    if (privateMode) return;
+    const item = { id: crypto.randomUUID(), name: "Space " + (spaces.length + 1), tabIds: tabs.map(tab => tab.id) };
+    setSpaces(value => [...value, item]); setSpace(item.id);
+  };
+  const saved = [...groups.map(item => ({ ...item, kind: "Group" })), ...sessions.map(item => ({ ...item, kind: "Session" }))];
+
+  return <>
+    <button className="ordinal-studio-trigger" onClick={() => setOpen(value => !value)} aria-expanded={open} title="Ordinal Studio">
+      <Layers3 size={15}/>Studio<kbd>⌘⇧K</kbd>
+    </button>
+    {open && <section className="ordinal-studio" aria-label="Ordinal Studio">
+      <header className="ordinal-studio-head">
+        <div><span className="ordinal-studio-kicker">ORDINAL</span><strong>Studio</strong></div>
+        <button className="ordinal-icon-btn" onClick={() => setOpen(false)} aria-label="Close"><X size={16}/></button>
+      </header>
+      <div className="ordinal-studio-search"><Search size={15}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search tabs and pages…"/></div>
+      <div className="ordinal-studio-section">
+        <div className="ordinal-studio-label">SPACES <button onClick={createSpace} disabled={privateMode} title="Create space"><Plus size={13}/></button></div>
+        <div className="ordinal-space-list">{spaces.map(item => <button key={item.id} className={space === item.id ? "active" : ""} onClick={() => {
+          setSpace(item.id); const tab = item.tabIds.map(id => tabs.find(entry => entry.id === id)).find(Boolean); if (tab) onSelectTab(tab.id);
+        }}><i/>{item.name}<small>{item.tabIds.length || tabs.length}</small></button>)}</div>
+      </div>
+      <div className="ordinal-studio-section">
+        <div className="ordinal-studio-label">OPEN TABS <span>{filtered.length}</span></div>
+        <div className="ordinal-tab-list">{filtered.slice(0, 9).map(tab => <button key={tab.id} className={tab.id === activeId ? "active" : ""} onClick={() => onSelectTab(tab.id)}>
+          <i/><span><b>{tab.title || "New tab"}</b><small>{tab.url || "Ordinal task"}</small></span>
+        </button>)}</div>
+      </div>
+      <div className="ordinal-studio-section">
+        <div className="ordinal-studio-label">WORKFLOWS</div>
+        <div className="ordinal-studio-actions">
+          <button disabled={privateMode} onClick={() => save("groups")}><Layers3 size={15}/>Save tab group</button>
+          <button disabled={privateMode} onClick={() => save("sessions")}><Archive size={15}/>Save session</button>
+          <button className={splitEnabled ? "active" : ""} onClick={onToggleSplit}><Layers3 size={15}/>{splitEnabled ? "Exit split view" : "Split view"}</button>
+          <button className={focus ? "active" : ""} onClick={() => setFocus(value => !value)}><Focus size={15}/>{focus ? "Exit focus mode" : "Focus mode"}</button>
+          <button className={light ? "active" : ""} onClick={() => setLight(value => !value)}><Lightbulb size={15}/>{light ? "Ambient light on" : "Ambient light off"}</button>
+        </div>
+      </div>
+      {saved.length > 0 && <div className="ordinal-studio-section">
+        <div className="ordinal-studio-label">SAVED</div>
+        {saved.map(item => <div className="ordinal-saved-row" key={item.id}>
+          <span><b>{item.name}</b><small>{item.kind} · {item.tabs.length} pages</small></span>
+          <button onClick={() => onRestore(item.tabs)}>Restore</button>
+        </div>)}
+      </div>}
+      <div className="ordinal-studio-section ordinal-studio-ai">
+        <div className="ordinal-studio-label"><span><Sparkles size={13}/> PAGE INTELLIGENCE</span><span>OPT-IN</span></div>
+        <label className="ordinal-context-toggle"><input type="checkbox" checked={context} onChange={event => setContext(event.target.checked)}/>Allow Ordinal AI to use the active page as context</label>
+        <button className="ordinal-ai-action" disabled={!active?.url || active.url === "about:blank"} onClick={() => onAsk("Summarize the current page, identify its key claims and suggest follow-up questions.", context)}>
+          <BookOpen size={15}/>Ask about this page <Sparkles size={13}/>
+        </button>
+        {web.length > 1 && <button className="ordinal-ai-action" onClick={() => onCompare("Compare my open tabs: summarize shared themes, meaningful differences, and which source is most useful. Cite the source tab for each point.")}>
+          <Layers3 size={15}/>Compare open tabs <Sparkles size={13}/>
+        </button>}
+      </div>
+      <footer className="ordinal-studio-foot"><span>⌘ Universal search</span><span>{privateMode ? "Private session" : "Saved locally"}</span></footer>
+    </section>}
+  </>;
+}
