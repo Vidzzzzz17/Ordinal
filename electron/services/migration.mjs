@@ -190,7 +190,7 @@ function parseSqliteDatabase(db, filename) {
     }
     if (places.has("last_visit_date")) {
       const rows = allRows(db, `
-        SELECT url, COALESCE(title, url) AS title, last_visit_date AS lastVisit
+        SELECT url, COALESCE(title, url) AS title, last_visit_date AS lastVisit, ${places.has("visit_count") ? "visit_count" : "1"} AS visitCount
         FROM moz_places
         WHERE last_visit_date > 0
         ORDER BY last_visit_date DESC
@@ -207,7 +207,7 @@ function parseSqliteDatabase(db, filename) {
   if (isChromium) {
     if (tableExists(db, "urls")) {
       const rows = allRows(db, `
-        SELECT url, COALESCE(title, url) AS title, last_visit_time AS lastVisit
+        SELECT url, COALESCE(title, url) AS title, last_visit_time AS lastVisit, visit_count AS visitCount
         FROM urls
         WHERE last_visit_time > 0
         ORDER BY last_visit_time DESC
