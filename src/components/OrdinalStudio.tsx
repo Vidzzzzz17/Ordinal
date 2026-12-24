@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Archive, BookOpen, Focus, Layers3, Lightbulb, Plus, Search, Sparkles, X } from "lucide-react";
-import type { Tab } from "../types";
+import type { HistoryEntry, Tab } from "../types";
 
 type Saved = { id: string; name: string; tabs: Array<{ url: string; title: string }> };
 type Space = { id: string; name: string; tabIds: string[] };
 type Props = {
-  tabs: Tab[]; activeId: string; privateMode: boolean;
-  onSelectTab: (id: string) => void;
+  tabs: Tab[]; history: HistoryEntry[]; activeId: string; privateMode: boolean;
+  onSelectTab: (id: string) => void; onOpenUrl: (url: string) => void;
   onAsk: (prompt: string, usePage: boolean) => void;
   onCompare: (prompt: string) => void;
   onToggleSplit: () => void; splitEnabled: boolean;
@@ -18,7 +18,7 @@ const read = <T,>(key: string, fallback: T): T => {
   catch { return fallback; }
 };
 
-export function OrdinalStudio({ tabs, activeId, privateMode, onSelectTab, onAsk, onCompare, onToggleSplit, splitEnabled, onFocusMode, onRestore }: Props) {
+export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTab, onOpenUrl, onAsk, onCompare, onToggleSplit, splitEnabled, onFocusMode, onRestore }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState(false);
@@ -31,6 +31,7 @@ export function OrdinalStudio({ tabs, activeId, privateMode, onSelectTab, onAsk,
   const active = tabs.find(tab => tab.id === activeId);
   const web = tabs.filter(tab => tab.kind === "web");
   const filtered = useMemo(() => tabs.filter(tab => (tab.title + " " + tab.url).toLowerCase().includes(query.toLowerCase())), [tabs, query]);
+  const recalled = useMemo(() => history.filter(item => (item.title + " " + item.url).toLowerCase().includes(query.toLowerCase())).slice(0, 5), [history, query]);
 
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.spaces.v1", JSON.stringify(spaces)); }, [spaces, privateMode]);
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.groups.v1", JSON.stringify(groups)); }, [groups, privateMode]);
@@ -90,6 +91,12 @@ export function OrdinalStudio({ tabs, activeId, privateMode, onSelectTab, onAsk,
           <i/><span><b>{tab.title || "New tab"}</b><small>{tab.url || "Ordinal task"}</small></span>
         </button>)}</div>
       </div>
+      {recalled.length > 0 && <div className="ordinal-studio-section">
+        <div className="ordinal-studio-label">ORDINAL RECALL <span>{recalled.length}</span></div>
+        <div className="ordinal-tab-list">{recalled.map((item, index) => <button key={item.url + index} onClick={() => onOpenUrl(item.url)}>
+          <i/><span><b>{item.title || item.url}</b><small>{item.url}</small></span>
+        </button>)}</div>
+      </div>}
       <div className="ordinal-studio-section">
         <div className="ordinal-studio-label">WORKFLOWS</div>
         <div className="ordinal-studio-actions">
