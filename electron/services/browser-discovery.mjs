@@ -43,6 +43,16 @@ export async function discoverInstalledBrowserProfiles(platform = process.platfo
       }
     }
   };
+  const addChromiumRoot = async (browser, roots) => {
+    for (const root of roots) {
+      const files = [];
+      for (const filename of ["Bookmarks", "History"]) {
+        const fullPath = path.join(root, filename);
+        if (await exists(fullPath)) files.push(fullPath);
+      }
+      if (files.length) candidates.push({ browser, profileName: "Default", files });
+    }
+  };
 
   if (platform === "win32") {
     const local = env.LOCALAPPDATA || path.join(home, "AppData", "Local");
@@ -51,6 +61,8 @@ export async function discoverInstalledBrowserProfiles(platform = process.platfo
     await addChromium("Edge", [path.join(local, "Microsoft", "Edge", "User Data")]);
     await addChromium("Brave", [path.join(local, "BraveSoftware", "Brave-Browser", "User Data")]);
     await addChromium("Arc", [path.join(local, "Packages", "TheBrowserCompany.Arc_ttt1ap7aakyb4", "LocalCache", "Local", "Arc", "User Data"), path.join(local, "Arc", "User Data")]);
+    await addChromiumRoot("Opera", [path.join(roaming, "Opera Software", "Opera Stable")]);
+    await addChromium("Vivaldi", [path.join(local, "Vivaldi", "User Data")]);
     const firefoxRoots = [path.join(roaming, "Mozilla", "Firefox")];
     await addFirefoxProfiles(candidates, firefoxRoots, home, platform);
   } else if (platform === "darwin") {
@@ -59,6 +71,8 @@ export async function discoverInstalledBrowserProfiles(platform = process.platfo
     await addChromium("Edge", [path.join(support, "Microsoft Edge")]);
     await addChromium("Brave", [path.join(support, "BraveSoftware", "Brave-Browser")]);
     await addChromium("Arc", [path.join(support, "Arc", "User Data"), path.join(support, "Arc")]);
+    await addChromiumRoot("Opera", [path.join(support, "com.operasoftware.Opera"), path.join(support, "Opera")]);
+    await addChromium("Vivaldi", [path.join(support, "Vivaldi")]);
     await addFirefoxProfiles(candidates, [path.join(support, "Firefox")], home, platform);
   } else {
     const config = env.XDG_CONFIG_HOME || path.join(home, ".config");
@@ -66,6 +80,8 @@ export async function discoverInstalledBrowserProfiles(platform = process.platfo
     await addChromium("Edge", [path.join(config, "microsoft-edge"), path.join(config, "microsoft-edge-beta")]);
     await addChromium("Brave", [path.join(config, "BraveSoftware", "Brave-Browser")]);
     await addChromium("Arc", [path.join(config, "Arc", "User Data"), path.join(config, "arc")]);
+    await addChromiumRoot("Opera", [path.join(config, "opera")]);
+    await addChromium("Vivaldi", [path.join(config, "vivaldi")]);
     await addFirefoxProfiles(candidates, [path.join(home, ".mozilla", "firefox")], home, platform);
   }
   return candidates;
