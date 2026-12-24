@@ -211,11 +211,6 @@ class MainActivity : AppCompatActivity() {
         prefs.edit().putStringSet("urls", saved).apply()
     }
 
-    private fun togglePrivate() {
-        privateMode = !privateMode
-        addTab("https://www.google.com", false)
-    }
-
     private fun clearBrowsingData() {
         CookieManager.getInstance().removeAllCookies {
             CookieManager.getInstance().flush()
@@ -246,7 +241,7 @@ class MainActivity : AppCompatActivity() {
         val tab = tabs.find { it.id == id } ?: return
         views.remove(id)?.let { browserArea.removeView(it); it.stopLoading(); it.destroy() }
         tabs.remove(tab)
-        if (tabs.isEmpty()) { addTab("https://www.google.com", false); return }
+        if (tabs.isEmpty()) { addTab("https://www.google.com"); return }
         switchTab(tabs.last().id)
     }
 
