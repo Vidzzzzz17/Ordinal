@@ -14,6 +14,7 @@ export interface ChatAction {
 
 export interface Tab {
   id: string;
+  workspaceId?: string;
   kind: TabKind;
   src?: string;
   url: string;
