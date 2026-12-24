@@ -39,6 +39,11 @@ contextBridge.exposeInMainWorld("loom", {
     setKey: (provider, key) => invoke("settings:setKey", provider, key),
     clearKey: (provider) => invoke("settings:clearKey", provider),
   },
+  extensions: {
+    list: () => invoke("extensions:list"),
+    install: () => invoke("extensions:install"),
+    remove: (id) => invoke("extensions:remove", id),
+  },
   permissions: {
     list: () => invoke("permissions:list"),
     revoke: (origin, permission) => invoke("permissions:revoke", origin, permission),
