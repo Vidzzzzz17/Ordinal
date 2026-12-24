@@ -32,6 +32,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
@@ -58,7 +60,7 @@ class MainActivity : AppCompatActivity() {
         window.statusBarColor = ink
         window.navigationBarColor = ink
         window.decorView.systemUiVisibility = 0
-        registerReceiver(updateDownloadReceiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), Context.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(this, updateDownloadReceiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), ContextCompat.RECEIVER_NOT_EXPORTED)
         buildShell()
         addTab("https://www.google.com")
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -186,7 +188,7 @@ class MainActivity : AppCompatActivity() {
                 try {
                     if (connection.responseCode != 200) throw IllegalStateException("Update service HTTP " + connection.responseCode)
                     val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
-                    val current = packageManager.getPackageInfo(packageName, 0).longVersionCode
+                    val current = PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0))
                     for (i in 0 until releases.length()) {
                         val release = releases.getJSONObject(i)
                         if (release.optBoolean("draft", false)) continue
