@@ -44,3 +44,5 @@ Notable product and security changes in Ordinal.
 - Added Ordinal Recall search across recent browsing history, opening selected results in new tabs.
 
 - Added Reading Mode for article-focused reading and duplicate-tab cleanup.
+
+- Added a page-aware Writing Assistant shortcut and a direct entry point to privacy controls.
