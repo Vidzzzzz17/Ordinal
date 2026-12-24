@@ -62,6 +62,19 @@ assert.match(privacy, /Privacy dashboard/);
 assert.match(privacy, /onToggleProtection\(!settings\.adBlockingEnabled\)/);
 assert.match(privacy, /onClearHistory\(\)/);
 assert.match(app, /<PrivacyDashboard/);
+
+// Per-tab audio controls use Electron's webContents audio state and remain
+// represented in the active tab model so the toolbar stays in sync.
+const toolbar = await read("../src/components/ContentToolbar.tsx");
+assert.match(types, /audioMuted\?: boolean/);
+assert.match(types, /isAudioMuted: \(\) => boolean/);
+assert.match(types, /setAudioMuted: \(muted: boolean\) => void/);
+assert.match(host, /audio-state-changed/);
+assert.match(host, /audioMuted: Boolean\(state\.isAudioMuted\)/);
+assert.match(toolbar, /onToggleMute/);
+assert.match(toolbar, /tab\.audioMuted \? <VolumeX/);
+assert.match(app, /el\.setAudioMuted\(muted\)/);
+assert.match(app, /onToggleMute=\{toggleMuteActive\}/);
 assert.match(styles, /ordinal-privacy-dashboard/);
 assert.match(styles, /ordinal-peek-card/);
 
