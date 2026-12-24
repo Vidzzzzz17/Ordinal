@@ -36,6 +36,7 @@ export interface BrowserImportPreview {
   filename: string;
   bookmarks: number;
   history: number;
+  readingList?: number;
   sources?: string[];
 }
 
@@ -51,7 +52,18 @@ export interface BrowserBookmark {
   id: string;
   url: string;
   title: string;
+  folder?: string;
   addedAt: number;
+  importedAt: number;
+}
+
+export interface ReadingListItem {
+  id: string;
+  url: string;
+  title: string;
+  addedAt: number;
+  readAt?: number;
+  isRead: boolean;
   importedAt: number;
 }
 
@@ -173,7 +185,11 @@ interface LoomBridge {
     discover: () => Promise<DetectedBrowserProfile[]>;
     selectDiscovered: (profileIds: string[]) => Promise<BrowserImportPreview>;
     select: () => Promise<BrowserImportPreview | null>;
-    commit: (token: string) => Promise<{ importedBookmarks: number; importedHistory: number; totalBookmarks: number }>;
+    commit: (token: string) => Promise<{ importedBookmarks: number; importedHistory: number; importedReadingList: number; totalBookmarks: number; totalReadingList: number }>;
+  };
+  readingList: {
+    list: (limit?: number) => Promise<ReadingListItem[]>;
+    remove: (id: string) => Promise<boolean>;
   };
   bookmarks: {
     list: (limit?: number) => Promise<BrowserBookmark[]>;
