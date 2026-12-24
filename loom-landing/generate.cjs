@@ -813,30 +813,39 @@ doc("help", "Help", [
 ]);
 function platformCard(key) {
   const name = platforms[key];
+  const href =
+    key === "windows"
+      ? "https://github.com/Vidzzzzz17/Ordinal/releases/download/desktop-preview/Ordinal-Windows-x64-setup.exe"
+      : "https://github.com/Vidzzzzz17/Ordinal/releases/download/desktop-preview/Ordinal-macOS-universal.dmg";
   return (
     '<article><span data-icon="' +
-    "monitor" +
+    (key === "windows" ? "monitor" : "laptop") +
     '"></span><h2>' +
     name +
     "</h2><p>" +
     (key === "windows"
-      ? "Windows installer · See release assets"
-      : "Universal macOS installer · See release assets") +
-    '</p><a class="button" href="' + repo + '/releases">View ' +
+      ? "64-bit Windows · Installer<br>Unsigned preview"
+      : "Universal macOS · DMG<br>Unsigned preview") +
+    '</p><a data-icon="download" class="button" href="' +
+    href +
+    '">Download for ' +
     name +
-    " release assets</a>" +
+    "</a>" +
     link("/" + key + "/", "See " + name + " details →") +
     "</article>"
   );
 }
+const androidCard =
+  '<article><span data-icon="smartphone"></span><h2>Android</h2><p>Android 9 or later · APK<br>Debug-signed preview</p><a data-icon="download" class="button" href="https://github.com/Vidzzzzz17/Ordinal/releases/download/android-preview-19/Ordinal-Android-preview.apk">Download for Android</a></article>';
 page(
   "download",
   "Download",
-  '<div class="fade"></div><section class="lead"><h1>Get Ordinal</h1><p>Choose a platform to view its published installer.</p></section><section class="choices wrap">' +
+  '<div class="fade"></div><section class="lead"><h1>Get Ordinal</h1><p>Free preview · Version 0.6.0</p></section><section class="choices wrap">' +
     platformCard("windows") +
     platformCard("macos") +
+    androidCard +
     "</section>" +
-    '<section class="article"><h2>Before you install</h2><p>Check the GitHub Releases page for any published installers and their release notes. Ask requires a separate Ollama server and model. Review the ' +
+    '<section class="article"><h2>Before you install</h2><p>These are early builds. Updates are manual. Ask requires a separate Ollama server and model. Review the ' +
     link("/trust/", "release details") +
     " before installing.</p></section>",
 );
