@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Activity, ArrowUpRight, Clock3, ShieldCheck, ShieldOff, Trash2, X } from "lucide-react";
 import type { SettingsData, SiteProtectionState } from "../types";
 import { hostOf } from "../lib/util";
@@ -14,7 +14,22 @@ interface PrivacyDashboardProps {
   onClearHistory: () => void;
 }
 
+type PermissionGrant = { origin: string; permission: string };
+type PermissionApi = { list: () => Promise<PermissionGrant[]>; revoke: (origin: string, permission: string) => Promise<unknown> };
+
 export function PrivacyDashboard({ settings, historyCount, activeUrl, siteProtection, onClose, onToggleProtection, onOpenSettings, onClearHistory }: PrivacyDashboardProps) {
+  const [grants, setGrants] = useState<PermissionGrant[]>([]);
+  const [permissionError, setPermissionError] = useState("");
+  const [permissionsLoading, setPermissionsLoading] = useState(true);
+  const permissionApi = (window as unknown as { loom?: { permissions?: PermissionApi } }).loom?.permissions;
+  const refreshPermissions = async () => {
+    setPermissionsLoading(true);
+    setPermissionError("");
+    try { setGrants(permissionApi ? await permissionApi.list() : []); }
+    catch (error) { setPermissionError(String((error as Error)?.message ?? error)); }
+    finally { setPermissionsLoading(false); }
+  };
+  useEffect(() => { void refreshPermissions(); }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
@@ -53,6 +68,10 @@ export function PrivacyDashboard({ settings, historyCount, activeUrl, siteProtec
           <button className="ordinal-privacy-action" onClick={onOpenSettings}>Review privacy settings <ArrowUpRight size={13}/></button>
         </article>
       </div>
+      <section className="ordinal-permission-manager" aria-label="Granted site permissions">
+        <header><div><span>SITE ACCESS</span><h3>Granted permissions</h3><p>Review and revoke access to camera, location and notifications.</p></div><button onClick={() => void refreshPermissions()}>Refresh</button></header>
+        {permissionsLoading ? <p>Loading site permissions…</p> : permissionError ? <p role="alert">{permissionError}</p> : grants.length === 0 ? <p>No active site permission grants.</p> : <div>{grants.map(grant => <article key={grant.origin + grant.permission}><span><b>{grant.origin}</b><small>{grant.permission}</small></span><button onClick={async () => { try { await permissionApi?.revoke(grant.origin, grant.permission); await refreshPermissions(); } catch (error) { setPermissionError(String((error as Error)?.message ?? error)); } }}>Revoke</button></article>)}</div>}
+      </section>
       <footer><span>Private windows keep their browsing data separate from regular history.</span><button onClick={onClose}>Done</button></footer>
     </section>
   </div>;
