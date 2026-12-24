@@ -46,3 +46,9 @@ Notable product and security changes in Ordinal.
 - Added Reading Mode for article-focused reading and duplicate-tab cleanup.
 
 - Added a page-aware Writing Assistant shortcut and a direct entry point to privacy controls.
+
+- Added hover Peek cards with live Electron webview captures and title/URL fallbacks.
+- Reworked Studio spaces into independent, locally persisted tab sets that restore separately.
+- Added a dedicated Privacy Dashboard for protection status, current-site state, history, and secure-storage visibility.
+- Added user-approved workflows that preview their steps before opening up to 20 validated HTTP(S) pages; no form submissions or background actions are performed.
+- Added Studio feature regression checks.
