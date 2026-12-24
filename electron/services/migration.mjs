@@ -205,9 +205,10 @@ function parseSqliteDatabase(db, filename) {
   }
 
   if (isChromium) {
+    const urlColumns = tableColumns(db, "urls");
     if (tableExists(db, "urls")) {
       const rows = allRows(db, `
-        SELECT url, COALESCE(title, url) AS title, last_visit_time AS lastVisit, visit_count AS visitCount
+        SELECT url, COALESCE(title, url) AS title, last_visit_time AS lastVisit, ${urlColumns.has("visit_count") ? "visit_count" : "1"} AS visitCount
         FROM urls
         WHERE last_visit_time > 0
         ORDER BY last_visit_time DESC
