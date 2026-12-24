@@ -33,3 +33,10 @@ Notable product and security changes in Ordinal.
 - Document application architecture, security boundaries, privacy limitations and contributor workflow.
 - Add structured issue and pull-request templates.
 - Retain the MIT license and clarify third-party dependency licensing.
+
+### Ordinal Studio and ambient browser lighting
+- Added Ordinal Studio for tab search, workspace collections, saved tab groups, session restore and Ctrl/Command+Shift+K.
+- Added opt-in page summarization and multi-tab comparison using the existing compare skill.
+- Added side-by-side Split View for two live web tabs and Focus Mode that collapses the browser rail.
+- Added subtle animated ambient illumination with a persistent toggle and reduced-motion support.
+- Session collections are stored locally; private sessions do not read or write saved workspace collections.
