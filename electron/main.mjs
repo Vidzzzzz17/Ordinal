@@ -623,7 +623,7 @@ handle("window:toggleMaximize", (event) => {
 });
 handle("window:close", (event) => windowFrom(event).close());
 handle("window:isMaximized", (event) => windowFrom(event).isMaximized());
-handle("window:newPrivate", async () => {
+handle("window:new", async () => {\n  const win = await createWindow();\n  if (!isSmoke) win.show();\n  return true;\n});\nhandle("window:newPrivate", async () => {
   const win = await createWindow({ private: true });
   if (!isSmoke) win.show();
   return true;
@@ -635,7 +635,7 @@ handle("app:info", (event) => ({
   private: Boolean(windowFrom(event).__loomPrivate),
 }));
 
-handle("settings:get", () => settingsSnapshot());
+handle("app:openDefaultApps", async () => {\n  const target = process.platform === "win32" ? "ms-settings:defaultapps" : "x-apple.systempreferences:com.apple.preference.general";\n  await shell.openExternal(target);\n  return true;\n});\nhandle("app:quit", () => app.quit());\n\nhandle("settings:get", () => settingsSnapshot());
 handle("updates:status", () => updateController.getState());
 handle("updates:check", () => checkForUpdates());
 handle("updates:install", () => updateController.install());
