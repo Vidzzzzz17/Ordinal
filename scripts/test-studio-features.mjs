@@ -42,6 +42,8 @@ assert.match(studio, /onDeleteWorkspace\(item\.id\)/);
 // Peek is driven by a real Electron webview capture, with metadata fallback.
 assert.match(titleBar, /onPeek\(tab\.id\)/);
 assert.match(titleBar, /ordinal-peek-card/);
+assert.match(titleBar, /createPortal/);
+assert.match(styles, /ordinal-peek-card\\{position:fixed/);
 assert.match(types, /capturePage\?:/);
 assert.match(app, /view\.capturePage\(\)/);
 
