@@ -96,7 +96,7 @@ function flattenReadingList(node, output, depth = 0) {
       title: String(node.name ?? node.title ?? url).slice(0, 300),
       addedAt: normalizeTimestamp(node.creationTime ?? node.dateAdded ?? node.date_added ?? node.createdAt, true),
       readAt: normalizeTimestamp(node.lastUpdateTime ?? node.readAt ?? node.lastReadTime, true),
-      isRead: Boolean(node.isRead ?? node.read ?? node.readStatus === "read" ?? node.unread === false),
+      isRead: Boolean(node.isRead ?? node.read ?? (node.readStatus === "read" || node.unread === false)),
     });
     return;
   }
