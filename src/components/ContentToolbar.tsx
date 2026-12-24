@@ -83,7 +83,7 @@ export function ContentToolbar({
           <ArrowRight size={15} />
         </IconButton>
         <IconButton label="Home" onClick={onHome} disabled={!homepageAvailable}><Home size={14} /></IconButton>
-        <IconButton label={tab.loading ? "Stop" : "Reload"} onClick={tab.loading ? onStop : onReload>
+        <IconButton label={tab.loading ? "Stop" : "Reload"} onClick={tab.loading ? onStop : onReload}>
           {tab.loading ? <X size={14} /> : <RotateCw size={13} />}
         </IconButton>
       </div>
