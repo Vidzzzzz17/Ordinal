@@ -25,10 +25,12 @@ for (const route of routes) {
   }
   if (route === "/apps/") assert.doesNotMatch(html, /Workspace Preview|undefined/);
   if (route === "/download/") {
-    assert.match(html, /href="https:\/\/github\.com\/Vidzzzzz17\/Ordinal\/releases"/);
-    assert.match(html, /macOS/);
-    assert.match(html, /Windows/);
-    assert.doesNotMatch(html, /Android|0\.6\.0/);
+    assert.match(html, /href="https:\/\/github\.com\/Vidzzzzz17\/Ordinal\/releases\/download\/desktop-preview\/Ordinal-Windows-x64-setup\.exe"/);
+    assert.match(html, /href="https:\/\/github\.com\/Vidzzzzz17\/Ordinal\/releases\/download\/desktop-preview\/Ordinal-macOS-universal\.dmg"/);
+    assert.match(html, /href="https:\/\/github\.com\/Vidzzzzz17\/Ordinal\/releases\/download\/android-preview-19\/Ordinal-Android-preview\.apk"/);
+    assert.match(html, /Download for Windows/);
+    assert.match(html, /Download for macOS/);
+    assert.match(html, /Download for Android/);
   }
   assert.doesNotMatch(html, /github\.com\/vidit5791\/loom|workspace-preview|Workspace Preview/);
   for (const [, href] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
