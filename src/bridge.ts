@@ -93,9 +93,9 @@ interface LoomBridge {
     close: () => Promise<void>;
     isMaximized: () => Promise<boolean>;
     onMaximized: (callback: (maximized: boolean) => void) => () => void;
-    openPrivate: () => Promise<boolean>;
+    openPrivate: () => Promise<boolean>;\n    openNew: () => Promise<boolean>;
   };
-  app: { info: () => Promise<{ version: string; platform: string; private: boolean }> };
+  app: { info: () => Promise<{ version: string; platform: string; private: boolean }>; openDefaultApps: () => Promise<boolean>; quit: () => Promise<void> };
   updates: {
     status: () => Promise<UpdateState>;
     check: () => Promise<UpdateState>;
