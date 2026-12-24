@@ -1,0 +1,74 @@
+name: Android APK
+
+on:
+  push:
+    branches: [feat/passport-profile-backend]
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ordinal-android-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and publish Ordinal Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build debug and release APKs
+        working-directory: android
+        run: |
+          gradle --no-daemon testDebugUnitTest assembleDebug assembleRelease
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Ordinal-Android-preview.apk
+          mv app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/apk/release/Ordinal-Android-release-unsigned.apk
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ordinal-android-apk
+          path: |
+            android/app/build/outputs/apk/debug/Ordinal-Android-preview.apk
+            android/app/build/outputs/apk/release/Ordinal-Android-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish preview APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="android-preview-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" \
+            android/app/build/outputs/apk/debug/Ordinal-Android-preview.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Ordinal Android Preview ${GITHUB_RUN_NUMBER}" \
+            --notes "Unsigned Android preview APK built from commit ${GITHUB_SHA}. Install only if you trust this preview build." \
+            --prerelease
