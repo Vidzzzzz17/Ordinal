@@ -167,7 +167,7 @@ function normalizeBrowserPreferences(data) {
 }
 function parseFirefoxPreferences(source) {
   const values = new Map();
-  const re = /user_pref\("([^"]+)",\s*("(?:\\.|[^"\\])*")\s*\)/g;
+  const re = /user_pref\("([^"]+)",\s*(.*?)\s*\);/g;
   for (const match of String(source ?? "").matchAll(re)) {
     try { values.set(match[1], JSON.parse(match[2])); } catch {}
   }
