@@ -541,14 +541,15 @@ export default function App() {
   const runAction = useCallback(
     async (action: ChatAction) => {
       if (privateMode || action.status !== "pending") return;
-      const taskTab = tabsRef.current.find((tab) => tab.kind === "task" && tab.threadId === chat.thread.id);
+      const workspaceId = activeSpaceIdRef.current;
+      const taskTab = tabsRef.current.find((tab) => (tab.workspaceId ?? "default") === workspaceId && tab.kind === "task" && tab.threadId === chat.thread.id);
       chat.updateAction(action.id, { status: "running" });
 
       let target: Tab | undefined;
       if (action.type === "open" && action.url) {
         const wanted = action.url.replace(/\/+$/, "");
         target = tabsRef.current.find(
-          (entry) => entry.kind === "web" && (entry.url ?? "").replace(/\/+$/, "") === wanted,
+          (entry) => (entry.workspaceId ?? "default") === workspaceId && entry.kind === "web" && (entry.url ?? "").replace(/\/+$/, "") === wanted,
         );
         if (!target) {
           target = makeWebTab(action.url, activeSpaceIdRef.current);
@@ -651,7 +652,7 @@ export default function App() {
       const usePage = opts.usePage ?? pagePinnedRef.current;
 
       if (skill?.needs === "tabs2") {
-        const webTabs = tabsRef.current.filter((tab) => tab.kind === "web");
+        const webTabs = tabsRef.current.filter((tab) => (tab.workspaceId ?? "default") === activeSpaceIdRef.current && tab.kind === "web");
         const ordered = [...webTabs]
           .sort((a, b) => (a.id === active.id ? -1 : b.id === active.id ? 1 : 0))
           .slice(0, 3);
@@ -686,6 +687,7 @@ export default function App() {
       }
       const existing = tabsRef.current.find((tab) => tab.kind === "task" && tab.threadId === threadId);
       if (existing) {
+        setActiveSpaceId(existing.workspaceId ?? "default");
         activateTab(existing.id);
         return;
       }
@@ -719,6 +721,7 @@ export default function App() {
     if (privateMode) return;
     const existing = tabsRef.current.find((tab) => tab.kind === "task" && tab.threadId === chat.thread.id);
     if (existing) {
+      setActiveSpaceId(existing.workspaceId ?? "default");
       setActiveId(existing.id);
       return;
     }
@@ -852,8 +855,9 @@ export default function App() {
       }
       if (event.altKey && event.shiftKey && key === "k") {
         event.preventDefault();
+        const workspaceId = activeSpaceIdRef.current;
         const current = tabsRef.current.find((tab) => tab.id === activeIdRef.current);
-        setTabs(current ? [current] : []);
+        setTabs((all) => all.filter((tab) => (tab.workspaceId ?? "default") !== workspaceId || tab.id === current?.id));
         closedTabsRef.current = [];
         setToast("Closed all other tabs");
         return;
