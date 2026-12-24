@@ -135,6 +135,7 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
       </div>
       <div className="ordinal-studio-section">
         <div className="ordinal-studio-label">OPEN TABS <span>{filtered.length}</span></div>
+        {active?.kind === "web" && active.url && active.url !== "about:blank" && <button className="ordinal-peek-launch" onClick={() => setPeekTab(active)}><BookOpen size={13}/> Peek active page</button>}
         <div className="ordinal-tab-list">{filtered.slice(0, 9).map(tab => <button key={tab.id} className={tab.id === activeId ? "active" : ""} onClick={() => onSelectTab(tab.id)}>
           <i/><span><b>{tab.title || "New tab"}</b><small>{tab.url || "Ordinal task"}</small></span>
         </button>)}</div>
