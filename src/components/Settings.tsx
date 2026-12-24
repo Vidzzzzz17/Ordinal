@@ -21,6 +21,7 @@ import { hostOf, timeAgo } from "../lib/util";
 import { LoomGlyph, SectionLabel, Toggle } from "./ui";
 
 interface SettingsModalProps {
+  initialSection?: string;
   settings: SettingsData;
   models: ModelsState | null;
   memory: MemoryNote[];
@@ -45,6 +46,7 @@ const SECTIONS = [
 ];
 
 export function SettingsModal({
+  initialSection,
   settings,
   models,
   memory,
@@ -181,6 +183,12 @@ export function SettingsModal({
   const jump = (id: string) => {
     sectionRefs.current[id]?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+
+  useEffect(() => {
+    if (!initialSection) return;
+    const timer = window.setTimeout(() => jump(initialSection), 80);
+    return () => window.clearTimeout(timer);
+  }, [initialSection]);
 
   const scanBrowserProfiles = async () => {
     if (!window.loom || importBusy) return;
