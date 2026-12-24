@@ -60,6 +60,10 @@ const chromiumPreferences = parseBrowserImport(JSON.stringify({
 }), "Preferences");
 assert.equal(chromiumPreferences.bookmarks.length, 0, "Preferences must not be misread as bookmarks");
 assert.equal(chromiumPreferences.browserSettings.searchEngine, "google");
+const bingPreferences = parseBrowserImport(JSON.stringify({
+  default_search_provider: { name: "Bing", search_url: "https://www.bing.com/search?q={searchTerms}" },
+}), "Preferences");
+assert.equal(bingPreferences.browserSettings.searchEngine, "bing");
 assert.equal(chromiumPreferences.browserSettings.homepage, "https://start.example/");
 assert.deepEqual(chromiumPreferences.browserSettings.startupUrls, ["https://one.example/", "https://two.example/"]);
 const firefoxPreferences = parseBrowserImport([
