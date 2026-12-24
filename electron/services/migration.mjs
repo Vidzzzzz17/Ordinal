@@ -286,7 +286,11 @@ export function parseBrowserImport(source, filename = "browser-export.json") {
   const lower = String(filename).toLowerCase();
   let parsed;
   if (lower === "prefs.js") parsed = { bookmarks: [], history: [], readingList: [], browserSettings: parseFirefoxPreferences(text) };
-  else if (lower.endsWith(".html") || lower.endsWith(".htm") || /<!doctype netscape-bookmark-file|<title>bookmarks/i.test(text.slice(0, 4096))) parsed = { ...dedupe(parseBookmarksHtml(text), []), readingList: [], browserSettings: {} };
+  else if (lower === "preferences") {
+    let data;
+    try { data = JSON.parse(text); } catch { throw new Error("The browser Preferences file is not valid JSON."); }
+    parsed = { bookmarks: [], history: [], readingList: [], browserSettings: normalizeBrowserPreferences(data) };
+  } else if (lower.endsWith(".html") || lower.endsWith(".htm") || /<!doctype netscape-bookmark-file|<title>bookmarks/i.test(text.slice(0, 4096))) parsed = { ...dedupe(parseBookmarksHtml(text), []), readingList: [], browserSettings: {} };
   else parsed = parseJson(text, lower);
   if (!parsed.bookmarks.length && !parsed.history.length && !(parsed.readingList?.length) && !Object.keys(parsed.browserSettings ?? {}).length) throw new Error("No supported browser data or preferences were found in this file.");
   return parsed;
