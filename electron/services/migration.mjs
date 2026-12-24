@@ -28,7 +28,7 @@ function parseBookmarksHtml(source) {
   const bookmarks = [];
   const folders = [];
   let pendingFolder = "";
-  const tokens = /<\\/?dl\\b[^>]*>|<h3\\b[^>]*>[\\s\\S]*?<\\/h3\\s*>|<a\\b[^>]*>[\\s\\S]*?<\\/a\\s*>/gi;
+  const tokens = /<\/?dl\b[^>]*>|<h3\b[^>]*>[\s\S]*?<\/h3\s*>|<a\b[^>]*>[\s\S]*?<\/a\s*>/gi;
   let match;
   while ((match = tokens.exec(source)) && bookmarks.length < MAX_ENTRIES) {
     const token = match[0];
