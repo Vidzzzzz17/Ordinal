@@ -421,6 +421,7 @@ const PRIVATE_BLOCKED_CHANNELS = new Set([
   "usage:add", "usage:list",
   "passport:get", "passport:update", "passport:export", "passport:delete",
   "migration:select", "migration:discover", "migration:select-discovered", "migration:commit",
+  "reading-list:list", "reading-list:remove",
   "extensions:list", "extensions:install", "extensions:remove",
 ]);
 
@@ -917,6 +918,16 @@ handle("migration:commit", (_event, token) => {
   }
   pendingBrowserImports.delete(key);
   return store.importBrowserData(staged.parsed);
+});
+handle("reading-list:list", (event, limit) => {
+  const win = windowFrom(event);
+  if (win.__loomPrivate) return [];
+  return store.listReadingList(limit);
+});
+handle("reading-list:remove", (event, id) => {
+  const win = windowFrom(event);
+  if (win.__loomPrivate) throw new Error("Reading list is unavailable in private windows.");
+  return store.removeReadingListItem(id);
 });
 handle("bookmarks:list", (_event, limit) => store.listBookmarks(limit));
 handle("bookmarks:add", (_event, bookmark) => store.addBookmark(bookmark ?? {}));
