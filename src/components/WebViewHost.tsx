@@ -7,22 +7,24 @@ type Patch = Partial<Tab>;
 interface HostProps {
   tabs: Tab[];
   activeId: string;
+  splitIds?: string[];
   partition: string;
   onUpdate: (id: string, patch: Patch) => void;
   onRegister: (id: string, el: WebviewElement | null) => void;
   onRetry: (id: string) => void;
 }
 
-export function WebViewHost({ tabs, activeId, partition, onUpdate, onRegister, onRetry }: HostProps) {
+export function WebViewHost({ tabs, activeId, splitIds, partition, onUpdate, onRegister, onRetry }: HostProps) {
   const webTabs = tabs.filter((tab) => tab.kind === "web");
   if (!webTabs.length) return <div className="canvas-blank" />;
   return (
-    <div className="web-stack">
+    <div className={"web-stack " + (splitIds?.length === 2 ? "is-split" : "")}>
       {webTabs.map((tab) => (
         <WebView
           key={tab.id}
           tab={tab}
-          active={tab.id === activeId}
+          active={tab.id === activeId || Boolean(splitIds?.includes(tab.id))}
+          splitIndex={splitIds?.indexOf(tab.id) ?? -1}
           partition={partition}
           onUpdate={onUpdate}
           onRegister={onRegister}
@@ -36,6 +38,7 @@ export function WebViewHost({ tabs, activeId, partition, onUpdate, onRegister, o
 function WebView({
   tab,
   active,
+  splitIndex,
   partition,
   onUpdate,
   onRegister,
@@ -43,6 +46,7 @@ function WebView({
 }: {
   tab: Tab;
   active: boolean;
+  splitIndex: number;
   partition: string;
   onUpdate: (id: string, patch: Patch) => void;
   onRegister: (id: string, el: WebviewElement | null) => void;
@@ -140,7 +144,7 @@ function WebView({
   }, [tab.id]);
 
   return (
-    <div className={`tab-frame ${active ? "is-active" : ""}`}>
+    <div className={"tab-frame " + (active ? "is-active " : "") + (splitIndex >= 0 ? "is-split split-" + splitIndex : "")}>
       <div ref={containerRef} className="web-host" />
       {active && tab.error && (
         <div className="load-error">
