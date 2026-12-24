@@ -3,6 +3,9 @@ const path = require("node:path");
 const assert = require("node:assert/strict");
 const root = path.resolve(__dirname, "dist");
 const routes = require("./dist/routes.json");
+assert.ok(routes.includes("/macos/"), "macOS route must be generated");
+assert.ok(!routes.includes("/android/"), "obsolete Android route must not be generated");
+assert.ok(!fs.existsSync(path.join(root, "android", "index.html")), "obsolete Android page must be removed");
 let checked = 0;
 for (const route of routes) {
   const html = fs.readFileSync(path.join(root, route, "index.html"), "utf8");
