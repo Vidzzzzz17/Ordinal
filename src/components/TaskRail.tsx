@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Folder, SquarePen, Trash2 } from "lucide-react";
 import type { Project, Tab, ThreadSummary } from "../types";
 import { timeAgo } from "../lib/util";
-import { trackSpotlight, LoomGlyph } from "./ui";
+import { trackSpotlight, LoomGlyph, Favicon } from "./ui";
 
 interface TaskRailProps {
   open: boolean;
@@ -14,6 +14,7 @@ interface TaskRailProps {
   onOpenThread: (threadId: string) => void;
   onSelectTab: (id: string) => void;
   onDeleteThread: (threadId: string) => void;
+  onOpenApp: (url: string) => void;
 }
 
 interface RailItem {
@@ -35,6 +36,7 @@ export function TaskRail({
   onOpenThread,
   onSelectTab,
   onDeleteThread,
+  onOpenApp,
 }: TaskRailProps) {
   const summaries = new Map(threads.map((thread) => [thread.id, thread]));
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
@@ -67,6 +69,17 @@ export function TaskRail({
     order.push(summary.id);
   }
 
+  const apps = [
+    { name: "Gmail", url: "https://mail.google.com/" },
+    { name: "Calendar", url: "https://calendar.google.com/" },
+    { name: "Drive", url: "https://drive.google.com/" },
+    { name: "YouTube", url: "https://www.youtube.com/" },
+    { name: "GitHub", url: "https://github.com/" },
+    { name: "Notion", url: "https://www.notion.so/" },
+    { name: "Slack", url: "https://slack.com/" },
+    { name: "Figma", url: "https://www.figma.com/" },
+  ];
+
   const list = [...items.values()]
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 30);
@@ -82,6 +95,25 @@ export function TaskRail({
           <SquarePen size={14} />
           New task
         </button>
+
+        <section className="rail-apps" aria-label="Quick launch apps">
+          <div className="rail-section-label">Apps</div>
+          <div className="rail-app-grid">
+            {apps.map((app) => (
+              <button
+                type="button"
+                key={app.name}
+                className="rail-app-button"
+                title={"Open " + app.name}
+                aria-label={"Open " + app.name}
+                onClick={() => onOpenApp(app.url)}
+              >
+                <span className="rail-app-icon"><Favicon url={app.url} size={20} /></span>
+                <span className="rail-app-name">{app.name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
 
         <div className="rail-list">
           {list.length === 0 && <p className="rail-empty">Tasks you start will gather here.</p>}
