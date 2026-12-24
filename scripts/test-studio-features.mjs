@@ -43,7 +43,7 @@ assert.match(studio, /onDeleteWorkspace\(item\.id\)/);
 assert.match(titleBar, /onPeek\(tab\.id\)/);
 assert.match(titleBar, /ordinal-peek-card/);
 assert.match(titleBar, /createPortal/);
-assert.match(styles, /ordinal-peek-card\\{position:fixed/);
+assert.match(styles, /ordinal-peek-card\{position:fixed/);
 assert.match(types, /capturePage\?:/);
 assert.match(app, /view\.capturePage\(\)/);
 
