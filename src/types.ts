@@ -136,7 +136,7 @@ export interface SettingsData {
   provider: "ollama" | "openrouter" | "gateway";
   model: string;
   theme: "light" | "dark" | "system";
-  searchEngine: "duckduckgo" | "google" | "brave";
+  searchEngine: "duckduckgo" | "google" | "brave" | "bing";
   homepage: string;
   startupUrls: string[];
   ollamaUrl: string;
