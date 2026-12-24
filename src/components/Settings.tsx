@@ -71,6 +71,8 @@ export function SettingsModal({
   const [skillName, setSkillName] = useState("");
   const [skillInstruction, setSkillInstruction] = useState("");
   const [importPreview, setImportPreview] = useState<BrowserImportPreview | null>(null);
+  const [approvedImportSettings, setApprovedImportSettings] = useState({ searchEngine: false, homepage: false, startupUrls: false });
+  const [startupUrlsDraft, setStartupUrlsDraft] = useState("");
   const [detectedProfiles, setDetectedProfiles] = useState<DetectedBrowserProfile[]>([]);
   const [selectedProfileIds, setSelectedProfileIds] = useState<string[]>([]);
   const [importBusy, setImportBusy] = useState(false);
@@ -229,7 +231,10 @@ export function SettingsModal({
     setImportMessage("");
     try {
       const preview = await window.loom.migration.select();
-      if (preview) setImportPreview(preview);
+      if (preview) {
+        setImportPreview(preview);
+        setApprovedImportSettings({ searchEngine: false, homepage: false, startupUrls: false });
+      }
     } catch (error) {
       setImportMessage(String((error as Error)?.message ?? error));
     } finally {
@@ -242,12 +247,18 @@ export function SettingsModal({
     setImportBusy(true);
     setImportMessage("");
     try {
-      const result = await window.loom.migration.commit(importPreview.token);
+      const result = await window.loom.migration.commit(importPreview.token, approvedImportSettings);
+      if (result.appliedSettings && Object.keys(result.appliedSettings).length) onPatch(result.appliedSettings);
       const saved = await window.loom.bookmarks.list(5000);
       setBookmarks(saved);
       if (!window.loom.private) setReadingList(await window.loom.readingList.list(5000));
       setImportPreview(null);
-      setImportMessage(`Imported ${result.importedBookmarks} bookmarks, ${result.importedHistory} history entries and ${result.importedReadingList} reading-list items. ${result.totalBookmarks} bookmarks and ${result.totalReadingList} reading-list items are now saved on this device.`);
+      const applied = result.appliedSettings ? [
+        result.appliedSettings.searchEngine ? "search engine (" + result.appliedSettings.searchEngine + ")" : "",
+        result.appliedSettings.homepage ? "homepage" : "",
+        result.appliedSettings.startupUrls ? result.appliedSettings.startupUrls.length + " startup page(s)" : "",
+      ].filter(Boolean) : [];
+      setImportMessage("Imported " + result.importedBookmarks + " bookmarks, " + result.importedHistory + " history entries and " + result.importedReadingList + " reading-list items" + (applied.length ? "; applied " + applied.join(", ") : "") + ". " + result.totalBookmarks + " bookmarks and " + result.totalReadingList + " reading-list items are now saved on this device.");
       const history = await window.loom.history.list(400);
       setStats((previous) => previous ? { ...previous, pages: history.length, history: history.map(({ url, ts }) => ({ url, ts })) } : previous);
     } catch (error) {
@@ -783,7 +794,7 @@ export function SettingsModal({
                       />
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div className="memory-text">{profile.browser} · {profile.profileName}</div>
-                        <div className="memory-meta">{[profile.bookmarksAvailable ? "Bookmarks + folders" : "", profile.historyAvailable ? "History + visit counts" : "", profile.readingListAvailable ? "Reading list (if present)" : ""].filter(Boolean).join(" · ") || "No transferable data found"}</div>
+                        <div className="memory-meta">{[profile.bookmarksAvailable ? "Bookmarks + folders" : "", profile.historyAvailable ? "History + visit counts" : "", profile.readingListAvailable ? "Reading list (if present)" : "", profile.preferencesAvailable ? "Search, homepage + startup preferences" : ""].filter(Boolean).join(" · ") || "No transferable data found"}</div>
                       </div>
                     </label>
                   ))}
@@ -796,6 +807,15 @@ export function SettingsModal({
                   <div className="settings-card">
                     <div className="setting-name">Ready to import · {importPreview.filename}</div>
                     <div className="setting-desc full">{importPreview.bookmarks} bookmarks, {importPreview.history} history entries and {importPreview.readingList ?? 0} reading-list items found{importPreview.sources?.length ? ` · detected ${[...new Set(importPreview.sources)].join(", ")}` : ""}. Existing entries are kept and duplicates are consolidated. Passwords, cookies, payment data, autofill, extensions, active sessions, private windows and authentication tokens are not imported. Source browser files are read-only; imported data stays on this device.</div>
+                    {importPreview.browserSettings && Object.keys(importPreview.browserSettings).length > 0 && (
+                      <div className="memory-list" style={{ marginTop: 10 }}>
+                        <div className="setting-name">Browser preferences found — choose what to apply</div>
+                        {importPreview.browserSettings.searchEngine && <label className="memory-item"><input type="checkbox" checked={approvedImportSettings.searchEngine} disabled={importBusy} onChange={(event) => setApprovedImportSettings((current) => ({ ...current, searchEngine: event.target.checked }))} /><div style={{ minWidth: 0, flex: 1 }}><div className="memory-text">Default search engine</div><div className="memory-meta">{importPreview.browserSettings.searchEngine}</div></div></label>}
+                        {importPreview.browserSettings.homepage && <label className="memory-item"><input type="checkbox" checked={approvedImportSettings.homepage} disabled={importBusy} onChange={(event) => setApprovedImportSettings((current) => ({ ...current, homepage: event.target.checked }))} /><div style={{ minWidth: 0, flex: 1 }}><div className="memory-text">Homepage</div><div className="memory-meta">{importPreview.browserSettings.homepage}</div></div></label>}
+                        {importPreview.browserSettings.startupUrls && importPreview.browserSettings.startupUrls.length > 0 && <label className="memory-item"><input type="checkbox" checked={approvedImportSettings.startupUrls} disabled={importBusy} onChange={(event) => setApprovedImportSettings((current) => ({ ...current, startupUrls: event.target.checked }))} /><div style={{ minWidth: 0, flex: 1 }}><div className="memory-text">Startup pages ({importPreview.browserSettings.startupUrls.length})</div><div className="memory-meta">{importPreview.browserSettings.startupUrls.join(" · ")}</div></div></label>}
+                        <div className="setting-desc full">Nothing in this section changes unless you tick its checkbox and confirm the import. Unsupported or unrecognized search providers are skipped.</div>
+                      </div>
+                    )}
                     <div className="setting-row">
                       <button type="button" className="btn btn-primary" disabled={importBusy} onClick={confirmBrowserImport}>Import selected data</button>
                       <button type="button" className="btn" disabled={importBusy} onClick={() => setImportPreview(null)}>Cancel</button>
@@ -803,6 +823,14 @@ export function SettingsModal({
                   </div>
                 )}
                 {importMessage && <div className="setting-desc full" role="status" aria-live="polite">{importMessage}</div>}
+                <div className="settings-card">
+                  <div className="setting-name">Ordinal browser preferences</div>
+                  <div className="setting-desc full">These local preferences control Ordinal. Startup pages open when the browser launches; private windows do not use saved startup pages.</div>
+                  <label className="field-label" htmlFor="ordinal-homepage">Homepage</label>
+                  <input id="ordinal-homepage" className="input" type="url" placeholder="https://example.com" value={settings.homepage ?? ""} onChange={(event) => onPatch({ homepage: event.target.value })} />
+                  <label className="field-label" htmlFor="ordinal-startup-urls">Startup pages (one URL per line)</label>
+                  <textarea id="ordinal-startup-urls" className="input" rows={3} value={startupUrlsDraft || (settings.startupUrls ?? []).join("\n")} onChange={(event) => setStartupUrlsDraft(event.target.value)} onBlur={() => { const urls = startupUrlsDraft.split(/\r?\n/).map((url) => url.trim()).filter(Boolean); onPatch({ startupUrls: urls }); setStartupUrlsDraft(""); }} placeholder="https://example.com" />
+                </div>
                 <div className="setting-row">
                   <div className="setting-info">
                     <div className="setting-name">Bookmarks · {bookmarks.length}</div>
