@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Archive, BookOpen, Focus, Layers3, Lightbulb, Plus, Search, Sparkles, X } from "lucide-react";
 import type { HistoryEntry, Tab } from "../types";
 import { normalizeWorkflowSteps } from "../lib/workflows";
@@ -39,6 +39,7 @@ export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTa
   const [workflowName, setWorkflowName] = useState("");
   const [pendingWorkflow, setPendingWorkflow] = useState<Workflow | null>(null);
   const [light, setLight] = useState(() => localStorage.getItem("ordinal.light") !== "off");
+  const didHydrateSpaces = useRef(false);
   const active = tabs.find(tab => tab.id === activeId);
   const web = tabs.filter(tab => tab.kind === "web");
   const filtered = useMemo(() => tabs.filter(tab => (tab.title + " " + tab.url).toLowerCase().includes(query.toLowerCase())), [tabs, query]);
@@ -46,7 +47,19 @@ export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTa
 
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.spaces.v2", JSON.stringify(spaces)); }, [spaces, privateMode]);
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.workflows.v1", JSON.stringify(workflows)); }, [workflows, privateMode]);
-  useEffect(() => { if (privateMode) return; const pages = tabs.filter(tab => tab.kind === "web" && tab.url && tab.url !== "about:blank").map(tab => ({ url: tab.url, title: tab.title || tab.url })); setSpaces(current => current.map(item => item.id === space ? { ...item, tabs: pages } : item)); }, [tabs, space, privateMode]);
+  useEffect(() => {
+    if (privateMode) return;
+    if (!didHydrateSpaces.current) {
+      didHydrateSpaces.current = true;
+      const initial = spaces.find(item => item.id === space);
+      if (initial?.tabs.length) {
+        onSwitchWorkspace(initial.id, normalizeWorkflowSteps(initial.tabs));
+        return;
+      }
+    }
+    const pages = tabs.filter(tab => tab.kind === "web" && tab.url && tab.url !== "about:blank").map(tab => ({ url: tab.url, title: tab.title || tab.url }));
+    setSpaces(current => current.map(item => item.id === space ? { ...item, tabs: pages } : item));
+  }, [tabs, space, privateMode]);
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.groups.v1", JSON.stringify(groups)); }, [groups, privateMode]);
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.sessions.v1", JSON.stringify(sessions)); }, [sessions, privateMode]);
   useEffect(() => {
