@@ -978,3 +978,16 @@
 .ordinal-peek-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 16px;border-bottom:1px solid var(--line,rgba(255,255,255,.1))}
 .ordinal-peek-header>div:first-child{display:grid;gap:4px;min-width:0}.ordinal-peek-header span{font-size:9px;letter-spacing:.16em;opacity:.55}.ordinal-peek-header b,.ordinal-peek-header small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ordinal-peek-header b{font-size:13px}.ordinal-peek-header small{font-size:10px;opacity:.55}.ordinal-peek-header>div:last-child{display:flex;gap:7px;flex-shrink:0}.ordinal-peek-header button{display:flex;align-items:center;gap:6px;border:1px solid var(--line,rgba(255,255,255,.14));border-radius:8px;padding:7px 9px;background:transparent;color:inherit;cursor:pointer;font-size:11px}.ordinal-peek-panel iframe{width:100%;flex:1;border:0;background:white}.ordinal-peek-loading,.ordinal-peek-message{display:flex;align-items:center;justify-content:center;gap:10px;min-height:220px;font-size:12px;opacity:.72}.ordinal-peek-panel footer{padding:9px 14px;border-top:1px solid var(--line,rgba(255,255,255,.1));font-size:10px;opacity:.55}
 @media(prefers-reduced-motion:reduce){.ordinal-peek-panel{animation:none!important;transition:none!important}}
+
+
+.ordinal-permission-manager{margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2,rgba(128,128,128,.06))}
+.ordinal-permission-manager>header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ordinal-permission-manager>header span{font-size:9px;letter-spacing:.14em;opacity:.55}
+.ordinal-permission-manager h3{margin:4px 0;font-size:14px}
+.ordinal-permission-manager p{font-size:11px;opacity:.65}
+.ordinal-permission-manager>div{max-height:180px;overflow:auto}
+.ordinal-permission-manager article{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.ordinal-permission-manager article span{display:grid;gap:3px;min-width:0}
+.ordinal-permission-manager article b{font-size:11px;overflow-wrap:anywhere}
+.ordinal-permission-manager article small{font-size:10px;opacity:.6}
+.ordinal-permission-manager button{border:1px solid var(--line);border-radius:7px;padding:6px 9px;background:transparent;color:inherit;font-size:10px;cursor:pointer;flex-shrink:0}
