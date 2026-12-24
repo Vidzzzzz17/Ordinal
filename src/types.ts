@@ -165,6 +165,7 @@ export interface ChatEvent {
 }
 
 export interface WebviewElement extends HTMLElement {
+  capturePage?: () => Promise<{ toDataURL: () => string }>;
   loadURL: (url: string) => Promise<void>;
   goBack: () => void;
   goForward: () => void;
