@@ -12,6 +12,7 @@ function load() {
   cache = readEncryptedJson(file(), {});
   cache.history ??= [];
   cache.bookmarks ??= [];
+  cache.readingList ??= [];
   cache.threads ??= [];
   cache.memory ??= [];
   cache.projects ??= [];
@@ -233,7 +234,7 @@ export function memoryContext() {
   };
 }
 
-export function importBrowserData({ bookmarks = [], history = [] } = {}) {
+export function importBrowserData({ bookmarks = [], history = [], readingList = [] } = {}) {
   const data = load();
   const bookmarkMap = new Map(data.bookmarks.map((item) => [item.url, item]));
   let importedBookmarks = 0;
@@ -244,6 +245,7 @@ export function importBrowserData({ bookmarks = [], history = [] } = {}) {
       id: randomUUID(),
       url,
       title: String(item?.title ?? url).slice(0, 300),
+      folder: String(item?.folder ?? "").trim().slice(0, 500) || undefined,
       addedAt: Number(item?.addedAt) || Date.now(),
       importedAt: Date.now(),
     });
@@ -257,15 +259,55 @@ export function importBrowserData({ bookmarks = [], history = [] } = {}) {
     const url = safeStoredUrl(item?.url);
     if (!url) continue;
     if (!historyMap.has(url)) importedHistory += 1;
+    const previous = historyMap.get(url);
     historyMap.set(url, {
       url,
       title: String(item?.title ?? url).slice(0, 300),
-      ts: Number(item?.ts) || Date.now(),
+      ts: Math.max(Number(previous?.ts) || 0, Number(item?.ts) || Date.now()),
+      visitCount: Math.max(1, Math.min(1_000_000, Number(previous?.visitCount) || 0) + Math.max(1, Math.min(1_000_000, Number(item?.visitCount) || 1))),
     });
   }
   data.history = [...historyMap.values()].sort((a, b) => b.ts - a.ts).slice(0, 400);
+
+  const readingMap = new Map((data.readingList ?? []).map((item) => [item.url, item]));
+  let importedReadingList = 0;
+  for (const item of readingList.slice(0, 5000)) {
+    const url = safeStoredUrl(item?.url);
+    if (!url || readingMap.has(url)) continue;
+    readingMap.set(url, {
+      id: randomUUID(),
+      url,
+      title: String(item?.title ?? url).slice(0, 300),
+      addedAt: Number(item?.addedAt) || Date.now(),
+      readAt: Number(item?.readAt) || undefined,
+      isRead: Boolean(item?.isRead),
+      importedAt: Date.now(),
+    });
+    importedReadingList += 1;
+  }
+  data.readingList = [...readingMap.values()].slice(-5000);
   persist();
-  return { importedBookmarks, importedHistory, totalBookmarks: data.bookmarks.length };
+  return {
+    importedBookmarks,
+    importedHistory,
+    importedReadingList,
+    totalBookmarks: data.bookmarks.length,
+    totalReadingList: data.readingList.length,
+  };
+}
+
+export function listReadingList(limit = 5000) {
+  const safeLimit = Math.max(1, Math.min(5000, Number(limit) || 5000));
+  return (load().readingList ?? []).slice(0, safeLimit);
+}
+
+export function removeReadingListItem(id) {
+  const data = load();
+  const before = (data.readingList ?? []).length;
+  data.readingList = (data.readingList ?? []).filter((item) => item.id !== String(id));
+  if (data.readingList.length === before) return false;
+  persist();
+  return true;
 }
 
 export function listBookmarks(limit = 5000) {
