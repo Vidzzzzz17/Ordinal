@@ -423,10 +423,10 @@ page(
       )
       .join("") +
     '</div><p id="empty" hidden>No apps match your search.</p><p class="muted">These are links to web apps, not Ordinal integrations. Sign-in and available features depend on each service.</p></section>' +
-    '<section class="article"><h2>Keep the source in sight</h2><p>Open the app and its reference in two tabs. Use Split view to put them side by side, then keep the pane you are editing in focus. On macOS, use the window controls to arrange your pages.</p><h2>Compare tabs without sending your whole session</h2><p>In Workspace Preview, Ask lets you attach up to three tabs to a question. Review the list before sending. A follow-up does not automatically attach those tabs again.</p>' +
-    link(workspace ? "/workspace-preview/" : "/download/", workspace ? "See the Workspace Preview →" : "See browser downloads →") +
-    '<h2>Save a project setup</h2><p>Use Spaces in Workspace Preview to save a collection of links on this device. For example, put a pull request, its issue and the design reference in one Space. Export a Markdown backup when you want to keep a portable copy.</p>' +
-    link("/vpn/", "Set up a free VPN →") + "</section>" +
+    '<section class="article"><h2>Keep the source in sight</h2><p>Open the app and its reference in two tabs. Use Split view to put them side by side, then keep the pane you are editing in focus.</p><h2>Compare tabs without sending your whole session</h2><p>Ask can use selected tabs as context for a question. Review the attached pages before sending, and check the response against the original sources.</p>' +
+    link("/download/", "See browser downloads →") +
+    '<h2>Use the tools you already have</h2><p>Ordinal opens your existing web apps directly. Sign-in, page access and available features remain controlled by each service.</p>' +
+    link("/vpn/", "Set up a VPN →") + "</section>" +
     end,
 );
 for (const a of apps) {
@@ -450,7 +450,7 @@ for (const a of apps) {
       picture("split", "Split view") +
       "<p>Open " +
       host +
-      " in Ordinal. Open a second website and use Split view to choose the first tab. On a phone, look in the three-dot menu.</p><p>This uses the website directly. Ordinal has no dedicated " +
+      " in Ordinal. Open a second website and use Split view to choose the first tab. Use the browser toolbar or window menu to arrange your pages.</p><p>This uses the website directly. Ordinal has no dedicated " +
       name +
       " connector. Your sign-in, page access and available text depend on the service.</p>" +
       link("/apps/", "← Browse all apps") +
@@ -690,7 +690,7 @@ doc("security", "Security", [
   ],
   [
     "Browser boundaries",
-    "Websites open in separate browsing views. The Windows app turns off Node access for websites. The desktop app restricts website access to native application controls. Review current release notes for permission availability and limitations.",
+    "Websites open in separate browsing views. The desktop app restricts website access to native application controls. Review current release notes for permission availability and limitations.",
   ],
   [
     "Blocking",
@@ -715,7 +715,7 @@ doc("security", "Security", [
 doc("security/bulletins", "Security bulletins", [
   [
     "Current preview",
-    "No dedicated security advisories are published here. Review the repository and release notes for current security information.",
+    "No dedicated security advisories are listed on this page. Review the repository for current security information.",
   ],
   [
     "Updates",
@@ -836,7 +836,7 @@ page(
     platformCard("windows") +
     platformCard("macos") +
     "</section>" +
-    '<section class="article"><h2>Before you install</h2><p>Installers are published with their release notes. Ask requires a separate Ollama server and model. Check the ' +
+    '<section class="article"><h2>Before you install</h2><p>Check the GitHub Releases page for any published installers and their release notes. Ask requires a separate Ollama server and model. Review the ' +
     link("/trust/", "release details") +
     " before installing.</p></section>",
 );
@@ -991,7 +991,7 @@ page(
 page(
   "vpn",
   "Free VPN setup",
-  '<div class="fade"></div><section class="lead"><h1>Use Ordinal with a VPN.</h1><p>A free, device-level option for Windows and macOS.</p></section>' +
+  '<div class="fade"></div><section class="lead"><h1>Use Ordinal with a VPN.</h1><p>A device-level VPN option for Windows and macOS.</p></section>' +
     '<section class="article"><h2>Connect with Proton VPN Free</h2><p>Ordinal does not have a built-in VPN. Proton’s separate app sets up the connection, and the VPN applies to Ordinal when your device routes the browser through it. Ordinal never connects or shows VPN status on your behalf.</p><ol><li>Download the free app from Proton for your device.</li><li>Open Proton VPN, choose the free option and connect. Approve the operating-system VPN prompt if it appears.</li><li>Check that Proton shows Connected, then open Ordinal. If you enable split tunneling, make sure Ordinal is not excluded.</li></ol><p>' +
     link("https://protonvpn.com/free-vpn/windows", "Proton VPN Free for Windows ↗") +
     " · " + link("https://protonvpn.com/download", "Proton VPN downloads ↗") +
