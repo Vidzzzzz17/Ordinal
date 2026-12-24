@@ -20,6 +20,8 @@ export interface Tab {
   url: string;
   title: string;
   favicon?: string;
+  audioMuted?: boolean;
+  audioPlaying?: boolean;
   loading: boolean;
   canBack: boolean;
   canForward: boolean;
@@ -181,4 +183,6 @@ export interface WebviewElement extends HTMLElement {
   setZoomFactor: (factor: number) => void;
   findInPage: (text: string) => number;
   print: () => void;
+  isAudioMuted: () => boolean;
+  setAudioMuted: (muted: boolean) => void;
 }
