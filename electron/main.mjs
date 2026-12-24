@@ -256,7 +256,8 @@ function applySiteAllowlist(browserSession, blocker, isPrivate) {
     `@@||${host}^$elemhide`,
   ]);
   const parsed = rules.length
-    ? parseFilters(rules.join("\n"), { loadNetworkFilters: true, loadCosmeticFilters: false })
+    ? parseFilters(rules.join("
+"), { loadNetworkFilters: true, loadCosmeticFilters: false })
     : { networkFilters: [], notSupportedFilters: [] };
   if (parsed.notSupportedFilters.length) {
     throw new Error("Ordinal could not compile a site protection exception.");
@@ -623,7 +624,12 @@ handle("window:toggleMaximize", (event) => {
 });
 handle("window:close", (event) => windowFrom(event).close());
 handle("window:isMaximized", (event) => windowFrom(event).isMaximized());
-handle("window:new", async () => {\n  const win = await createWindow();\n  if (!isSmoke) win.show();\n  return true;\n});\nhandle("window:newPrivate", async () => {
+handle("window:new", async () => {
+  const win = await createWindow();
+  if (!isSmoke) win.show();
+  return true;
+});
+handle("window:newPrivate", async () => {
   const win = await createWindow({ private: true });
   if (!isSmoke) win.show();
   return true;
@@ -635,7 +641,14 @@ handle("app:info", (event) => ({
   private: Boolean(windowFrom(event).__loomPrivate),
 }));
 
-handle("app:openDefaultApps", async () => {\n  const target = process.platform === "win32" ? "ms-settings:defaultapps" : "x-apple.systempreferences:com.apple.preference.general";\n  await shell.openExternal(target);\n  return true;\n});\nhandle("app:quit", () => app.quit());\n\nhandle("settings:get", () => settingsSnapshot());
+handle("app:openDefaultApps", async () => {
+  const target = process.platform === "win32" ? "ms-settings:defaultapps" : "x-apple.systempreferences:com.apple.preference.general";
+  await shell.openExternal(target);
+  return true;
+});
+handle("app:quit", () => app.quit());
+
+handle("settings:get", () => settingsSnapshot());
 handle("updates:status", () => updateController.getState());
 handle("updates:check", () => checkForUpdates());
 handle("updates:install", () => updateController.install());
