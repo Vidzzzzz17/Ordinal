@@ -86,9 +86,22 @@ export function Favicon({
   size?: number;
   loading?: boolean;
 }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [favicon]);
-  const usable = favicon && favicon !== "data:," && favicon.length > 6;
+  const [failedSources, setFailedSources] = useState<string[]>([]);
+  useEffect(() => setFailedSources([]), [favicon, url]);
+  const host = (() => {
+    try {
+      const parsed = new URL(url || "");
+      return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.hostname : "";
+    } catch {
+      return "";
+    }
+  })();
+  const candidates = [
+    favicon && favicon !== "data:," && favicon.length > 6 ? favicon : "",
+    host ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64` : "",
+    host ? `https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico` : "",
+  ].filter((source, index, all): source is string => Boolean(source) && all.indexOf(source) === index);
+  const source = candidates.find((candidate) => !failedSources.includes(candidate));
   if (loading) {
     return (
       <span className="favicon favicon-loading" style={{ width: size, height: size }}>
@@ -96,20 +109,20 @@ export function Favicon({
       </span>
     );
   }
-  if (usable && !failed) {
+  if (source) {
     return (
       <img
         className="favicon"
-        src={favicon}
+        src={source}
         width={size}
         height={size}
         alt=""
         draggable={false}
-        onError={() => setFailed(true)}
+        referrerPolicy="no-referrer"
+        onError={() => setFailedSources((current) => [...current, source])}
       />
     );
   }
-  const host = hostOf(url || "");
   const letter = (host || "•").charAt(0).toUpperCase();
   return (
     <span
