@@ -42,6 +42,7 @@ interface CommandBarProps {
   onToggleFocusMode: () => void;
   onOpenPrivacy: () => void;
   onAskPage: (prompt: string) => void;
+  onOpenImport: () => void;
 }
 
 interface Item {
@@ -81,6 +82,7 @@ export function CommandBar(props: CommandBarProps) {
     onToggleFocusMode,
     onOpenPrivacy,
     onAskPage,
+    onOpenImport,
   } = props;
 
   const [query, setQuery] = useState("");
@@ -148,7 +150,7 @@ export function CommandBar(props: CommandBarProps) {
             { key: "reading", category: "Actions", label: "Toggle Reading Mode", sub: "simplify the current page", icon: <Globe size={14} />, run: onToggleReadingMode },
             { key: "ambient", category: "Appearance", label: ambientLight ? "Turn ambient light off" : "Turn ambient light on", sub: "subtle browser-chrome illumination", icon: <Sparkles size={14} />, run: onToggleAmbientLight },
             { key: "privacy", category: "Privacy", label: "Open Privacy Dashboard", icon: <ShieldCheck size={14} />, run: onOpenPrivacy },
-            { key: "import", category: "Import", label: "Import browser data", sub: "Chrome, Edge, Brave, Firefox and Arc", icon: <Globe size={14} />, run: onOpenSettings },
+            { key: "import", category: "Import", label: "Import browser data", sub: "Chrome, Edge, Brave, Firefox and Arc", icon: <Globe size={14} />, run: onOpenImport },
             { key: "summarize", category: "Page intelligence", label: "Summarize this page", sub: "send the active page to Ordinal AI", icon: <Sparkles size={14} />, run: () => onAskPage("Summarize this page. Give me the main idea, key points, and any important caveats.") },
             { key: "key-points", category: "Page intelligence", label: "Extract key points", sub: "turn this page into concise notes", icon: <History size={14} />, run: () => onAskPage("Extract the key points from this page as concise, well-organized notes.") },
             { key: "explain", category: "Page intelligence", label: "Explain this page simply", sub: "plain-language explanation", icon: <Sparkles size={14} />, run: () => onAskPage("Explain this page in clear, simple language, defining any important terms.") },
@@ -232,6 +234,7 @@ export function CommandBar(props: CommandBarProps) {
     onToggleFocusMode,
     onOpenPrivacy,
     onAskPage,
+    onOpenImport,
   ]);
 
   useEffect(() => {
