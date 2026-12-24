@@ -40,3 +40,5 @@ Notable product and security changes in Ordinal.
 - Added side-by-side Split View for two live web tabs and Focus Mode that collapses the browser rail.
 - Added subtle animated ambient illumination with a persistent toggle and reduced-motion support.
 - Session collections are stored locally; private sessions do not read or write saved workspace collections.
+
+- Added Ordinal Recall search across recent browsing history, opening selected results in new tabs.
