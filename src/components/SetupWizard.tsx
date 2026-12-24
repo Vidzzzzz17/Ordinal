@@ -8,6 +8,7 @@ const engines: { id: SearchEngine; name: string; detail: string; mark: string }[
   { id: "duckduckgo", name: "DuckDuckGo", detail: "Privacy-first search, without building an advertising profile.", mark: "D" },
   { id: "google", name: "Google", detail: "Broad results and familiar search tools.", mark: "G" },
   { id: "brave", name: "Brave Search", detail: "An independent search index with privacy-focused defaults.", mark: "B" },
+  { id: "bing", name: "Bing", detail: "Microsoft web search.", mark: "M" },
 ];
 
 export function SetupWizard({ initialEngine, onComplete }: { initialEngine: SearchEngine; onComplete: (engine: SearchEngine) => void }) {
