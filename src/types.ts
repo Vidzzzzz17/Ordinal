@@ -175,5 +175,5 @@ export interface WebviewElement extends HTMLElement {
   getURL: () => string;
   executeJavaScript: (code: string, userGesture?: boolean) => Promise<unknown>;
   setZoomFactor: (factor: number) => void;
-  findInPage: (text: string) => number;
+  findInPage: (text: string) => number;\n  print: () => void;
 }
