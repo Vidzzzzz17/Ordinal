@@ -137,6 +137,8 @@ export interface SettingsData {
   model: string;
   theme: "light" | "dark" | "system";
   searchEngine: "duckduckgo" | "google" | "brave";
+  homepage: string;
+  startupUrls: string[];
   ollamaUrl: string;
   sidebarOpen: boolean;
   sidebarWidth: number;
