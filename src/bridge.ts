@@ -37,6 +37,11 @@ export interface BrowserImportPreview {
   bookmarks: number;
   history: number;
   readingList?: number;
+  browserSettings?: {
+    searchEngine?: "google" | "duckduckgo" | "brave";
+    homepage?: string;
+    startupUrls?: string[];
+  };
   sources?: string[];
 }
 
@@ -47,6 +52,7 @@ export interface DetectedBrowserProfile {
   bookmarksAvailable: boolean;
   historyAvailable: boolean;
   readingListAvailable?: boolean;
+  preferencesAvailable?: boolean;
 }
 
 export interface BrowserBookmark {
@@ -186,7 +192,7 @@ interface LoomBridge {
     discover: () => Promise<DetectedBrowserProfile[]>;
     selectDiscovered: (profileIds: string[]) => Promise<BrowserImportPreview>;
     select: () => Promise<BrowserImportPreview | null>;
-    commit: (token: string) => Promise<{ importedBookmarks: number; importedHistory: number; importedReadingList: number; totalBookmarks: number; totalReadingList: number }>;
+    commit: (token: string, approvedSettings?: { searchEngine?: boolean; homepage?: boolean; startupUrls?: boolean }) => Promise<{ importedBookmarks: number; importedHistory: number; importedReadingList: number; totalBookmarks: number; totalReadingList: number; appliedSettings?: { searchEngine?: "google" | "duckduckgo" | "brave"; homepage?: string; startupUrls?: string[] } }>;
   };
   readingList: {
     list: (limit?: number) => Promise<ReadingListItem[]>;
