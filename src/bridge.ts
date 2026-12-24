@@ -75,6 +75,13 @@ export interface UpdateState {
   message: string;
 }
 
+export interface BrowserExtension {
+  id: string;
+  name: string;
+  version: string;
+  path: string;
+}
+
 interface LoomBridge {
   platform: string;
   private: boolean;
@@ -102,6 +109,11 @@ interface LoomBridge {
     check: () => Promise<UpdateState>;
     install: () => Promise<boolean>;
     onStatus: (callback: (state: UpdateState) => void) => () => void;
+  };
+  extensions: {
+    list: () => Promise<BrowserExtension[]>;
+    install: () => Promise<BrowserExtension | null>;
+    remove: (id: string) => Promise<boolean>;
   };
   settings: {
     get: () => Promise<SettingsData>;
