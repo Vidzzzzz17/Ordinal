@@ -11,9 +11,10 @@ import {
   X,
   Check,
   Info,
+  Puzzle,
 } from "lucide-react";
 import type { MemoryNote, ModelsState, SettingsData, Skill } from "../types";
-import type { BrowserBookmark, BrowserImportPreview, DetectedBrowserProfile, UpdateState } from "../bridge";
+import type { BrowserBookmark, BrowserExtension, BrowserImportPreview, DetectedBrowserProfile, UpdateState } from "../bridge";
 import { allSkills } from "../lib/skills";
 import { HEAT_WEEKS, buildHeat, topHosts } from "../lib/stats";
 import { hostOf, timeAgo } from "../lib/util";
@@ -39,6 +40,7 @@ const SECTIONS = [
   { id: "ai", label: "Intelligence" },
   { id: "skills", label: "Skills" },
   { id: "memory", label: "Memory & data" },
+  { id: "extensions", label: "Extensions" },
   { id: "about", label: "About" },
 ];
 
@@ -81,6 +83,9 @@ export function SettingsModal({
   const [permissionsBusy, setPermissionsBusy] = useState(false);
   const [updateState, setUpdateState] = useState<UpdateState | null>(null);
   const [updateBusy, setUpdateBusy] = useState(false);
+  const [extensions, setExtensions] = useState<BrowserExtension[]>([]);
+  const [extensionsBusy, setExtensionsBusy] = useState(false);
+  const [extensionMessage, setExtensionMessage] = useState("");
   const [stats, setStats] = useState<{
     pages: number;
     tasks: number;
@@ -93,6 +98,7 @@ export function SettingsModal({
     if (!window.loom) return;
     let alive = true;
     window.loom.bookmarks.list(5000).then(setBookmarks).catch(() => {});
+    window.loom.extensions.list().then(setExtensions).catch((error) => setExtensionMessage(String((error as Error)?.message ?? error)));
     window.loom.permissions.list().then(setPermissionGrants).catch(() => {});
     window.loom.migration.discover().then((profiles) => { if (alive) setDetectedProfiles(profiles); }).catch(() => {});
     Promise.all([window.loom.history.list(400), window.loom.threads.list(), window.loom.memory.list()])
@@ -849,6 +855,65 @@ export function SettingsModal({
                     Clear memory
                   </button>
                 </div>
+              </div>
+            </section>
+
+            <section id="extensions" ref={(el) => { sectionRefs.current.extensions = el; }}>
+              <SectionLabel>Extensions</SectionLabel>
+              <div className="settings-card">
+                <div className="setting-desc full">
+                  Install unpacked Chromium extensions from a folder containing manifest.json. Extension files remain in their original folder, so keep that folder in place. Extensions run only in your regular browser profile, never in private windows.
+                </div>
+                <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Installed extensions · {extensions.length}</div>
+                    <div className="setting-desc">Manifest V2 and V3 extensions supported by the bundled Chromium engine.</div>
+                  </div>
+                  <button type="button" className="btn btn-primary" disabled={extensionsBusy || extensions.length >= 30} onClick={async () => {
+                    if (!window.loom || extensionsBusy) return;
+                    setExtensionsBusy(true);
+                    setExtensionMessage("");
+                    try {
+                      const installed = await window.loom.extensions.install();
+                      if (installed) {
+                        setExtensions(await window.loom.extensions.list());
+                        setExtensionMessage("Installed " + installed.name + " · " + installed.version + ".");
+                      }
+                    } catch (error) {
+                      setExtensionMessage(String((error as Error)?.message ?? error));
+                    } finally {
+                      setExtensionsBusy(false);
+                    }
+                  }}>
+                    <Plus size={12} /> {extensionsBusy ? "Working…" : "Install extension"}
+                  </button>
+                </div>
+                {extensions.length === 0 && <div className="model-empty">No extensions installed. Choose an unpacked extension folder to add one.</div>}
+                <div className="memory-list">
+                  {extensions.map((extension) => (
+                    <div className="memory-item" key={extension.id}>
+                      <span className="memory-mark"><Puzzle size={14} /></span>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div className="memory-text">{extension.name}</div>
+                        <div className="memory-meta">Version {extension.version} · {extension.id}</div>
+                      </div>
+                      <button type="button" className="btn btn-quiet" disabled={extensionsBusy} aria-label={"Remove " + extension.name} onClick={async () => {
+                        if (!window.confirm("Remove " + extension.name + "?")) return;
+                        setExtensionsBusy(true);
+                        try {
+                          await window.loom!.extensions.remove(extension.id);
+                          setExtensions(await window.loom!.extensions.list());
+                          setExtensionMessage(extension.name + " removed.");
+                        } catch (error) {
+                          setExtensionMessage(String((error as Error)?.message ?? error));
+                        } finally {
+                          setExtensionsBusy(false);
+                        }
+                      }}><Trash2 size={12} /></button>
+                    </div>
+                  ))}
+                </div>
+                {extensionMessage && <div className="setting-desc full" role="status" aria-live="polite">{extensionMessage}</div>}
               </div>
             </section>
 
