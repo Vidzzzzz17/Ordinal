@@ -12,6 +12,7 @@ type Props = {
   onToggleSplit: () => void; splitEnabled: boolean;
   onToggleReadingMode: () => void; onCleanDuplicates: () => void;
   onFocusMode: (enabled: boolean) => void;
+  onOpenPrivacy: () => void;
   onRestore: (tabs: Array<{ url: string; title: string }>) => void;
 };
 const read = <T,>(key: string, fallback: T): T => {
@@ -19,7 +20,7 @@ const read = <T,>(key: string, fallback: T): T => {
   catch { return fallback; }
 };
 
-export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTab, onOpenUrl, onAsk, onCompare, onToggleSplit, splitEnabled, onToggleReadingMode, onCleanDuplicates, onFocusMode, onRestore }: Props) {
+export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTab, onOpenUrl, onAsk, onCompare, onToggleSplit, splitEnabled, onToggleReadingMode, onCleanDuplicates, onFocusMode, onOpenPrivacy, onRestore }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState(false);
