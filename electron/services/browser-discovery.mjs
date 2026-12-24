@@ -35,7 +35,7 @@ export async function discoverInstalledBrowserProfiles(platform = process.platfo
     for (const root of roots) {
       for (const profilePath of await profileDirs(root)) {
         const files = [];
-        for (const filename of ["Bookmarks", "History"]) {
+        for (const filename of ["Bookmarks", "History", "Preferences"]) {
           const fullPath = path.join(profilePath, filename);
           if (await exists(fullPath)) files.push(fullPath);
         }
@@ -46,7 +46,7 @@ export async function discoverInstalledBrowserProfiles(platform = process.platfo
   const addChromiumRoot = async (browser, roots) => {
     for (const root of roots) {
       const files = [];
-      for (const filename of ["Bookmarks", "History"]) {
+      for (const filename of ["Bookmarks", "History", "Preferences"]) {
         const fullPath = path.join(root, filename);
         if (await exists(fullPath)) files.push(fullPath);
       }
@@ -104,7 +104,12 @@ async function addFirefoxProfiles(candidates, roots, home, platform) {
     }
     for (const profile of profiles) {
       const db = path.join(profile.path, "places.sqlite");
-      if (await exists(db)) candidates.push({ browser: "Firefox", profileName: profile.name, files: [db] });
+      if (await exists(db)) {
+        const files = [db];
+        const prefs = path.join(profile.path, "prefs.js");
+        if (await exists(prefs)) files.push(prefs);
+        candidates.push({ browser: "Firefox", profileName: profile.name, files });
+      }
     }
   }
 }
