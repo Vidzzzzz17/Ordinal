@@ -8,7 +8,7 @@ let cache = null;
 const KEY_FIELDS = { gateway: "gatewayKeyEnc", openrouter: "openrouterKeyEnc" };
 const PROVIDERS = new Set(["ollama", "openrouter", "gateway"]);
 const THEMES = new Set(["light", "dark", "system"]);
-const SEARCH_ENGINES = new Set(["duckduckgo", "google", "brave"]);
+const SEARCH_ENGINES = new Set(["duckduckgo", "google", "brave", "bing"]);
 const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
 
 export function normalizeOllamaUrl(value = DEFAULT_OLLAMA_URL) {
