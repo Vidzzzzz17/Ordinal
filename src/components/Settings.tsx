@@ -477,6 +477,7 @@ export function SettingsModal({
                     <option value="duckduckgo">DuckDuckGo</option>
                     <option value="google">Google</option>
                     <option value="brave">Brave Search</option>
+                    <option value="bing">Bing</option>
                   </select>
                 </div>
                 <div className="setting-row">
