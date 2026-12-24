@@ -489,6 +489,18 @@ export default function App() {
   const forwardActive = useCallback(() => {
     webviewsRef.current.get(activeIdRef.current)?.goForward();
   }, []);
+  const toggleMuteActive = useCallback(() => {
+    const id = activeIdRef.current;
+    const el = webviewsRef.current.get(id);
+    if (!el) return;
+    try {
+      const muted = !el.isAudioMuted();
+      el.setAudioMuted(muted);
+      updateTab(id, { audioMuted: muted });
+    } catch {
+      // Audio controls are unavailable until the webview has initialized.
+    }
+  }, [updateTab]);
 
   const retryTab = useCallback(
     (id: string) => {
@@ -1155,6 +1167,7 @@ export default function App() {
                 onOpenWhatsNew={() => setWhatsNewOpen(true)}
                 isBookmarked={Boolean(activeBookmarkId)}
                 onToggleBookmark={() => void toggleBookmark()}
+                onToggleMute={toggleMuteActive}
               />
             )}
             <div className={`canvas ${activeTab.kind === "task" ? "has-task" : ""}`}>
