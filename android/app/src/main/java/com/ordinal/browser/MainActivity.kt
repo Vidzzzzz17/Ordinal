@@ -63,6 +63,7 @@ class MainActivity : AppCompatActivity() {
         ContextCompat.registerReceiver(this, updateDownloadReceiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), ContextCompat.RECEIVER_NOT_EXPORTED)
         buildShell()
         addTab("https://www.google.com")
+        mainHandler.postDelayed({ checkForUpdates(silent = true) }, 2500)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val web = views[activeId]
@@ -174,8 +175,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun checkForUpdates() {
-        Toast.makeText(this, "Checking for Ordinal updates…", Toast.LENGTH_SHORT).show()
+    private fun checkForUpdates(silent: Boolean = false) {
+        if (!silent) Toast.makeText(this, "Checking for Ordinal updates…", Toast.LENGTH_SHORT).show()
         Thread {
             var found: OrdinalUpdate? = null
             var error: String? = null
@@ -208,7 +209,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) { error = e.message ?: "Update check failed" }
             mainHandler.post {
                 val update = found
-                if (update == null) Toast.makeText(this, error ?: "Ordinal is up to date", Toast.LENGTH_LONG).show()
+                if (update == null && !silent) Toast.makeText(this, error ?: "Ordinal is up to date", Toast.LENGTH_LONG).show()
                 else androidx.appcompat.app.AlertDialog.Builder(this)
                     .setTitle("Ordinal " + update.versionName + " is available")
                     .setMessage("Download this update? Android will ask you to confirm installation.")
