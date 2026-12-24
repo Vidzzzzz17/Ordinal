@@ -42,3 +42,5 @@ Notable product and security changes in Ordinal.
 - Session collections are stored locally; private sessions do not read or write saved workspace collections.
 
 - Added Ordinal Recall search across recent browsing history, opening selected results in new tabs.
+
+- Added Reading Mode for article-focused reading and duplicate-tab cleanup.
