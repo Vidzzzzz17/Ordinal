@@ -13,6 +13,8 @@ import {
   Settings2,
   ShieldCheck,
   ShieldOff,
+  Volume2,
+  VolumeX,
   Sparkles,
   X,
 } from "lucide-react";
@@ -43,6 +45,7 @@ interface ContentToolbarProps {
   onOpenWhatsNew: () => void;
   isBookmarked: boolean;
   onToggleBookmark: () => void;
+  onToggleMute: () => void;
 }
 
 export function ContentToolbar({
@@ -68,6 +71,7 @@ export function ContentToolbar({
   onOpenWhatsNew,
   isBookmarked,
   onToggleBookmark,
+  onToggleMute,
 }: ContentToolbarProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -99,6 +103,18 @@ export function ContentToolbar({
       />
 
       <div className="ct-actions">
+        {tab.kind === "web" && (
+          <button
+            type="button"
+            className={`ask-btn ${tab.audioMuted ? "is-on" : ""}`}
+            aria-label={tab.audioMuted ? "Unmute this tab" : "Mute this tab"}
+            title={tab.audioMuted ? "Unmute this tab" : tab.audioPlaying ? "Mute this tab" : "Mute tab audio"}
+            onClick={onToggleMute}
+          >
+            {tab.audioMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+            <span>{tab.audioMuted ? "Muted" : "Mute"}</span>
+          </button>
+        )}
         {!privateMode && tab.kind === "web" && /^https?:\/\//i.test(tab.url) && (
           <button
             type="button"
