@@ -53,6 +53,27 @@ assert.equal(jsonResult.readingList.length, 1);
 assert.equal(jsonResult.readingList[0].title, "Read this later");
 assert.equal(jsonResult.readingList[0].isRead, false);
 assert.equal(jsonResult.history[0].visitCount, 12);
+const chromiumPreferences = parseBrowserImport(JSON.stringify({
+  default_search_provider_data: { template_url_data: { short_name: "Google", url: "https://www.google.com/search?q={searchTerms}" } },
+  homepage: "https://start.example/",
+  session: { restore_on_startup: 4, startup_urls: ["https://one.example/", "https://two.example/"] },
+}), "Preferences");
+assert.equal(chromiumPreferences.bookmarks.length, 0, "Preferences must not be misread as bookmarks");
+assert.equal(chromiumPreferences.browserSettings.searchEngine, "google");
+assert.equal(chromiumPreferences.browserSettings.homepage, "https://start.example/");
+assert.deepEqual(chromiumPreferences.browserSettings.startupUrls, ["https://one.example/", "https://two.example/"]);
+const firefoxPreferences = parseBrowserImport([
+  'user_pref("browser.search.defaultenginename", "DuckDuckGo");',
+  'user_pref("browser.startup.homepage", "https://firefox-home.example|https://second.example");',
+  'user_pref("browser.startup.page", 1);',
+].join("\\n"), "prefs.js");
+assert.equal(firefoxPreferences.browserSettings.searchEngine, "duckduckgo");
+assert.equal(firefoxPreferences.browserSettings.homepage, "https://firefox-home.example/");
+assert.deepEqual(firefoxPreferences.browserSettings.startupUrls, ["https://firefox-home.example/", "https://second.example/"]);
+const unsupportedSearch = parseBrowserImport(JSON.stringify({
+  default_search_provider_data: { template_url_data: { short_name: "Custom Search", url: "https://search.example/?q={searchTerms}" } },
+}), "Preferences");
+assert.equal(unsupportedSearch.browserSettings.searchEngine, undefined, "Unrecognized search providers must not overwrite Ordinal's engine");
 const readingOnly = parseBrowserImport(JSON.stringify({ reading_list: [{ title: "Saved for later", url: "https://later.example", isRead: true }] }), "reading-list.json");
 assert.equal(readingOnly.bookmarks.length, 0);
 assert.equal(readingOnly.readingList.length, 1);
