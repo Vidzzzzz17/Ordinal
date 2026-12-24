@@ -117,6 +117,27 @@ export function setPreference(patch = {}) {
   return publicSettings();
 }
 
+export function getInstalledExtensions() {
+  const records = readSettings().extensions;
+  if (!Array.isArray(records)) return [];
+  return records.filter((item) =>
+    item && typeof item.id === "string" && typeof item.name === "string" &&
+    typeof item.version === "string" && typeof item.path === "string"
+  ).slice(0, 30);
+}
+
+export function setInstalledExtensions(records) {
+  const safe = Array.isArray(records) ? records.slice(0, 30).map((item) => ({
+    id: String(item?.id ?? "").slice(0, 160),
+    name: String(item?.name ?? "Extension").slice(0, 120),
+    version: String(item?.version ?? "").slice(0, 40),
+    path: path.resolve(String(item?.path ?? "")),
+  })).filter((item) => item.id && item.path) : [];
+  readSettings().extensions = safe;
+  persist();
+  return getInstalledExtensions();
+}
+
 export function publicSettings() {
   const s = readSettings();
   const provider = PROVIDERS.has(s.provider) ? s.provider : "ollama";
