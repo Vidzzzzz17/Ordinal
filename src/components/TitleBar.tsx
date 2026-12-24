@@ -181,8 +181,8 @@ export function TitleBar({
                   <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onToggleTheme(); }}>
                     {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}<span className="pop-row-label">View</span>
                   </button>
-                  <button type="button" className="pop-row" disabled title="Browser extensions are not supported yet">
-                    <Puzzle size={14} /><span className="pop-row-label">Extensions</span><span className="pop-hint">Coming soon</span>
+                  <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenSettings(); }}>
+                    <Puzzle size={14} /><span className="pop-row-label">Extensions</span>
                   </button>
                   <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); void window.loom?.shell.openExternal("https://ordinal-browser.vercel.app/"); }}>
                     <CircleHelp size={14} /><span className="pop-row-label">Help</span>
