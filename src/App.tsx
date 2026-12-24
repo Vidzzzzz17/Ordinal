@@ -1033,8 +1033,11 @@ export default function App() {
         }}
         onQuit={() => void window.loom?.app.quit()}
         onCheckUpdates={() => {
-          window.loom?.updates.status().then((state) => {
-            if (state.status === "downloaded") return window.loom?.updates.install();
+          window.loom?.updates.status().then(async (state) => {
+            if (state.status === "downloaded") {
+              await window.loom?.updates.install();
+              return undefined;
+            }
             return window.loom?.updates.check();
           }).then((state) => {
             if (state) setToast(state.message);
