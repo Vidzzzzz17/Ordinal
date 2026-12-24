@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Archive, BookOpen, Focus, Layers3, Lightbulb, Plus, Search, Sparkles, X } from "lucide-react";
+import { Archive, BookOpen, Bookmark, Focus, Layers3, Lightbulb, Pencil, Plus, Search, Sparkles, X } from "lucide-react";
 import type { HistoryEntry, Tab } from "../types";
 import { normalizeWorkflowSteps } from "../lib/workflows";
 import { PeekPreview } from "./PeekPreview";
@@ -7,6 +7,7 @@ import { PeekPreview } from "./PeekPreview";
 type Saved = { id: string; name: string; tabs: Array<{ url: string; title: string }> };
 type Space = { id: string; name: string; tabs: Array<{ url: string; title: string }> };
 type Workflow = { id: string; name: string; steps: Array<{ url: string; title: string }> };
+type ReadingItem = { url: string; title: string; savedAt: number };
 type Props = {
   activeSpaceId: string;
   tabs: Tab[]; history: HistoryEntry[]; activeId: string; privateMode: boolean;
@@ -17,6 +18,7 @@ type Props = {
   onToggleReadingMode: () => void; onCleanDuplicates: () => void;
   onFocusMode: (enabled: boolean) => void;
   onOpenPrivacy: () => void;
+  onOpenImport: () => void;
   onSwitchWorkspace: (spaceId: string, savedTabs: Array<{ url: string; title: string }>) => void;
   onDeleteWorkspace: (spaceId: string) => void;
   onRunWorkflow: (steps: Array<{ url: string; title: string }>) => void;
@@ -28,7 +30,7 @@ const read = <T,>(key: string, fallback: T): T => {
   catch { return fallback; }
 };
 
-export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateMode, onSelectTab, onOpenUrl, onAsk, onCompare, onToggleSplit, splitEnabled, onToggleReadingMode, onCleanDuplicates, onFocusMode, onOpenPrivacy, onSwitchWorkspace, onDeleteWorkspace, onRunWorkflow, onRestore, recentlyClosedTabs, onRestoreClosed }: Props) {
+export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateMode, onSelectTab, onOpenUrl, onAsk, onCompare, onToggleSplit, splitEnabled, onToggleReadingMode, onCleanDuplicates, onFocusMode, onOpenPrivacy, onOpenImport, onSwitchWorkspace, onDeleteWorkspace, onRunWorkflow, onRestore, recentlyClosedTabs, onRestoreClosed }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState(false);
@@ -39,6 +41,7 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
   const [groups, setGroups] = useState<Saved[]>(() => privateMode ? [] : read("ordinal.groups.v1", []));
   const [sessions, setSessions] = useState<Saved[]>(() => privateMode ? [] : read("ordinal.sessions.v1", []));
   const [workflows, setWorkflows] = useState<Workflow[]>(() => privateMode ? [] : read("ordinal.workflows.v1", []));
+  const [readLater, setReadLater] = useState<ReadingItem[]>(() => privateMode ? [] : read("ordinal.read-later.v1", []));
   const [workflowName, setWorkflowName] = useState("");
   const [pendingWorkflow, setPendingWorkflow] = useState<Workflow | null>(null);
   const [light, setLight] = useState(() => localStorage.getItem("ordinal.light") !== "off");
@@ -52,6 +55,7 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
   useEffect(() => { setSpace(activeSpaceId); }, [activeSpaceId]);
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.spaces.v2", JSON.stringify(spaces)); }, [spaces, privateMode]);
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.workflows.v1", JSON.stringify(workflows)); }, [workflows, privateMode]);
+  useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.read-later.v1", JSON.stringify(readLater)); }, [readLater, privateMode]);
   useEffect(() => {
     if (privateMode) return;
     if (!didHydrateSpaces.current) {
@@ -107,6 +111,16 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
     setSpace(item.id);
     onSwitchWorkspace(item.id, []);
   };
+  const saveForLater = () => {
+    if (privateMode || active?.kind !== "web") return;
+    try {
+      const url = new URL(active.url);
+      if (url.protocol !== "https:" && url.protocol !== "http:") return;
+      setReadLater(current => current.some(item => item.url === url.toString())
+        ? current
+        : [{ url: url.toString(), title: (active.title || url.hostname).slice(0, 200), savedAt: Date.now() }, ...current].slice(0, 100));
+    } catch { /* Only valid web pages can be saved. */ }
+  };
   const createWorkflow = () => {
     if (privateMode) return;
     const steps = pagesForCurrent();
@@ -131,6 +145,7 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
         <div className="ordinal-studio-label">SPACES <button onClick={createSpace} disabled={privateMode} title="Create space"><Plus size={13}/></button></div>
         <div className="ordinal-space-list">{spaces.map(item => <div className="ordinal-space-item" key={item.id}>
           <button className={space === item.id ? "active" : ""} onClick={() => switchSpace(item)} onDoubleClick={() => { if (privateMode) return; const name = window.prompt("Rename workspace", item.name); if (name?.trim()) setSpaces(current => current.map(entry => entry.id === item.id ? { ...entry, name: name.trim().slice(0, 32) } : entry)); }}><i/>{item.name}<small>{item.tabs.length}</small></button>
+          <button className="ordinal-space-delete" aria-label={"Rename workspace "+item.name} title="Rename workspace" onClick={() => { if (privateMode) return; const name = window.prompt("Rename workspace", item.name); if (name?.trim()) setSpaces(current => current.map(entry => entry.id === item.id ? { ...entry, name: name.trim().slice(0, 32) } : entry)); }}><Pencil size={11}/></button>
           {item.id !== "default" && <button className="ordinal-space-delete" aria-label={"Delete workspace "+item.name} title="Delete workspace" onClick={() => { if (!window.confirm("Delete workspace \"" + item.name + "\"? Its saved tab list will be removed.")) return; const remaining = spaces.filter(entry => entry.id !== item.id); setSpaces(remaining); onDeleteWorkspace(item.id); if (space === item.id) { const fallback = remaining[0] || { id: "default", name: "Everyday", tabs: [] }; setSpace(fallback.id); onSwitchWorkspace(fallback.id, fallback.tabs); } }}><X size={11}/></button>}
         </div>)}</div>
       </div>
@@ -141,6 +156,16 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
           <i/><span><b>{tab.title || "New tab"}</b><small>{tab.url || "Ordinal task"}</small></span>
         </button>)}</div>
       </div>
+      {active?.kind === "web" && active.url && active.url !== "about:blank" && <div className="ordinal-studio-section">
+        <div className="ordinal-studio-label">READ LATER</div>
+        <button className="ordinal-peek-launch" onClick={saveForLater} disabled={privateMode || readLater.some(item => item.url === active.url)}><Bookmark size={13}/>{readLater.some(item => item.url === active.url) ? "Saved to read later" : "Save current page for later"}</button>
+        {readLater.slice(0, 6).map(item => <div className="ordinal-saved-row" key={item.url}>
+          <span><b>{item.title}</b><small>{(() => { try { return new URL(item.url).hostname; } catch { return item.url; } })()}</small></span>
+          <button onClick={() => onOpenUrl(item.url)}>Open</button>
+          <button aria-label={"Remove "+item.title+" from read later"} onClick={() => setReadLater(current => current.filter(entry => entry.url !== item.url))}><X size={13}/></button>
+        </div>)}
+        {readLater.length > 6 && <small className="ordinal-studio-foot">{readLater.length - 6} more saved pages</small>}
+      </div>}
       {recentlyClosedTabs.length > 0 && <div className="ordinal-studio-section">
         <div className="ordinal-studio-label">RECENTLY CLOSED <span>{recentlyClosedTabs.length}</span></div>
         <div className="ordinal-tab-list">{[...recentlyClosedTabs].reverse().map((url, index) => <button key={url + index} onClick={() => onRestoreClosed(url)} title="Restore closed tab">
@@ -178,15 +203,28 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
       <div className="ordinal-studio-section ordinal-studio-ai">
         <div className="ordinal-studio-label"><span><Sparkles size={13}/> PAGE INTELLIGENCE</span><span>OPT-IN</span></div>
         <label className="ordinal-context-toggle"><input type="checkbox" checked={context} onChange={event => setContext(event.target.checked)}/>Allow Ordinal AI to use the active page as context</label>
-        <button className="ordinal-ai-action" disabled={!active?.url || active.url === "about:blank"} onClick={() => onAsk("Summarize the current page, identify its key claims and suggest follow-up questions.", context)}>
-          <BookOpen size={15}/>Ask about this page <Sparkles size={13}/>
+        <button className="ordinal-ai-action" disabled={!active?.url || active.url === "about:blank"} onClick={() => onAsk("Summarize this page. State its main idea, key claims, evidence, and important caveats.", context)}>
+          <BookOpen size={15}/>Summarize this page <Sparkles size={13}/>
         </button>
-        {web.length > 1 && <button className="ordinal-ai-action" onClick={() => onCompare("Compare my open tabs: summarize shared themes, meaningful differences, and which source is most useful. Cite the source tab for each point.")}>
-          <Layers3 size={15}/>Compare open tabs <Sparkles size={13}/>
+        <button className="ordinal-ai-action" disabled={!active?.url || active.url === "about:blank"} onClick={() => onAsk("Extract the key points from this page as concise, structured notes. Preserve important names, dates, and qualifications.", context)}>
+          <Bookmark size={15}/>Extract key points <Sparkles size={13}/>
+        </button>
+        <button className="ordinal-ai-action" disabled={!active?.url || active.url === "about:blank"} onClick={() => onAsk("Explain this page in plain language. Define important terms and use a simple example where helpful.", context)}>
+          <Lightbulb size={15}/>Explain simply <Sparkles size={13}/>
+        </button>
+        {web.length > 1 && <button className="ordinal-ai-action" onClick={() => onCompare("Start a research comparison across my open tabs. Build a concise research brief with shared themes, disagreements, evidence quality, missing information, and source-by-source citations. Do not invent facts.")}>
+          <Layers3 size={15}/>Research across open tabs <Sparkles size={13}/>
         </button>}
         <button className="ordinal-ai-action" onClick={() => onAsk("Help me draft a concise email or message based on the active page. Ask me for the recipient and tone if they are missing.", context)}><Sparkles size={15}/>Writing assistant</button>
         <button className="ordinal-ai-action" onClick={onOpenPrivacy}><Focus size={15}/>Privacy controls</button>
       </div>
+      {!privateMode && <div className="ordinal-studio-section">
+        <div className="ordinal-studio-label">BROWSER MIGRATION</div>
+        <div className="ordinal-studio-actions">
+          <button onClick={onOpenImport}><Archive size={15}/>Import browser data</button>
+        </div>
+        <small className="ordinal-studio-foot">Imports supported bookmarks and recent site-history metadata from detected profiles or exported files. Passwords, cookies, active sessions, and open tabs are not imported.</small>
+      </div>}
       {pendingWorkflow && <div className="ordinal-workflow-confirm" role="dialog" aria-modal="true" aria-label="Approve workflow">
         <div className="ordinal-workflow-card"><div className="ordinal-studio-label">USER APPROVAL REQUIRED</div><h3>{pendingWorkflow.name}</h3><p>This workflow only opens the following pages in new tabs. It will not click controls, submit forms, send messages, or make purchases.</p><ol>{pendingWorkflow.steps.map((step,index)=><li key={step.url+index}><b>{step.title}</b><small>{step.url}</small></li>)}</ol><div><button onClick={() => setPendingWorkflow(null)}>Cancel</button><button className="active" onClick={() => { onRunWorkflow(normalizeWorkflowSteps(pendingWorkflow.steps)); setPendingWorkflow(null); }}>Approve &amp; run</button></div></div>
       </div>}
