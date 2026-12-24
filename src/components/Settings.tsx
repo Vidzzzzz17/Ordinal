@@ -831,7 +831,7 @@ export function SettingsModal({
                   <label className="field-label" htmlFor="ordinal-homepage">Homepage</label>
                   <input id="ordinal-homepage" className="input" type="url" placeholder="https://example.com" value={homepageDraft} onChange={(event) => setHomepageDraft(event.target.value)} onBlur={() => onPatch({ homepage: homepageDraft })} />
                   <label className="field-label" htmlFor="ordinal-startup-urls">Startup pages (one URL per line)</label>
-                  <textarea id="ordinal-startup-urls" className="input" rows={3} value={startupUrlsDraft ?? (settings.startupUrls ?? []).join("\n")} onChange={(event) => setStartupUrlsDraft(event.target.value)} onBlur={() => { const urls = startupUrlsDraft.split(/\r?\n/).map((url) => url.trim()).filter(Boolean); onPatch({ startupUrls: urls }); setStartupUrlsDraft(null); }} placeholder="https://example.com" />
+                  <textarea id="ordinal-startup-urls" className="input" rows={3} value={startupUrlsDraft ?? (settings.startupUrls ?? []).join("\n")} onChange={(event) => setStartupUrlsDraft(event.target.value)} onBlur={() => { const urls = (startupUrlsDraft ?? (settings.startupUrls ?? []).join("\n")).split(/\r?\n/).map((url) => url.trim()).filter(Boolean); onPatch({ startupUrls: urls }); setStartupUrlsDraft(null); }} placeholder="https://example.com" />
                 </div>
                 <div className="setting-row">
                   <div className="setting-info">
