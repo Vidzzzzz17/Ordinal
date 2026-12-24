@@ -110,6 +110,16 @@ export default function App() {
   if (!initialRef.current) initialRef.current = [makeTaskTab(privateMode ? undefined : chat.thread.id, activeSpaceIdRef.current)];
   const [tabs, setTabs] = useState<Tab[]>(initialRef.current);
   const [recentlyClosedTabs, setRecentlyClosedTabs] = useState<string[]>([]);
+  const startupAppliedRef = useRef(false);
+  useEffect(() => {
+    if (!settings || privateMode || startupAppliedRef.current) return;
+    startupAppliedRef.current = true;
+    const startupUrls = (settings.startupUrls ?? []).filter((url) => /^https?:\/\//i.test(url)).slice(0, 10);
+    if (!startupUrls.length) return;
+    const startupTabs = startupUrls.map((url) => makeWebTab(url, activeSpaceIdRef.current));
+    setTabs(startupTabs);
+    setActiveId(startupTabs[0].id);
+  }, [settings, privateMode]);
   const [splitIds, setSplitIds] = useState<string[] | null>(null);
   const [activeId, setActiveId] = useState(initialRef.current[0].id);
 
@@ -1133,6 +1143,8 @@ export default function App() {
                 onBack={backActive}
                 onForward={forwardActive}
                 onReload={reloadActive}
+                onHome={() => { if (settings.homepage) navigateActive(settings.homepage); }}
+                homepageAvailable={Boolean(settings.homepage)}
                 onStop={stopActive}
                 onNavigate={navigateActive}
                 onAsk={(text) => void askLoom(text)}
