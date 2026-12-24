@@ -4,6 +4,14 @@ import {
   ChevronDown,
   Copy,
   Download,
+  History,
+  Bookmark,
+  Printer,
+  Trash2,
+  AppWindow,
+  CircleHelp,
+  Puzzle,
+  ExternalLink,
   Sparkles,
   Globe,
   Minus,
@@ -40,6 +48,15 @@ interface TitleBarProps {
   onOpenDownloads: () => void;
   onOpenWhatsNew: () => void;
   onNewPrivate: () => void;
+  onNewWindow: () => void;
+  onCleanTabs: () => void;
+  onImportBrowser: () => void;
+  onOpenHistory: () => void;
+  onOpenBookmarks: () => void;
+  onPrint: () => void;
+  onSetDefaultBrowser: () => void;
+  onQuit: () => void;
+  onCheckUpdates: () => void;
 }
 
 export function TitleBar({
@@ -60,11 +77,33 @@ export function TitleBar({
   onOpenDownloads,
   onOpenWhatsNew,
   onNewPrivate,
+  onNewWindow,
+  onCleanTabs,
+  onImportBrowser,
+  onOpenHistory,
+  onOpenBookmarks,
+  onPrint,
+  onSetDefaultBrowser,
+  onQuit,
+  onCheckUpdates,
 }: TitleBarProps) {
   const [maximized, setMaximized] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [updateLabel, setUpdateLabel] = useState("Check for updates");
   useDismiss(menuRef, menuOpen, () => setMenuOpen(false));
+
+  useEffect(() => {
+    if (!window.loom) return;
+    let alive = true;
+    const apply = (state: import("../bridge").UpdateState) => {
+      if (!alive) return;
+      setUpdateLabel(state.status === "downloading" ? `Downloading update… ${state.percent}%` : state.status === "downloaded" ? "Restart to install update" : state.status === "checking" ? "Checking for updates…" : state.status === "current" ? "Ordinal is up to date" : state.status === "error" ? "Update check failed" : "Check for updates");
+    };
+    window.loom.updates.status().then(apply).catch(() => {});
+    const off = window.loom.updates.onStatus(apply);
+    return () => { alive = false; off(); };
+  }, []);
 
   useEffect(() => {
     window.loom?.window.isMaximized().then(setMaximized).catch(() => {});
@@ -85,7 +124,7 @@ export function TitleBar({
             aria-label="Ordinal menu"
             onClick={() => setMenuOpen((value) => !value)}
           >
-            <span className="avatar">L</span>
+            <span className="avatar"><img src="../loom-landing/favicon.svg" alt="Ordinal" /></span>
             <ChevronDown size={9} className="avatar-caret" />
           </button>
           {menuOpen && (
@@ -100,10 +139,27 @@ export function TitleBar({
                   <div className="pop-sep" />
                 </>
               )}
-              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onNewTask(); }}>
-                <Plus size={14} />
-                <span className="pop-row-label">New task</span>
-                <Kbd>{modKey()}T</Kbd>
+              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onSetDefaultBrowser(); }}>
+                <Globe size={14} /><span className="pop-row-label">Set as default browser</span>
+              </button>
+              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onCheckUpdates(); }}>
+                <Download size={14} /><span className="pop-row-label">{updateLabel}</span>
+              </button>
+              {!privateMode && <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onImportBrowser(); }}>
+                <ExternalLink size={14} /><span className="pop-row-label">Import from another browser…</span>
+              </button>}
+              <div className="pop-sep" />
+              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onNewTab(); }}>
+                <Plus size={14} /><span className="pop-row-label">New tab</span><Kbd>{modKey()}T</Kbd>
+              </button>
+              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onNewWindow(); }}>
+                <AppWindow size={14} /><span className="pop-row-label">New window</span><Kbd>{modKey()}N</Kbd>
+              </button>
+              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onNewPrivate(); }}>
+                <ShieldCheck size={14} /><span className="pop-row-label">New incognito window</span><Kbd>{modKey()}⇧N</Kbd>
+              </button>
+              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onCleanTabs(); }}>
+                <Trash2 size={14} /><span className="pop-row-label">Clean up tabs</span><Kbd>{modKey()}⇧K</Kbd>
               </button>
               <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onNewTab(); }}>
                 <Globe size={14} />
@@ -117,10 +173,23 @@ export function TitleBar({
               {!privateMode && (
                 <>
                   <div className="pop-sep" />
+                  <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenHistory(); }}>
+                    <History size={14} /><span className="pop-row-label">History</span>
+                  </button>
                   <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenDownloads(); }}>
-                    <Download size={14} />
-                    <span className="pop-row-label">Downloads</span>
-                    <Kbd>{modKey()}J</Kbd>
+                    <Download size={14} /><span className="pop-row-label">Downloads</span><Kbd>{modKey()}J</Kbd>
+                  </button>
+                  <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenBookmarks(); }}>
+                    <Bookmark size={14} /><span className="pop-row-label">Bookmarks</span>
+                  </button>
+                  <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onToggleTheme(); }}>
+                    {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}<span className="pop-row-label">View</span>
+                  </button>
+                  <button type="button" className="pop-row" disabled title="Browser extensions are not supported yet">
+                    <Puzzle size={14} /><span className="pop-row-label">Extensions</span><span className="pop-hint">Coming soon</span>
+                  </button>
+                  <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); void window.loom?.shell.openExternal("https://ordinal-browser.vercel.app/"); }}>
+                    <CircleHelp size={14} /><span className="pop-row-label">Help</span>
                   </button>
                   <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenWhatsNew(); }}>
                     <Sparkles size={14} />
@@ -148,7 +217,20 @@ export function TitleBar({
                   <Kbd>{modKey()},</Kbd>
                 </button>
               )}
-              <div className="pop-note">Ordinal 0.2 · preview</div>
+              <div className="pop-sep" />
+              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onPrint(); }}>
+                <Printer size={14} /><span className="pop-row-label">Print…</span><Kbd>{modKey()}P</Kbd>
+              </button>
+              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenSettings(); }}>
+                <Settings2 size={14} /><span className="pop-row-label">Settings…</span><Kbd>{modKey()},</Kbd>
+              </button>
+              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); window.loom?.window.close(); }}>
+                <X size={14} /><span className="pop-row-label">Close window</span><Kbd>{modKey()}⇧W</Kbd>
+              </button>
+              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onQuit(); }}>
+                <X size={14} /><span className="pop-row-label">Quit Ordinal</span>
+              </button>
+              <div className="pop-note">Ordinal · desktop browser</div>
             </div>
           )}
         </div>
