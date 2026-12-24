@@ -120,27 +120,31 @@ try {
   await fs.promises.mkdir(firefoxProfile, { recursive: true });
   await fs.promises.writeFile(path.join(chromeProfile, "Bookmarks"), JSON.stringify({ roots: { bookmark_bar: { children: [] } } }));
   await fs.promises.writeFile(path.join(chromeProfile, "History"), "not-a-real-db");
+  await fs.promises.writeFile(path.join(chromeProfile, "Preferences"), JSON.stringify({ homepage: "https://chrome-home.example/" }));
   await fs.promises.writeFile(path.join(edgeProfile, "Bookmarks"), "{}");
   await fs.promises.writeFile(path.join(firefoxProfile, "places.sqlite"), "SQLite fixture");
+  await fs.promises.writeFile(path.join(firefoxProfile, "prefs.js"), 'user_pref("browser.startup.homepage", "https://firefox-home.example");');
   await fs.promises.writeFile(path.join(firefoxRoot, "profiles.ini"), "[Profile0]\nName=Default\nIsRelative=1\nPath=Profiles/test.default-release\n");
   const discovered = await discoverInstalledBrowserProfiles("win32", directory, {
     LOCALAPPDATA: localAppData,
     APPDATA: roamingAppData,
   });
-  assert.ok(discovered.some((profile) => profile.browser === "Chrome" && profile.profileName === "Default"));
+  assert.ok(discovered.some((profile) => profile.browser === "Chrome" && profile.profileName === "Default" && profile.files.some((file) => file.endsWith("Preferences"))));
   assert.ok(discovered.some((profile) => profile.browser === "Edge" && profile.profileName === "Profile 1"));
-  assert.ok(discovered.some((profile) => profile.browser === "Firefox" && profile.files[0].endsWith("places.sqlite")));
+  assert.ok(discovered.some((profile) => profile.browser === "Firefox" && profile.files.some((file) => file.endsWith("places.sqlite")) && profile.files.some((file) => file.endsWith("prefs.js"))));
 
   const addChromiumFixture = async (root, profileName = "Default") => {
     const profile = path.join(root, profileName);
     await fs.promises.mkdir(profile, { recursive: true });
     await fs.promises.writeFile(path.join(profile, "Bookmarks"), "{}");
     await fs.promises.writeFile(path.join(profile, "History"), "SQLite fixture");
+    await fs.promises.writeFile(path.join(profile, "Preferences"), JSON.stringify({ homepage: "https://fixture-home.example/" }));
   };
   const addFirefoxFixture = async (root, profileName = "test.default-release", relativePath = profileName) => {
     const profile = path.join(root, relativePath);
     await fs.promises.mkdir(profile, { recursive: true });
     await fs.promises.writeFile(path.join(profile, "places.sqlite"), "SQLite fixture");
+    await fs.promises.writeFile(path.join(profile, "prefs.js"), 'user_pref("browser.search.defaultenginename", "Google");');
     await fs.promises.writeFile(path.join(root, "profiles.ini"), `[Profile0]\nName=${profileName}\nIsRelative=1\nPath=${relativePath}\n`);
   };
 
