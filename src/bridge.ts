@@ -38,7 +38,7 @@ export interface BrowserImportPreview {
   history: number;
   readingList?: number;
   browserSettings?: {
-    searchEngine?: "google" | "duckduckgo" | "brave";
+    searchEngine?: "google" | "duckduckgo" | "brave" | "bing";
     homepage?: string;
     startupUrls?: string[];
   };
