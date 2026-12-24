@@ -92,6 +92,10 @@ contextBridge.exposeInMainWorld("loom", {
     select: () => invoke("migration:select"),
     commit: (token) => invoke("migration:commit", token),
   },
+  readingList: {
+    list: (limit) => invoke("reading-list:list", limit),
+    remove: (id) => invoke("reading-list:remove", id),
+  },
   bookmarks: {
     list: (limit) => invoke("bookmarks:list", limit),
     add: (bookmark) => invoke("bookmarks:add", bookmark),
