@@ -209,13 +209,16 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) { error = e.message ?: "Update check failed" }
             mainHandler.post {
                 val update = found
-                if (update == null && !silent) Toast.makeText(this, error ?: "Ordinal is up to date", Toast.LENGTH_LONG).show()
-                else androidx.appcompat.app.AlertDialog.Builder(this)
-                    .setTitle("Ordinal " + update.versionName + " is available")
-                    .setMessage("Download this update? Android will ask you to confirm installation.")
-                    .setNegativeButton("Later", null)
-                    .setPositiveButton("Download and install") { _, _ -> startUpdateDownload(update) }
-                    .show()
+                if (update == null) {
+                    if (!silent) Toast.makeText(this, error ?: "Ordinal is up to date", Toast.LENGTH_LONG).show()
+                } else {
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("Ordinal " + update.versionName + " is available")
+                        .setMessage("Download this update? Android will ask you to confirm installation.")
+                        .setNegativeButton("Later", null)
+                        .setPositiveButton("Download and install") { _, _ -> startUpdateDownload(update) }
+                        .show()
+                }
             }
         }.start()
     }
