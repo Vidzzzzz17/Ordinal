@@ -14,11 +14,12 @@ import type {
   WebviewElement,
 } from "./types";
 import { useChat } from "./hooks/useChat";
-import { allSkills } from "./lib/skills";
+import { allSkills, BUILTIN_SKILLS } from "./lib/skills";
 import { hostOf, uid } from "./lib/util";
 import { TitleBar } from "./components/TitleBar";
 import { ContentToolbar } from "./components/ContentToolbar";
 import { TaskRail } from "./components/TaskRail";
+import { OrdinalStudio } from "./components/OrdinalStudio";
 import { TaskView } from "./components/TaskView";
 import { WebViewHost } from "./components/WebViewHost";
 import { Bubble } from "./components/Bubble";
@@ -95,6 +96,7 @@ export default function App() {
   const initialRef = useRef<Tab[] | null>(null);
   if (!initialRef.current) initialRef.current = [makeTaskTab(privateMode ? undefined : chat.thread.id)];
   const [tabs, setTabs] = useState<Tab[]>(initialRef.current);
+  const [splitIds, setSplitIds] = useState<string[] | null>(null);
   const [activeId, setActiveId] = useState(initialRef.current[0].id);
 
   const tabsRef = useRef(tabs);
@@ -992,6 +994,7 @@ export default function App() {
 
   return (
     <div className="loom-shell">
+      <OrdinalStudio tabs={tabs} activeId={activeTab.id} privateMode={privateMode} onSelectTab={activateTab} onAsk={(prompt, usePage) => void askLoom(prompt, { usePage })} onCompare={(prompt) => { const skill = BUILTIN_SKILLS.find((item) => item.id === "compare"); void askLoom(prompt, { skill, usePage: false }); }} splitEnabled={Boolean(splitIds)} onFocusMode={(enabled) => setRailOpen(!enabled)} onToggleSplit={() => { if (splitIds) { setSplitIds(null); return; } const available = tabsRef.current.filter((tab) => tab.kind === "web"); if (available.length >= 2) setSplitIds([available[0].id, available[1].id]); else { const first = available[0]; if (!first) { setToast("Open two web tabs to use Split View"); return; } const second = makeWebTab(); setTabs((current) => [...current, second]); setSplitIds([first.id, second.id]); setToast("A second tab is ready in Split View"); } }} onRestore={(saved) => { const restored = saved.map((item) => makeWebTab(item.url)); setTabs((current) => [...current, ...restored]); if (restored[0]) setActiveId(restored[0].id); setToast("Restored " + restored.length + " pages"); }} />
       <TitleBar
         tabs={tabs}
         activeId={activeTab.id}
@@ -1089,6 +1092,7 @@ export default function App() {
               <WebViewHost
                 tabs={tabs}
                 activeId={activeTab.id}
+                splitIds={splitIds ?? undefined}
                 partition={privateMode ? window.loom!.privatePartition : "persist:loom"}
                 onUpdate={updateTab}
                 onRegister={registerWebview}
