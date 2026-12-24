@@ -1056,6 +1056,7 @@ export default function App() {
             onOpenThread={(threadId) => void openThread(threadId)}
             onSelectTab={activateTab}
             onDeleteThread={deleteThread}
+            onOpenApp={openUrlInNewTab}
           />
         )}
         <main className="workspace">
