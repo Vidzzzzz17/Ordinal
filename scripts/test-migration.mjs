@@ -72,6 +72,7 @@ assert.equal(firefoxPreferences.browserSettings.homepage, "https://firefox-home.
 assert.deepEqual(firefoxPreferences.browserSettings.startupUrls, ["https://firefox-home.example/", "https://second.example/"]);
 const unsupportedSearch = parseBrowserImport(JSON.stringify({
   default_search_provider_data: { template_url_data: { short_name: "Custom Search", url: "https://search.example/?q={searchTerms}" } },
+  homepage: "https://fallback.example/",
 }), "Preferences");
 assert.equal(unsupportedSearch.browserSettings.searchEngine, undefined, "Unrecognized search providers must not overwrite Ordinal's engine");
 const readingOnly = parseBrowserImport(JSON.stringify({ reading_list: [{ title: "Saved for later", url: "https://later.example", isRead: true }] }), "reading-list.json");
