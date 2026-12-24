@@ -264,7 +264,7 @@ export function importBrowserData({ bookmarks = [], history = [], readingList = 
       url,
       title: String(item?.title ?? url).slice(0, 300),
       ts: Math.max(Number(previous?.ts) || 0, Number(item?.ts) || Date.now()),
-      visitCount: Math.max(1, Math.min(1_000_000, Number(previous?.visitCount) || 0) + Math.max(1, Math.min(1_000_000, Number(item?.visitCount) || 1))),
+      visitCount: Math.max(1, Math.min(1_000_000, Number(previous?.visitCount) || 1, Number(item?.visitCount) || 1)),
     });
   }
   data.history = [...historyMap.values()].sort((a, b) => b.ts - a.ts).slice(0, 400);
