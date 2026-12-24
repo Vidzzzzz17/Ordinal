@@ -5,6 +5,7 @@ Notable product and security changes in Ordinal.
 ## Unreleased — Passport, privacy and release preparation
 
 ### New in this development cycle
+- **Quick-launch app rail:** add Gmail, Calendar, Drive, YouTube, GitHub, Notion, Slack and Figma shortcuts using the services' real site favicons; each opens in a new browser tab.
 - **Ordinal Passport:** versioned, schema-validated local profile with editable name, username, bio and locale; local avatar preview; export and reset controls; encrypted persistence; and a first-run search-engine choice.
 - **Browser data import:** discover local Chrome, Edge, Brave, Firefox and Arc profiles; preview and consent before importing supported bookmarks and recent per-site history; accept supported manual HTML/JSON exports; read supported SQLite databases read-only.
 - **Safer migration:** enforce per-file and record limits, HTTP(S)-only URLs, credential rejection, URL-length bounds and deduplication. Source browser data is not uploaded.
