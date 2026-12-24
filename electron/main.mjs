@@ -257,8 +257,7 @@ function applySiteAllowlist(browserSession, blocker, isPrivate) {
     `@@||${host}^$elemhide`,
   ]);
   const parsed = rules.length
-    ? parseFilters(rules.join("
-"), { loadNetworkFilters: true, loadCosmeticFilters: false })
+    ? parseFilters(rules.join("\n"), { loadNetworkFilters: true, loadCosmeticFilters: false })
     : { networkFilters: [], notSupportedFilters: [] };
   if (parsed.notSupportedFilters.length) {
     throw new Error("Ordinal could not compile a site protection exception.");
