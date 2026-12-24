@@ -1,7 +1,6 @@
 package com.ordinal.browser
 
 import android.app.DownloadManager
-import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -43,7 +42,6 @@ class MainActivity : AppCompatActivity() {
     private val views = mutableMapOf<Int, WebView>()
     private var activeId = 0
     private var nextId = 1
-    private var privateMode = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,8 +73,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(3), dp(4), dp(12), dp(8))
         }
         brandRow.addView(brand, LinearLayout.LayoutParams(0, dp(42), 1f))
-        val privateButton = smallButton("Private") { togglePrivate() }
-        brandRow.addView(privateButton)
+        brandRow.addView(smallButton("Clear data") { clearBrowsingData() })
         root.addView(brandRow)
 
         val addressRow = LinearLayout(this).apply {
@@ -144,12 +141,7 @@ class MainActivity : AppCompatActivity() {
             allowFileAccess = false
             allowContentAccess = false
             safeBrowsingEnabled = true
-            cacheMode = if (isPrivate) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
-        }
-        if (isPrivate) {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            web.clearCache(true)
+            cacheMode = WebSettings.LOAD_DEFAULT
         }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -221,13 +213,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun togglePrivate() {
         privateMode = !privateMode
-        if (privateMode) addTab("https://www.google.com", true)
-        else addTab("https://www.google.com", false)
-        Toast.makeText(this, if (privateMode) "Private tab opened" else "Regular tab opened", Toast.LENGTH_SHORT).show()
+        addTab("https://www.google.com", false)
+    }
+
+    private fun clearBrowsingData() {
+        CookieManager.getInstance().removeAllCookies {
+            CookieManager.getInstance().flush()
+        }
+        views.values.forEach { it.clearCache(true); it.clearHistory(); it.clearFormData() }
+        android.webkit.WebStorage.getInstance().deleteAllData()
+        getSharedPreferences("ordinal-bookmarks", MODE_PRIVATE).edit().clear().apply()
+        Toast.makeText(this, "Cookies, site data, cache and bookmarks cleared", Toast.LENGTH_LONG).show()
     }
 
     private fun showTabs() {
-        val names = tabs.map { (if (it.private) "Private · " else "") + (it.title.ifBlank { it.url }) }.toTypedArray()
+        val names = tabs.map { it.title.ifBlank { it.url } }.toTypedArray()
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle("Your tabs")
             .setItems(names) { _, which -> switchTab(tabs[which].id) }
@@ -247,11 +247,6 @@ class MainActivity : AppCompatActivity() {
         val tab = tabs.find { it.id == id } ?: return
         views.remove(id)?.let { browserArea.removeView(it); it.stopLoading(); it.destroy() }
         tabs.remove(tab)
-        if (tab.private && tabs.none { it.private }) {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            Toast.makeText(this, "Private browsing data cleared", Toast.LENGTH_SHORT).show()
-        }
         if (tabs.isEmpty()) { addTab("https://www.google.com", false); return }
         switchTab(tabs.last().id)
     }
@@ -261,7 +256,7 @@ class MainActivity : AppCompatActivity() {
         tabs.takeLast(4).forEach { tab ->
             val active = tab.id == activeId
             val chip = TextView(this).apply {
-                text = (if (tab.private) "◉ " else "") + (tab.title.ifBlank { "New tab" }).take(13)
+                text = (tab.title.ifBlank { "New tab" }).take(13)
                 textSize = 11f
                 setTextColor(if (active) Color.WHITE else ink)
                 setPadding(dp(10), dp(7), dp(10), dp(7))
