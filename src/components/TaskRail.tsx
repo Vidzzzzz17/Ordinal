@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Folder, SquarePen, Trash2 } from "lucide-react";
 import type { Project, Tab, ThreadSummary } from "../types";
 import { timeAgo } from "../lib/util";
-import { trackSpotlight } from "./ui";
+import { trackSpotlight, LoomGlyph } from "./ui";
 
 interface TaskRailProps {
   open: boolean;
@@ -75,7 +75,7 @@ export function TaskRail({
     <aside className={`rail ${open ? "is-open" : ""}`} aria-hidden={!open}>
       <div className="rail-inner">
         <div className="rail-head">
-          <div className="rail-label">Tasks</div>
+          <div className="rail-brand"><LoomGlyph size={19} /><span className="rail-brand-name">Ordinal</span><span className="rail-label">Tasks</span></div>
         </div>
 
         <button type="button" className="new-task-btn" onClick={onNewTask}>
