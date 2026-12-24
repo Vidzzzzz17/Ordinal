@@ -161,10 +161,6 @@ export function TitleBar({
               <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onCleanTabs(); }}>
                 <Trash2 size={14} /><span className="pop-row-label">Clean up tabs</span><Kbd>{modKey()}⇧K</Kbd>
               </button>
-              <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onNewTab(); }}>
-                <Globe size={14} />
-                <span className="pop-row-label">Open a website</span>
-              </button>
               <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenPalette(); }}>
                 <Search size={14} />
                 <span className="pop-row-label">Search Ordinal</span>
@@ -196,26 +192,6 @@ export function TitleBar({
                     <span className="pop-row-label">What’s new</span>
                   </button>
                 </>
-              )}
-              {!privateMode && (
-                <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onToggleTheme(); }}>
-                  {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
-                  <span className="pop-row-label">{theme === "dark" ? "Light theme" : "Dark theme"}</span>
-                </button>
-              )}
-              {!privateMode && (
-                <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onNewPrivate(); }}>
-                  <ShieldCheck size={14} />
-                  <span className="pop-row-label">New private window</span>
-                  <Kbd>{modKey()}⇧N</Kbd>
-                </button>
-              )}
-              {!privateMode && (
-                <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onOpenSettings(); }}>
-                  <Settings2 size={14} />
-                  <span className="pop-row-label">Settings</span>
-                  <Kbd>{modKey()},</Kbd>
-                </button>
               )}
               <div className="pop-sep" />
               <button type="button" className="pop-row" onClick={() => { setMenuOpen(false); onPrint(); }}>
