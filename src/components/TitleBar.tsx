@@ -245,7 +245,7 @@ export function TitleBar({
                 }
               }}
               title={tab.kind === "task" ? tab.title : tab.title || tab.url}
-              onMouseEnter={() => {
+              onMouseEnter={(event) => {
                 if (peekTimer.current) clearTimeout(peekTimer.current);
                 if (tab.kind !== "web") return;
                 const rect = event.currentTarget.getBoundingClientRect();
