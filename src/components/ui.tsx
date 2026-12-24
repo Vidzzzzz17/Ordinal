@@ -6,7 +6,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { Loader2, LoaderPinwheel } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { hostOf } from "../lib/util";
 
 export function modKey(): string {
@@ -72,7 +72,7 @@ export function LoomGlyph({
   strokeWidth?: number;
   className?: string;
 }) {
-  return <LoaderPinwheel size={size} strokeWidth={strokeWidth} className={className} />;
+  return <svg width={size} height={size} viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true"><path d="M16 3.5 28.5 16 16 28.5 3.5 16 16 3.5Z" stroke="currentColor" strokeWidth={strokeWidth*1.15} strokeLinejoin="round"/><path d="M16 9.2 22.8 16 16 22.8 9.2 16 16 9.2Z" fill="currentColor" opacity=".22"/><circle cx="16" cy="16" r="2.5" fill="currentColor"/></svg>;
 }
 
 export function Favicon({
