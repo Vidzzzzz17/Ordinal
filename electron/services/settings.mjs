@@ -103,6 +103,23 @@ export function setPreference(patch = {}) {
   if (typeof patch.model === "string") s.model = patch.model.trim();
   if (THEMES.has(patch.theme)) s.theme = patch.theme;
   if (SEARCH_ENGINES.has(patch.searchEngine)) s.searchEngine = patch.searchEngine;
+  if (typeof patch.homepage === "string") {
+    const value = patch.homepage.trim();
+    if (!value) s.homepage = "";
+    else {
+      let url;
+      try { url = new URL(value); } catch { throw new Error("Enter a valid homepage URL."); }
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new Error("Homepage must be an HTTP or HTTPS URL without credentials.");
+      s.homepage = url.href;
+    }
+  }
+  if (Array.isArray(patch.startupUrls)) {
+    s.startupUrls = [...new Set(patch.startupUrls.map((value) => {
+      let url;
+      try { url = new URL(String(value)); } catch { return null; }
+      return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? url.href : null;
+    }).filter(Boolean))].slice(0, 10);
+  }
   if (typeof patch.ollamaUrl === "string" && patch.ollamaUrl.trim())
     s.ollamaUrl = normalizeOllamaUrl(patch.ollamaUrl);
   if (typeof patch.sidebarOpen === "boolean") s.sidebarOpen = patch.sidebarOpen;
@@ -146,6 +163,8 @@ export function publicSettings() {
     model: typeof s.model === "string" ? s.model : "",
     theme: THEMES.has(s.theme) ? s.theme : "system",
     searchEngine: SEARCH_ENGINES.has(s.searchEngine) ? s.searchEngine : "duckduckgo",
+    homepage: typeof s.homepage === "string" ? s.homepage : "",
+    startupUrls: Array.isArray(s.startupUrls) ? s.startupUrls.filter((value) => typeof value === "string").slice(0, 10) : [],
     ollamaUrl: (() => {
       try { return normalizeOllamaUrl(s.ollamaUrl || DEFAULT_OLLAMA_URL); }
       catch { return DEFAULT_OLLAMA_URL; }
