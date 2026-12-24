@@ -3413,3 +3413,36 @@ button:disabled {
   .whats-new-head, .whats-new-list { padding-left: 16px; padding-right: 16px; }
   .whats-new-foot { padding-left: 16px; padding-right: 16px; }
 }
+
+
+/* Ordinal identity in the app rail */
+.rail-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  color: var(--ink-2);
+}
+.rail-brand > svg {
+  color: var(--ink);
+  flex: 0 0 auto;
+}
+.rail-brand-name {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.rail-brand .rail-label {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.avatar {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+[data-theme="dark"] .avatar {
+  background: var(--surface-2);
+  color: var(--ink);
+}
