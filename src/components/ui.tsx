@@ -7,7 +7,6 @@ import {
   type RefObject,
 } from "react";
 import { Loader2 } from "lucide-react";
-import { hostOf } from "../lib/util";
 
 export function modKey(): string {
   return window.loom?.platform === "darwin" ? "⌘" : "Ctrl";
