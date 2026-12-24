@@ -1,11 +1,17 @@
 package com.ordinal.browser
 
 import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Environment
 import android.view.Gravity
 import android.view.KeyEvent
@@ -26,8 +32,12 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONArray
+import java.net.HttpURLConnection
+import java.net.URL
 
 private data class BrowserTab(val id: Int, var url: String, var title: String)
+private data class OrdinalUpdate(val versionCode: Long, val versionName: String, val downloadUrl: String)
 
 class MainActivity : AppCompatActivity() {
     private val ink = Color.rgb(36, 35, 38)
@@ -48,6 +58,7 @@ class MainActivity : AppCompatActivity() {
         window.statusBarColor = ink
         window.navigationBarColor = ink
         window.decorView.systemUiVisibility = 0
+        registerReceiver(updateDownloadReceiver, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), Context.RECEIVER_NOT_EXPORTED)
         buildShell()
         addTab("https://www.google.com")
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -73,6 +84,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(3), dp(4), dp(12), dp(8))
         }
         brandRow.addView(brand, LinearLayout.LayoutParams(0, dp(42), 1f))
+        brandRow.addView(smallButton("Updates") { checkForUpdates() })
         brandRow.addView(smallButton("Clear data") { clearBrowsingData() })
         root.addView(brandRow)
 
@@ -131,6 +143,111 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(bottom)
         setContentView(root)
+    }
+
+
+    private var pendingUpdate: OrdinalUpdate? = null
+    private var activeUpdateDownloadId = -1L
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val updateDownloadReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+            val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            if (id != activeUpdateDownloadId) return
+            val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+            manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
+                if (!cursor.moveToFirst() || cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) != DownloadManager.STATUS_SUCCESSFUL) {
+                    Toast.makeText(this@MainActivity, "Ordinal update download failed", Toast.LENGTH_LONG).show()
+                    return
+                }
+            }
+            val apk = manager.getUriForDownloadedFile(id) ?: return
+            val install = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apk, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try { startActivity(install) } catch (_: Exception) {
+                Toast.makeText(this@MainActivity, "Android could not open the installer", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun checkForUpdates() {
+        Toast.makeText(this, "Checking for Ordinal updates…", Toast.LENGTH_SHORT).show()
+        Thread {
+            var found: OrdinalUpdate? = null
+            var error: String? = null
+            try {
+                val connection = URL("https://api.github.com/repos/Vidzzzzz17/Ordinal/releases?per_page=30").openConnection() as HttpURLConnection
+                connection.connectTimeout = 10000
+                connection.readTimeout = 15000
+                connection.setRequestProperty("Accept", "application/vnd.github+json")
+                connection.setRequestProperty("User-Agent", "Ordinal-Android-Updater")
+                try {
+                    if (connection.responseCode != 200) throw IllegalStateException("Update service HTTP " + connection.responseCode)
+                    val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+                    val current = packageManager.getPackageInfo(packageName, 0).longVersionCode
+                    for (i in 0 until releases.length()) {
+                        val release = releases.getJSONObject(i)
+                        if (release.optBoolean("draft", false)) continue
+                        val tag = release.optString("tag_name")
+                        val code = Regex("^android-preview-([0-9]+)$").matchEntire(tag)?.groupValues?.get(1)?.toLongOrNull() ?: continue
+                        val assets = release.optJSONArray("assets") ?: continue
+                        for (a in 0 until assets.length()) {
+                            val asset = assets.getJSONObject(a)
+                            if (asset.optString("name") != "Ordinal-Android.apk") continue
+                            val url = asset.optString("browser_download_url")
+                            val host = Uri.parse(url).host
+                            if (!url.startsWith("https://") || host !in setOf("github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")) continue
+                            if (code > current && (found == null || code > found!!.versionCode)) found = OrdinalUpdate(code, tag, url)
+                        }
+                    }
+                } finally { connection.disconnect() }
+            } catch (e: Exception) { error = e.message ?: "Update check failed" }
+            mainHandler.post {
+                val update = found
+                if (update == null) Toast.makeText(this, error ?: "Ordinal is up to date", Toast.LENGTH_LONG).show()
+                else androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("Ordinal " + update.versionName + " is available")
+                    .setMessage("Download this update? Android will ask you to confirm installation.")
+                    .setNegativeButton("Later", null)
+                    .setPositiveButton("Download and install") { _, _ -> startUpdateDownload(update) }
+                    .show()
+            }
+        }.start()
+    }
+
+    private fun startUpdateDownload(update: OrdinalUpdate) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            pendingUpdate = update
+            Toast.makeText(this, "Allow Ordinal to install updates, then return", Toast.LENGTH_LONG).show()
+            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + packageName)))
+            return
+        }
+        enqueueUpdate(update)
+    }
+
+    private fun enqueueUpdate(update: OrdinalUpdate) {
+        try {
+            val request = DownloadManager.Request(Uri.parse(update.downloadUrl))
+                .setTitle("Ordinal " + update.versionName)
+                .setDescription("Downloading Ordinal update")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "Ordinal-" + update.versionCode + ".apk")
+            activeUpdateDownloadId = (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+            pendingUpdate = null
+            Toast.makeText(this, "Update downloading. Installer opens when complete.", Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Could not download the update", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val update = pendingUpdate ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()) enqueueUpdate(update)
+        else pendingUpdate = null
     }
 
     private fun addTab(url: String) {
@@ -295,6 +412,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         views.values.forEach { it.stopLoading(); it.destroy() }
         views.clear()
+        try { unregisterReceiver(updateDownloadReceiver) } catch (_: IllegalArgumentException) { }
         super.onDestroy()
     }
 }
