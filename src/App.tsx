@@ -865,7 +865,25 @@ export default function App() {
       }
       if (mod && key === "t") {
         event.preventDefault();
-        newTask();
+        newWebTab();
+        return;
+      }
+      if (mod && event.shiftKey && key === "k") {
+        event.preventDefault();
+        const current = tabsRef.current.find((tab) => tab.id === activeIdRef.current);
+        setTabs(current ? [current] : []);
+        closedTabsRef.current = [];
+        setToast("Closed all other tabs");
+        return;
+      }
+      if (mod && key === "n") {
+        event.preventDefault();
+        void window.loom?.window.openNew();
+        return;
+      }
+      if (mod && key === "p") {
+        event.preventDefault();
+        if (activeTabRef.current.kind === "web") webviewsRef.current.get(activeIdRef.current)?.print();
         return;
       }
       if (mod && key === "tab") {
@@ -996,6 +1014,32 @@ export default function App() {
         onOpenDownloads={() => setDownloadsOpen(true)}
         onOpenWhatsNew={() => setWhatsNewOpen(true)}
         onNewPrivate={() => window.loom?.window.openPrivate()}
+        onNewWindow={() => void window.loom?.window.openNew()}
+        onCleanTabs={() => {
+          const current = tabsRef.current.find((tab) => tab.id === activeIdRef.current);
+          setTabs(current ? [current] : []);
+          closedTabsRef.current = [];
+          setToast("Closed all other tabs");
+        }}
+        onImportBrowser={() => setSettingsOpen(true)}
+        onOpenHistory={() => setSettingsOpen(true)}
+        onOpenBookmarks={() => setSettingsOpen(true)}
+        onPrint={() => {
+          if (activeTabRef.current.kind === "web") webviewsRef.current.get(activeIdRef.current)?.print();
+          else setToast("Print is available on web pages");
+        }}
+        onSetDefaultBrowser={() => {
+          window.loom?.app.openDefaultApps().catch((error) => setToast(String((error as Error)?.message ?? error)));
+        }}
+        onQuit={() => void window.loom?.app.quit()}
+        onCheckUpdates={() => {
+          window.loom?.updates.status().then((state) => {
+            if (state.status === "downloaded") return window.loom?.updates.install();
+            return window.loom?.updates.check();
+          }).then((state) => {
+            if (state) setToast(state.message);
+          }).catch((error) => setToast(String((error as Error)?.message ?? error)));
+        }}
       />
       <div className="body-row">
         {!privateMode && (
