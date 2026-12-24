@@ -40,25 +40,56 @@ function parseBookmarksHtml(source) {
   return bookmarks;
 }
 
-function flattenBookmarks(node, output, depth = 0) {
+function flattenBookmarks(node, output, depth = 0, folders = []) {
   if (!node || output.length >= MAX_ENTRIES || depth > 40) return;
   if (Array.isArray(node)) {
-    for (const item of node) flattenBookmarks(item, output, depth + 1);
+    for (const item of node) flattenBookmarks(item, output, depth + 1, folders);
     return;
   }
   if (typeof node !== "object") return;
   const url = safeUrl(node.url ?? node.uri);
   if (url) {
-    output.push({ url, title: String(node.name ?? node.title ?? url).slice(0, 300), addedAt: normalizeTimestamp(node.dateAdded, true) });
+    output.push({
+      url,
+      title: String(node.name ?? node.title ?? url).slice(0, 300),
+      addedAt: normalizeTimestamp(node.dateAdded, true),
+      folder: folders.join(" / ").slice(0, 500) || undefined,
+    });
     return;
   }
+  const name = String(node.name ?? node.title ?? "").trim().slice(0, 120);
+  const nextFolders = Array.isArray(node.children) && name ? [...folders, name] : folders;
   for (const [key, value] of Object.entries(node)) {
-    if (["children", "roots", "bookmark_bar", "other", "synced", "menu", "toolbar", "unfiled", "reading_list", "readingList", "mobile"].includes(key)) {
-      flattenBookmarks(value, output, depth + 1);
+    if (["children", "roots", "bookmark_bar", "other", "synced", "menu", "toolbar", "unfiled", "mobile"].includes(key)) {
+      flattenBookmarks(value, output, depth + 1, nextFolders);
     }
   }
 }
 
+function flattenReadingList(node, output, depth = 0) {
+  if (!node || output.length >= MAX_ENTRIES || depth > 40) return;
+  if (Array.isArray(node)) {
+    for (const item of node) flattenReadingList(item, output, depth + 1);
+    return;
+  }
+  if (typeof node !== "object") return;
+  const url = safeUrl(node.url ?? node.uri);
+  if (url) {
+    output.push({
+      url,
+      title: String(node.name ?? node.title ?? url).slice(0, 300),
+      addedAt: normalizeTimestamp(node.creationTime ?? node.dateAdded ?? node.createdAt, true),
+      readAt: normalizeTimestamp(node.lastUpdateTime ?? node.readAt ?? node.lastReadTime, true),
+      isRead: Boolean(node.isRead ?? node.read ?? node.readStatus === "read"),
+    });
+    return;
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (["children", "entries", "items", "reading_list", "readingList"].includes(key)) {
+      flattenReadingList(value, output, depth + 1);
+    }
+  }
+}
 function normalizeTimestamp(value, chromium = false) {
   if (typeof value === "string" && !/^\d+(?:\.\d+)?$/.test(value.trim())) {
     const parsed = Date.parse(value);
@@ -83,7 +114,7 @@ function normalizeHistory(items, chromium = false) {
       ? (item.ts ?? item.visitTime ?? item.lastVisitTime ?? item.time)
       : null;
     const ts = normalizeTimestamp(rawTime, chromium) ?? Date.now();
-    result.push({ url, title: String(item?.title ?? item?.name ?? url).slice(0, 300), ts });
+    result.push({ url, title: String(item?.title ?? item?.name ?? url).slice(0, 300), ts, visitCount: Math.max(1, Math.min(1_000_000, Number(item?.visitCount ?? item?.visit_count ?? item?.count) || 1)) });
     if (result.length >= MAX_ENTRIES) break;
   }
   return result;
@@ -101,18 +132,23 @@ function parseJson(source) {
   try { data = JSON.parse(source); }
   catch { throw new Error("Unsupported file. Choose a browser Bookmarks JSON, history JSON, or HTML export."); }
   const bookmarks = [];
+  const readingList = [];
   let history = [];
   if (Array.isArray(data)) {
     history = normalizeHistory(data);
   } else if (data && typeof data === "object") {
     history = normalizeHistory(data.history ?? data.visits ?? data.entries ?? []);
-    flattenBookmarks(data.bookmarks ?? data.roots ?? data, bookmarks);
+    const bookmarkRoot = data.bookmarks ?? data.roots ?? data;
+    flattenBookmarks(bookmarkRoot, bookmarks);
+    const readingRoot = data.readingList ?? data.reading_list ??
+      bookmarkRoot?.reading_list ?? bookmarkRoot?.readingList ??
+      bookmarkRoot?.roots?.reading_list ?? bookmarkRoot?.roots?.readingList;
+    flattenReadingList(readingRoot, readingList);
   } else {
     throw new Error("The selected JSON file does not contain browser data.");
   }
-  return dedupe(bookmarks, history);
+  return { ...dedupe(bookmarks, history), readingList: [...new Map(readingList.map(item => [item.url, item])).values()].slice(0, MAX_ENTRIES) };
 }
-
 function tableExists(db, name) {
   return Boolean(db.prepare("SELECT 1 AS found FROM sqlite_master WHERE type='table' AND name=?").get(name));
 }
@@ -162,7 +198,7 @@ function parseSqliteDatabase(db, filename) {
       `);
       for (const row of rows) {
         const url = safeUrl(row.url);
-        if (url) history.push({ url, title: String(row.title ?? url).slice(0, 300), ts: normalizeTimestamp(row.lastVisit) ?? Date.now() });
+        if (url) history.push({ url, title: String(row.title ?? url).slice(0, 300), ts: normalizeTimestamp(row.lastVisit) ?? Date.now(), visitCount: Math.max(1, Number(row.visitCount) || 1) });
       }
     }
     return { ...dedupe(bookmarks, history), browser: "Firefox" };
@@ -179,7 +215,7 @@ function parseSqliteDatabase(db, filename) {
       `);
       for (const row of rows) {
         const url = safeUrl(row.url);
-        if (url) history.push({ url, title: String(row.title ?? url).slice(0, 300), ts: normalizeTimestamp(row.lastVisit, true) ?? Date.now() });
+        if (url) history.push({ url, title: String(row.title ?? url).slice(0, 300), ts: normalizeTimestamp(row.lastVisit, true) ?? Date.now(), visitCount: Math.max(1, Number(row.visitCount) || 1) });
       }
     }
     return { ...dedupe(bookmarks, history), browser: "Chromium-based browser" };
@@ -257,12 +293,12 @@ export async function parseBrowserImportFiles(filePaths) {
   }
   const merged = { bookmarks: [...bookmarks.values()], history: [...history.values()] };
   if (!merged.bookmarks.length && !merged.history.length) throw new Error("No supported browser data was found in the selected files.");
-  return { ...merged, sources };
+  return { ...merged, readingList: [...readingList.values()], sources };
 }
 
 export const IMPORT_LIMITS = Object.freeze({
   maxEntries: MAX_ENTRIES,
   maxFileBytes: MAX_FILE_BYTES,
   maxTotalBytes: MAX_TOTAL_BYTES,
-  maxFiles: MAX_FILES,
+  maxFiles: MAX_FILES,\n  maxReadingListEntries: MAX_ENTRIES,
 });
