@@ -31,6 +31,9 @@ assert.match(app, /normalizeWorkflowSteps\(savedTabs\)/);
 assert.match(app, /tabs=\{tabs\}/);
 assert.match(host, /tabs\.filter\(\(tab\) => tab\.kind === "web"\)/);
 assert.match(studio, /ordinal\.spaces\.v2/);
+assert.match(studio, /didHydrateSpaces/);
+assert.match(studio, /onSwitchWorkspace\(initial\.id, normalizeWorkflowSteps\(initial\.tabs\)\)/);
+assert.match(app, /hasLiveWebTabs/);
 assert.match(studio, /onSwitchWorkspace\(item\.id, item\.tabs\)/);
 assert.match(studio, /onDeleteWorkspace\(item\.id\)/);
 
