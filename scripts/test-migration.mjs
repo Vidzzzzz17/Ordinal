@@ -34,15 +34,25 @@ assert.equal(htmlResult.bookmarks[0].title, "Example & Docs");
 assert.equal(htmlResult.bookmarks[0].url, "https://example.com/");
 const queryHtml = `<A HREF="https://example.com/?a=1&amp;b=2">Query</A>`;
 assert.equal(parseBrowserImport(queryHtml, "query.html").bookmarks[0].url, "https://example.com/?a=1&b=2");
+const nestedHtml = `<DL><DT><H3>Work</H3><DL><DT><A HREF="https://work.example">Project docs</A></DL></DL>`;
+assert.equal(parseBrowserImport(nestedHtml, "nested.html").bookmarks[0].folder, "Work");
 
 const chromiumEpoch = 11_644_473_600_000 + 1_700_000_000_000;
 const jsonResult = parseBrowserImport(JSON.stringify({
-  history: [{ url: "https://example.org", title: "History", lastVisitTime: chromiumEpoch * 1000 }],
-  bookmarks: { roots: { bookmark_bar: { children: [{ type: "url", name: "Saved", url: "https://saved.example", dateAdded: String(chromiumEpoch * 1000) }] } } },
+  history: [{ url: "https://example.org", title: "History", lastVisitTime: chromiumEpoch * 1000, visit_count: 12 }],
+  bookmarks: { roots: {
+    bookmark_bar: { children: [{ type: "folder", name: "Engineering", children: [{ type: "url", name: "Saved", url: "https://saved.example", dateAdded: String(chromiumEpoch * 1000) }] }] },
+    reading_list: { entries: [{ name: "Read this later", url: "https://reading.example", creationTime: String(chromiumEpoch * 1000), isRead: false }] }
+  } },
 }), "Bookmarks");
 assert.equal(jsonResult.history.length, 1);
 assert.equal(jsonResult.bookmarks.length, 1);
 assert.equal(jsonResult.bookmarks[0].title, "Saved");
+assert.equal(jsonResult.bookmarks[0].folder, "Engineering");
+assert.equal(jsonResult.readingList.length, 1);
+assert.equal(jsonResult.readingList[0].title, "Read this later");
+assert.equal(jsonResult.readingList[0].isRead, false);
+assert.equal(jsonResult.history[0].visitCount, 12);
 assert.ok(Math.abs(jsonResult.bookmarks[0].addedAt - 1_700_000_000_000) < 5, "Chromium bookmark timestamps should normalize from string microseconds");
 assert.throws(() => parseBrowserImport(JSON.stringify([{ url: "file:///etc/passwd" }]), "history.json"), /No supported/);
 assert.throws(() => parseBrowserImport("{bad", "history.json"), /Unsupported/);
@@ -110,12 +120,17 @@ try {
 
   // Windows: cover the remaining Chromium-family locations, including packaged Arc.
   await addChromiumFixture(path.join(localAppData, "BraveSoftware", "Brave-Browser", "User Data"));
+  await addChromiumFixture(path.join(localAppData, "Vivaldi", "User Data"));
+  const operaRoot = path.join(roamingAppData, "Opera Software", "Opera Stable");
+  await fs.promises.mkdir(operaRoot, { recursive: true });
+  await fs.promises.writeFile(path.join(operaRoot, "Bookmarks"), "{}");
+  await fs.promises.writeFile(path.join(operaRoot, "History"), "SQLite fixture");
   await addChromiumFixture(path.join(localAppData, "Packages", "TheBrowserCompany.Arc_ttt1ap7aakyb4", "LocalCache", "Local", "Arc", "User Data"));
   const windowsProfiles = await discoverInstalledBrowserProfiles("win32", directory, {
     LOCALAPPDATA: localAppData,
     APPDATA: roamingAppData,
   });
-  for (const browser of ["Chrome", "Edge", "Brave", "Arc", "Firefox"]) {
+  for (const browser of ["Chrome", "Edge", "Brave", "Arc", "Firefox", "Opera", "Vivaldi"]) {
     assert.ok(windowsProfiles.some((profile) => profile.browser === browser), `Windows discovery missed ${browser}`);
   }
 
@@ -127,10 +142,14 @@ try {
     ["Edge", path.join(macSupport, "Microsoft Edge")],
     ["Brave", path.join(macSupport, "BraveSoftware", "Brave-Browser")],
     ["Arc", path.join(macSupport, "Arc", "User Data")],
+    ["Vivaldi", path.join(macSupport, "Vivaldi")],
   ]) await addChromiumFixture(root);
   await addFirefoxFixture(path.join(macSupport, "Firefox"), "test.default-release", path.join("Profiles", "test.default-release"));
+  const macOpera = path.join(macSupport, "com.operasoftware.Opera");
+  await fs.promises.mkdir(macOpera, { recursive: true });
+  await fs.promises.writeFile(path.join(macOpera, "Bookmarks"), "{}");
   const macProfiles = await discoverInstalledBrowserProfiles("darwin", macHome, {});
-  for (const browser of ["Chrome", "Edge", "Brave", "Arc", "Firefox"]) {
+  for (const browser of ["Chrome", "Edge", "Brave", "Arc", "Firefox", "Opera", "Vivaldi"]) {
     assert.ok(macProfiles.some((profile) => profile.browser === browser), `macOS discovery missed ${browser}`);
   }
 
@@ -142,10 +161,14 @@ try {
     path.join(linuxConfig, "microsoft-edge"),
     path.join(linuxConfig, "BraveSoftware", "Brave-Browser"),
     path.join(linuxConfig, "Arc", "User Data"),
+    path.join(linuxConfig, "vivaldi"),
   ]) await addChromiumFixture(root);
   await addFirefoxFixture(path.join(linuxHome, ".mozilla", "firefox"));
+  const linuxOpera = path.join(linuxConfig, "opera");
+  await fs.promises.mkdir(linuxOpera, { recursive: true });
+  await fs.promises.writeFile(path.join(linuxOpera, "Bookmarks"), "{}");
   const linuxProfiles = await discoverInstalledBrowserProfiles("linux", linuxHome, { XDG_CONFIG_HOME: linuxConfig });
-  for (const browser of ["Chrome", "Edge", "Brave", "Arc", "Firefox"]) {
+  for (const browser of ["Chrome", "Edge", "Brave", "Arc", "Firefox", "Opera", "Vivaldi"]) {
     assert.ok(linuxProfiles.some((profile) => profile.browser === browser), `Linux discovery missed ${browser}`);
   }
   const htmlPath = path.join(directory, "bookmarks.html");
