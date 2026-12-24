@@ -840,7 +840,6 @@ page(
     link("/trust/", "release details") +
     " before installing.</p></section>",
 );
-// Optional workspace preview route removed; only published stable release links are shown.
 
 for (const [key, name] of Object.entries(platforms))
   page(
@@ -880,7 +879,7 @@ const specials = {
     "Ordinal for work",
     "Put a project brief beside the document you’re writing. Keep the meeting notes a keystroke away.",
     "split",
-    "A workspace for a single device",
+    "A browser for a single device",
     "Use Ctrl K to jump to a tab or reopen the last page. Save a weekly review prompt and attach the tabs you need. Ordinal has no managed team accounts, SSO or organization controls.",
   ],
   students: [
