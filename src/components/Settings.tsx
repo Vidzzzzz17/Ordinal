@@ -765,7 +765,7 @@ export function SettingsModal({
                 <div className="setting-row">
                   <div className="setting-info">
                     <div className="setting-name">Bring your browser data</div>
-                    <div className="setting-desc">Ordinal automatically checks standard local profile locations for Chrome, Edge, Brave, Firefox, Arc, Opera and Vivaldi. Supported imports include bookmark folders, reading-list entries and recent history with visit counts. Detection stays on this device; select the profiles you want to import. Close source browsers first for the most consistent database snapshot.</div>
+                    <div className="setting-desc">Ordinal automatically checks standard local profile locations for Chrome, Edge, Brave, Firefox, Arc, Opera and Vivaldi. Supported imports include bookmark folders, reading-list entries and recent history with visit counts. Safari bookmarks can be imported from an exported HTML file. Detection and parsing stay on this device; select only the profiles you want to import. Close source browsers first for the most consistent database snapshot.</div>
                   </div>
                   <button type="button" className="btn" disabled={importBusy} onClick={scanBrowserProfiles}>
                     {importBusy ? "Scanning…" : "Scan again"}
