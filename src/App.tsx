@@ -837,7 +837,15 @@ export default function App() {
         if (!privateMode) setDownloadsOpen((value) => !value);
         return;
       }
-      if (mod && key === "k") {
+      if (event.altKey && event.shiftKey && key === "k") {
+        event.preventDefault();
+        const current = tabsRef.current.find((tab) => tab.id === activeIdRef.current);
+        setTabs(current ? [current] : []);
+        closedTabsRef.current = [];
+        setToast("Closed all other tabs");
+        return;
+      }
+      if (mod && key === "k" && !event.shiftKey) {
         event.preventDefault();
         setPaletteOpen((value) => !value);
         return;
@@ -866,14 +874,6 @@ export default function App() {
       if (mod && key === "t") {
         event.preventDefault();
         newWebTab();
-        return;
-      }
-      if (mod && event.shiftKey && key === "k") {
-        event.preventDefault();
-        const current = tabsRef.current.find((tab) => tab.id === activeIdRef.current);
-        setTabs(current ? [current] : []);
-        closedTabsRef.current = [];
-        setToast("Closed all other tabs");
         return;
       }
       if (mod && key === "n") {
