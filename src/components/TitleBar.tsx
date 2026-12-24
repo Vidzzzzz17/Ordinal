@@ -57,6 +57,7 @@ interface TitleBarProps {
   onSetDefaultBrowser: () => void;
   onQuit: () => void;
   onCheckUpdates: () => void;
+  onPeek: (id: string) => Promise<string | null>;
 }
 
 export function TitleBar({
@@ -86,11 +87,14 @@ export function TitleBar({
   onSetDefaultBrowser,
   onQuit,
   onCheckUpdates,
+  onPeek,
 }: TitleBarProps) {
   const [maximized, setMaximized] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [updateLabel, setUpdateLabel] = useState("Check for updates");
+  const [peek, setPeek] = useState<{ id: string; title: string; url: string; image: string | null } | null>(null);
+  const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useDismiss(menuRef, menuOpen, () => setMenuOpen(false));
 
   useEffect(() => {
@@ -240,6 +244,20 @@ export function TitleBar({
                 }
               }}
               title={tab.kind === "task" ? tab.title : tab.title || tab.url}
+              onMouseEnter={() => {
+                if (peekTimer.current) clearTimeout(peekTimer.current);
+                if (tab.kind !== "web") return;
+                peekTimer.current = setTimeout(() => {
+                  setPeek({ id: tab.id, title: tab.title || "Loading page…", url: tab.url, image: null });
+                  void onPeek(tab.id).then(image => {
+                    setPeek(current => current?.id === tab.id ? { ...current, image } : current);
+                  }).catch(() => {});
+                }, 280);
+              }}
+              onMouseLeave={() => {
+                if (peekTimer.current) clearTimeout(peekTimer.current);
+                setPeek(current => current?.id === tab.id ? null : current);
+              }}
             >
               {active && (
                 <motion.span
@@ -256,6 +274,10 @@ export function TitleBar({
                 )}
               </span>
               <span className="tab-pill-title">{tab.kind === "task" ? tab.title : tab.title || "Loading…"}</span>
+              {peek?.id === tab.id && <div className="ordinal-peek-card" role="tooltip">
+                {peek.image ? <img src={peek.image} alt="" /> : <div className="ordinal-peek-placeholder"><Favicon url={tab.url} favicon={tab.favicon} size={22}/></div>}
+                <div><b>{peek.title}</b><small>{peek.url || "New tab"}</small><em>Live tab preview</em></div>
+              </div>}
               {tab.kind === "task" && <span className="tab-pill-suffix">Tasks</span>}
               <button
                 type="button"
