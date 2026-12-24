@@ -72,7 +72,7 @@ export function LoomGlyph({
   strokeWidth?: number;
   className?: string;
 }) {
-  return <svg width={size} height={size} viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true"><path d="M16 3.5 28.5 16 16 28.5 3.5 16 16 3.5Z" stroke="currentColor" strokeWidth={strokeWidth*1.15} strokeLinejoin="round"/><path d="M16 9.2 22.8 16 16 22.8 9.2 16 16 9.2Z" fill="currentColor" opacity=".22"/><circle cx="16" cy="16" r="2.5" fill="currentColor"/></svg>;
+  return <svg width={size} height={size} viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="16" fill="#242326"/><path d="M32 15c-9.4 0-17 7.6-17 17s7.6 17 17 17 17-7.6 17-17-7.6-17-17-17Zm0 7.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 0 1 0-19Z" fill="#f4f2ed" fillRule="evenodd"/></svg>;
 }
 
 export function Favicon({
