@@ -133,7 +133,20 @@ function WebView({
         error: { code: payload.errorCode, description: payload.errorDescription, url: payload.validatedURL },
       });
     });
-    on("dom-ready", () => update(navState()));
+    on("audio-state-changed", (event) => {
+      const state = event as unknown as { isAudioMuted?: boolean; isCurrentlyAudible?: boolean };
+      update({
+        audioMuted: Boolean(state.isAudioMuted),
+        audioPlaying: Boolean(state.isCurrentlyAudible),
+      });
+    });
+    on("dom-ready", () => {
+      try {
+        update({ ...navState(), audioMuted: el.isAudioMuted() });
+      } catch {
+        update(navState());
+      }
+    });
 
     return () => {
       for (const [name, handler] of listeners) el.removeEventListener(name, handler);
