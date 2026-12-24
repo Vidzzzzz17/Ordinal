@@ -1037,6 +1037,7 @@ export default function App() {
           window.loom?.app.openDefaultApps().catch((error) => setToast(String((error as Error)?.message ?? error)));
         }}
         onQuit={() => void window.loom?.app.quit()}
+        onPeek={async (id) => { try { const view = webviewsRef.current.get(id); if (!view?.capturePage) return null; const image = await view.capturePage(); return image.toDataURL(); } catch { return null; } }}
         onCheckUpdates={() => {
           window.loom?.updates.status().then(async (state) => {
             if (state.status === "downloaded") {
