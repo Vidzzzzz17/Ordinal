@@ -97,12 +97,6 @@ jobs:
       - name: Download Electron binary
         run: node -e "require('electron')"
 
-      - name: Run Electron runtime smoke test
-        env:
-          LOOM_SMOKE_NO_SCREENSHOTS: "1"
-          LOOM_SMOKE_REQUIRE_ADBLOCK: "1"
-        run: npm run smoke
-
       - name: Configure Electron sandbox helper
         run: |
           sudo chown root:root node_modules/electron/dist/chrome-sandbox
@@ -174,3 +168,9 @@ jobs:
 
       - name: Download Electron binary
         run: node -e "require('electron')"
+
+      - name: Run Electron runtime smoke test
+        env:
+          LOOM_SMOKE_NO_SCREENSHOTS: "1"
+          LOOM_SMOKE_REQUIRE_ADBLOCK: "1"
+        run: npm run smoke
