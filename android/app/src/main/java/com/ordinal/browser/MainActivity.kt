@@ -85,7 +85,7 @@ class MainActivity : AppCompatActivity() {
         }
         address = EditText(this).apply {
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             setTextColor(ink)
             setHintTextColor(muted)
             hint = "Search or enter address"
@@ -108,9 +108,15 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(8), 0, dp(8))
         }
-        listOf("‹" to { goBack() }, "›" to { views[activeId]?.goForward() }, "↻" to { views[activeId]?.reload() },
-            "☆" to { toggleBookmark() }, "+" to { addTab("https://www.google.com") },
-            "Tabs" to { showTabs() }).forEach { (text, action) ->
+        val actions: List<Pair<String, () -> Unit>> = listOf(
+            "‹" to { goBack() },
+            "›" to { views[activeId]?.goForward(); Unit },
+            "↻" to { views[activeId]?.reload(); Unit },
+            "☆" to { toggleBookmark() },
+            "+" to { addTab("https://www.google.com") },
+            "Tabs" to { showTabs() }
+        )
+        actions.forEach { (text, action) ->
             controls.addView(smallButton(text, action), LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(5) })
         }
         root.addView(controls)
