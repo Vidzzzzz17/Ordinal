@@ -137,12 +137,18 @@ function normalizeHistory(items, chromium = false) {
 }
 
 function dedupe(bookmarks, history) {
+  const historyMap = new Map();
+  for (const item of history) {
+    const previous = historyMap.get(item.url);
+    if (!previous || Number(item.ts) > Number(previous.ts)) {
+      historyMap.set(item.url, { ...item, visitCount: Math.max(Number(previous?.visitCount) || 1, Number(item.visitCount) || 1) });
+    }
+  }
   return {
     bookmarks: [...new Map(bookmarks.map((item) => [item.url, item])).values()].slice(0, MAX_ENTRIES),
-    history: [...new Map(history.map((item) => [item.url, item])).values()].slice(0, MAX_ENTRIES),
+    history: [...historyMap.values()].slice(0, MAX_ENTRIES),
   };
 }
-
 function parseJson(source) {
   let data;
   try { data = JSON.parse(source); }
