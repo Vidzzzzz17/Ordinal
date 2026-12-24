@@ -68,7 +68,7 @@ function flattenBookmarks(node, output, depth = 0, folders = []) {
     output.push({
       url,
       title: String(node.name ?? node.title ?? url).slice(0, 300),
-      addedAt: normalizeTimestamp(node.dateAdded, true),
+      addedAt: normalizeTimestamp(node.dateAdded ?? node.date_added, true),
       folder: folders.join(" / ").slice(0, 500) || undefined,
     });
     return;
@@ -94,9 +94,9 @@ function flattenReadingList(node, output, depth = 0) {
     output.push({
       url,
       title: String(node.name ?? node.title ?? url).slice(0, 300),
-      addedAt: normalizeTimestamp(node.creationTime ?? node.dateAdded ?? node.createdAt, true),
+      addedAt: normalizeTimestamp(node.creationTime ?? node.dateAdded ?? node.date_added ?? node.createdAt, true),
       readAt: normalizeTimestamp(node.lastUpdateTime ?? node.readAt ?? node.lastReadTime, true),
-      isRead: Boolean(node.isRead ?? node.read ?? node.readStatus === "read"),
+      isRead: Boolean(node.isRead ?? node.read ?? node.readStatus === "read" ?? node.unread === false),
     });
     return;
   }
@@ -151,9 +151,9 @@ function parseJson(source) {
   const readingList = [];
   let history = [];
   if (Array.isArray(data)) {
-    history = normalizeHistory(data);
+    history = normalizeHistory(data, true);
   } else if (data && typeof data === "object") {
-    history = normalizeHistory(data.history ?? data.visits ?? data.entries ?? []);
+    history = normalizeHistory(data.history ?? data.visits ?? data.entries ?? [], true);
     const bookmarkRoot = data.bookmarks ?? data.roots ?? data;
     flattenBookmarks(bookmarkRoot, bookmarks);
     const readingRoot = data.readingList ?? data.reading_list ??
