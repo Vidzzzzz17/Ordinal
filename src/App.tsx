@@ -67,6 +67,7 @@ export default function App() {
   const [pagePinned, setPagePinned] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialSection, setSettingsInitialSection] = useState<string | undefined>(undefined);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [siteProtection, setSiteProtection] = useState<SiteProtectionState | null>(null);
@@ -1231,7 +1232,8 @@ export default function App() {
           onToggleReadingMode={toggleReadingMode}
           onToggleFocusMode={() => setRailOpen((value) => !value)}
           onOpenPrivacy={() => setPrivacyOpen(true)}
-          onAskPage={(prompt) => void askLoom(prompt, { usePage: true })}
+          onAskPage={(prompt) => { if (activeTabRef.current.kind !== "web") { setToast("Open a web page to use Page Intelligence"); return; } void askLoom(prompt, { usePage: true }); }}
+          onOpenImport={() => { setSettingsInitialSection("memory"); setSettingsOpen(true); }}
         />
       )}
 
@@ -1266,10 +1268,11 @@ export default function App() {
 
       {settingsOpen && (
         <SettingsModal
+          initialSection={settingsInitialSection}
           settings={settings}
           models={models}
           memory={memory}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => { setSettingsOpen(false); setSettingsInitialSection(undefined); }}
           onPatch={patchSettings}
           onSetKey={setKey}
           onClearKey={clearKey}
