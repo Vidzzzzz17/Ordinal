@@ -27,7 +27,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 
-private data class BrowserTab(val id: Int, var url: String, var title: String, val private: Boolean)
+private data class BrowserTab(val id: Int, var url: String, var title: String)
 
 class MainActivity : AppCompatActivity() {
     private val ink = Color.rgb(36, 35, 38)
@@ -49,7 +49,7 @@ class MainActivity : AppCompatActivity() {
         window.navigationBarColor = ink
         window.decorView.systemUiVisibility = 0
         buildShell()
-        addTab("https://www.google.com", false)
+        addTab("https://www.google.com")
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val web = views[activeId]
@@ -68,7 +68,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             orientation = LinearLayout.HORIZONTAL
         }
-        val brand = label("ordinal", 17f, paper, true).apply {
+        val brand = label("ordinal", 17f, ink, true).apply {
             letterSpacing = .16f
             setPadding(dp(3), dp(4), dp(12), dp(8))
         }
@@ -109,7 +109,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(8), 0, dp(8))
         }
         listOf("‹" to { goBack() }, "›" to { views[activeId]?.goForward() }, "↻" to { views[activeId]?.reload() },
-            "☆" to { toggleBookmark() }, "+" to { addTab("https://www.google.com", privateMode) },
+            "☆" to { toggleBookmark() }, "+" to { addTab("https://www.google.com") },
             "Tabs" to { showTabs() }).forEach { (text, action) ->
             controls.addView(smallButton(text, action), LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(5) })
         }
@@ -127,7 +127,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(root)
     }
 
-    private fun addTab(url: String, isPrivate: Boolean) {
+    private fun addTab(url: String) {
         val id = nextId++
         val web = WebView(this)
         web.settings.apply {
@@ -176,7 +176,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Download started", Toast.LENGTH_SHORT).show()
             } catch (_: Exception) { Toast.makeText(this, "Could not start download", Toast.LENGTH_SHORT).show() }
         })
-        tabs.add(BrowserTab(id, url, "New tab", isPrivate))
+        tabs.add(BrowserTab(id, url, "New tab"))
         views[id] = web
         activeId = id
         browserArea.removeAllViews()
@@ -222,8 +222,7 @@ class MainActivity : AppCompatActivity() {
         }
         views.values.forEach { it.clearCache(true); it.clearHistory(); it.clearFormData() }
         android.webkit.WebStorage.getInstance().deleteAllData()
-        getSharedPreferences("ordinal-bookmarks", MODE_PRIVATE).edit().clear().apply()
-        Toast.makeText(this, "Cookies, site data, cache and bookmarks cleared", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Cookies, site data and cache cleared. Bookmarks are kept.", Toast.LENGTH_LONG).show()
     }
 
     private fun showTabs() {
