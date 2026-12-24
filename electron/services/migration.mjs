@@ -157,6 +157,7 @@ function normalizeBrowserPreferences(data) {
   if (text.includes("google")) prefs.searchEngine = "google";
   else if (text.includes("duckduckgo")) prefs.searchEngine = "duckduckgo";
   else if (text.includes("brave")) prefs.searchEngine = "brave";
+  else if (text.includes("bing")) prefs.searchEngine = "bing";
   const homepage = safeUrl(data?.homepage ?? data?.homepage_url);
   if (homepage) prefs.homepage = homepage;
   const startup = data?.session ?? data?.startup ?? {};
