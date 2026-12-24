@@ -251,7 +251,7 @@ export function parseBrowserImport(source, filename = "browser-export.json") {
   } else {
     parsed = parseJson(text);
   }
-  if (!parsed.bookmarks.length && !parsed.history.length) {
+  if (!parsed.bookmarks.length && !parsed.history.length && !(parsed.readingList?.length)) {
     throw new Error("No supported bookmarks or history entries were found in this file.");
   }
   return parsed;
@@ -297,6 +297,7 @@ export async function parseBrowserImportFiles(filePaths) {
   // Parse sequentially to avoid multiplying peak memory by the number of files.
   const bookmarks = new Map();
   const history = new Map();
+  const readingList = new Map();
   const sources = [];
   for (const filePath of filePaths) {
     const parsed = await parseBrowserImportFile(filePath);
@@ -304,15 +305,20 @@ export async function parseBrowserImportFiles(filePaths) {
       if (!bookmarks.has(item.url) && bookmarks.size < MAX_ENTRIES) bookmarks.set(item.url, item);
     }
     for (const item of parsed.history) {
-      if (!history.has(item.url) && history.size < MAX_ENTRIES) history.set(item.url, item);
+      const previous = history.get(item.url);
+      if (!previous || Number(item.ts) > Number(previous.ts)) history.set(item.url, item);
+    }
+    for (const item of parsed.readingList ?? []) {
+      if (!readingList.has(item.url) && readingList.size < MAX_ENTRIES) readingList.set(item.url, item);
     }
     if (parsed.browser) sources.push(parsed.browser);
   }
   const merged = { bookmarks: [...bookmarks.values()], history: [...history.values()] };
-  if (!merged.bookmarks.length && !merged.history.length) throw new Error("No supported browser data was found in the selected files.");
+  if (!merged.bookmarks.length && !merged.history.length && !readingList.size) {
+    throw new Error("No supported browser data was found in the selected files.");
+  }
   return { ...merged, readingList: [...readingList.values()], sources };
 }
-
 export const IMPORT_LIMITS = Object.freeze({
   maxEntries: MAX_ENTRIES,
   maxFileBytes: MAX_FILE_BYTES,
