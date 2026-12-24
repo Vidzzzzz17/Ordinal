@@ -925,7 +925,7 @@ handle("migration:commit", (_event, token, approvedSettings = {}) => {
   pendingBrowserImports.delete(key);
   const available = staged.parsed.browserSettings ?? {};
   const patch = {};
-  if (approvedSettings.searchEngine === true && ["google", "duckduckgo", "brave"].includes(available.searchEngine)) patch.searchEngine = available.searchEngine;
+  if (approvedSettings.searchEngine === true && ["google", "duckduckgo", "brave", "bing"].includes(available.searchEngine)) patch.searchEngine = available.searchEngine;
   if (approvedSettings.homepage === true && typeof available.homepage === "string") patch.homepage = available.homepage;
   if (approvedSettings.startupUrls === true && Array.isArray(available.startupUrls)) patch.startupUrls = available.startupUrls;
   const appliedSettings = Object.keys(patch).length ? settings.setPreference(patch) : undefined;
