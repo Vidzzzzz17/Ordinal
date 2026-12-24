@@ -72,7 +72,8 @@ export function SettingsModal({
   const [skillInstruction, setSkillInstruction] = useState("");
   const [importPreview, setImportPreview] = useState<BrowserImportPreview | null>(null);
   const [approvedImportSettings, setApprovedImportSettings] = useState({ searchEngine: false, homepage: false, startupUrls: false });
-  const [startupUrlsDraft, setStartupUrlsDraft] = useState("");
+  const [startupUrlsDraft, setStartupUrlsDraft] = useState<string | null>(null);
+  const [homepageDraft, setHomepageDraft] = useState(settings.homepage ?? "");
   const [detectedProfiles, setDetectedProfiles] = useState<DetectedBrowserProfile[]>([]);
   const [selectedProfileIds, setSelectedProfileIds] = useState<string[]>([]);
   const [importBusy, setImportBusy] = useState(false);
@@ -172,6 +173,7 @@ export function SettingsModal({
   useEffect(() => {
     setModelDraft(settings.model);
   }, [settings.model]);
+  useEffect(() => { setHomepageDraft(settings.homepage ?? ""); }, [settings.homepage]);
   useEffect(() => {
     setOllamaDraft(settings.ollamaUrl);
   }, [settings.ollamaUrl]);
@@ -827,9 +829,9 @@ export function SettingsModal({
                   <div className="setting-name">Ordinal browser preferences</div>
                   <div className="setting-desc full">These local preferences control Ordinal. Startup pages open when the browser launches; private windows do not use saved startup pages.</div>
                   <label className="field-label" htmlFor="ordinal-homepage">Homepage</label>
-                  <input id="ordinal-homepage" className="input" type="url" placeholder="https://example.com" value={settings.homepage ?? ""} onChange={(event) => onPatch({ homepage: event.target.value })} />
+                  <input id="ordinal-homepage" className="input" type="url" placeholder="https://example.com" value={homepageDraft} onChange={(event) => setHomepageDraft(event.target.value)} onBlur={() => onPatch({ homepage: homepageDraft })} />
                   <label className="field-label" htmlFor="ordinal-startup-urls">Startup pages (one URL per line)</label>
-                  <textarea id="ordinal-startup-urls" className="input" rows={3} value={startupUrlsDraft || (settings.startupUrls ?? []).join("\n")} onChange={(event) => setStartupUrlsDraft(event.target.value)} onBlur={() => { const urls = startupUrlsDraft.split(/\r?\n/).map((url) => url.trim()).filter(Boolean); onPatch({ startupUrls: urls }); setStartupUrlsDraft(""); }} placeholder="https://example.com" />
+                  <textarea id="ordinal-startup-urls" className="input" rows={3} value={startupUrlsDraft ?? (settings.startupUrls ?? []).join("\n")} onChange={(event) => setStartupUrlsDraft(event.target.value)} onBlur={() => { const urls = startupUrlsDraft.split(/\r?\n/).map((url) => url.trim()).filter(Boolean); onPatch({ startupUrls: urls }); setStartupUrlsDraft(null); }} placeholder="https://example.com" />
                 </div>
                 <div className="setting-row">
                   <div className="setting-info">
