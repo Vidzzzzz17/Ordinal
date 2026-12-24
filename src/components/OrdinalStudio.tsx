@@ -3,7 +3,8 @@ import { Archive, BookOpen, Focus, Layers3, Lightbulb, Plus, Search, Sparkles, X
 import type { HistoryEntry, Tab } from "../types";
 
 type Saved = { id: string; name: string; tabs: Array<{ url: string; title: string }> };
-type Space = { id: string; name: string; tabIds: string[] };
+type Space = { id: string; name: string; tabs: Array<{ url: string; title: string }> };
+type Workflow = { id: string; name: string; steps: Array<{ url: string; title: string }> };
 type Props = {
   tabs: Tab[]; history: HistoryEntry[]; activeId: string; privateMode: boolean;
   onSelectTab: (id: string) => void; onOpenUrl: (url: string) => void;
@@ -13,6 +14,8 @@ type Props = {
   onToggleReadingMode: () => void; onCleanDuplicates: () => void;
   onFocusMode: (enabled: boolean) => void;
   onOpenPrivacy: () => void;
+  onSwitchWorkspace: (tabs: Array<{ url: string; title: string }>) => void;
+  onRunWorkflow: (steps: Array<{ url: string; title: string }>) => void;
   onRestore: (tabs: Array<{ url: string; title: string }>) => void;
 };
 const read = <T,>(key: string, fallback: T): T => {
@@ -20,23 +23,28 @@ const read = <T,>(key: string, fallback: T): T => {
   catch { return fallback; }
 };
 
-export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTab, onOpenUrl, onAsk, onCompare, onToggleSplit, splitEnabled, onToggleReadingMode, onCleanDuplicates, onFocusMode, onOpenPrivacy, onRestore }: Props) {
+export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTab, onOpenUrl, onAsk, onCompare, onToggleSplit, splitEnabled, onToggleReadingMode, onCleanDuplicates, onFocusMode, onOpenPrivacy, onSwitchWorkspace, onRunWorkflow, onRestore }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState(false);
   const [context, setContext] = useState(false);
   const [readingMode, setReadingMode] = useState(false);
-  const [spaces, setSpaces] = useState<Space[]>(() => privateMode ? [{ id: "default", name: "Private", tabIds: [] }] : read("ordinal.spaces.v1", [{ id: "default", name: "Everyday", tabIds: [] }]));
+  const [spaces, setSpaces] = useState<Space[]>(() => privateMode ? [{ id: "default", name: "Private", tabs: [] }] : read("ordinal.spaces.v2", [{ id: "default", name: "Everyday", tabs: [] }]));
   const [space, setSpace] = useState("default");
   const [groups, setGroups] = useState<Saved[]>(() => privateMode ? [] : read("ordinal.groups.v1", []));
   const [sessions, setSessions] = useState<Saved[]>(() => privateMode ? [] : read("ordinal.sessions.v1", []));
+  const [workflows, setWorkflows] = useState<Workflow[]>(() => privateMode ? [] : read("ordinal.workflows.v1", []));
+  const [workflowName, setWorkflowName] = useState("");
+  const [pendingWorkflow, setPendingWorkflow] = useState<Workflow | null>(null);
   const [light, setLight] = useState(() => localStorage.getItem("ordinal.light") !== "off");
   const active = tabs.find(tab => tab.id === activeId);
   const web = tabs.filter(tab => tab.kind === "web");
   const filtered = useMemo(() => tabs.filter(tab => (tab.title + " " + tab.url).toLowerCase().includes(query.toLowerCase())), [tabs, query]);
   const recalled = useMemo(() => history.filter(item => (item.title + " " + item.url).toLowerCase().includes(query.toLowerCase())).slice(0, 5), [history, query]);
 
-  useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.spaces.v1", JSON.stringify(spaces)); }, [spaces, privateMode]);
+  useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.spaces.v2", JSON.stringify(spaces)); }, [spaces, privateMode]);
+  useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.workflows.v1", JSON.stringify(workflows)); }, [workflows, privateMode]);
+  useEffect(() => { if (privateMode) return; const pages = tabs.filter(tab => tab.kind === "web" && tab.url && tab.url !== "about:blank").map(tab => ({ url: tab.url, title: tab.title || tab.url })); setSpaces(current => current.map(item => item.id === space ? { ...item, tabs: pages } : item)); }, [tabs, space, privateMode]);
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.groups.v1", JSON.stringify(groups)); }, [groups, privateMode]);
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.sessions.v1", JSON.stringify(sessions)); }, [sessions, privateMode]);
   useEffect(() => {
@@ -65,10 +73,26 @@ export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTa
     const item = { id: crypto.randomUUID(), name: kind === "groups" ? "Tab group" : "Session", tabs: pages };
     if (kind === "groups") setGroups(value => [...value, item]); else setSessions(value => [...value, item]);
   };
+  const pagesForCurrent = () => tabs.filter(tab => tab.kind === "web" && tab.url && tab.url !== "about:blank").map(tab => ({ url: tab.url, title: tab.title || tab.url }));
+  const switchSpace = (item: Space) => {
+    setSpaces(current => current.map(entry => entry.id === space ? { ...entry, tabs: pagesForCurrent() } : entry));
+    setSpace(item.id);
+    onSwitchWorkspace(item.tabs);
+  };
   const createSpace = () => {
     if (privateMode) return;
-    const item = { id: crypto.randomUUID(), name: "Space " + (spaces.length + 1), tabIds: tabs.map(tab => tab.id) };
-    setSpaces(value => [...value, item]); setSpace(item.id);
+    const item = { id: crypto.randomUUID(), name: "Space " + (spaces.length + 1), tabs: [] };
+    setSpaces(value => [...value.map(entry => entry.id === space ? { ...entry, tabs: pagesForCurrent() } : entry), item]);
+    setSpace(item.id);
+    onSwitchWorkspace([]);
+  };
+  const createWorkflow = () => {
+    if (privateMode) return;
+    const steps = pagesForCurrent();
+    if (!steps.length) return;
+    const item = { id: crypto.randomUUID(), name: workflowName.trim() || "Open my research set", steps };
+    setWorkflows(current => [...current, item]);
+    setWorkflowName("");
   };
   const saved = [...groups.map(item => ({ ...item, kind: "Group" })), ...sessions.map(item => ({ ...item, kind: "Session" }))];
 
@@ -84,9 +108,7 @@ export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTa
       <div className="ordinal-studio-search"><Search size={15}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search tabs and pages…"/></div>
       <div className="ordinal-studio-section">
         <div className="ordinal-studio-label">SPACES <button onClick={createSpace} disabled={privateMode} title="Create space"><Plus size={13}/></button></div>
-        <div className="ordinal-space-list">{spaces.map(item => <button key={item.id} className={space === item.id ? "active" : ""} onClick={() => {
-          setSpace(item.id); const tab = item.tabIds.map(id => tabs.find(entry => entry.id === id)).find(Boolean); if (tab) onSelectTab(tab.id);
-        }}><i/>{item.name}<small>{item.tabIds.length || tabs.length}</small></button>)}</div>
+        <div className="ordinal-space-list">{spaces.map(item => <button key={item.id} className={space === item.id ? "active" : ""} onClick={() => switchSpace(item)}><i/>{item.name}<small>{item.tabs.length}</small></button>)}</div>
       </div>
       <div className="ordinal-studio-section">
         <div className="ordinal-studio-label">OPEN TABS <span>{filtered.length}</span></div>
@@ -100,6 +122,11 @@ export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTa
           <i/><span><b>{item.title || item.url}</b><small>{item.url}</small></span>
         </button>)}</div>
       </div>}
+      <div className="ordinal-studio-section">
+        <div className="ordinal-studio-label">APPROVED WORKFLOWS</div>
+        <div className="ordinal-workflow-create"><input value={workflowName} onChange={event => setWorkflowName(event.target.value)} placeholder="Name this workflow"/><button disabled={privateMode || !web.length} onClick={createWorkflow}>Save current tabs</button></div>
+        {workflows.map(item => <div className="ordinal-saved-row" key={item.id}><span><b>{item.name}</b><small>{item.steps.length} approved open-tab steps</small></span><button onClick={() => setPendingWorkflow(item)}>Review</button><button aria-label={"Delete "+item.name} onClick={() => setWorkflows(current => current.filter(entry => entry.id !== item.id))}><X size={13}/></button></div>)}
+      </div>
       <div className="ordinal-studio-section">
         <div className="ordinal-studio-label">WORKFLOWS</div>
         <div className="ordinal-studio-actions">
@@ -129,6 +156,9 @@ export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTa
         <button className="ordinal-ai-action" onClick={() => onAsk("Help me draft a concise email or message based on the active page. Ask me for the recipient and tone if they are missing.", context)}><Sparkles size={15}/>Writing assistant</button>
         <button className="ordinal-ai-action" onClick={onOpenPrivacy}><Focus size={15}/>Privacy controls</button>
       </div>
+      {pendingWorkflow && <div className="ordinal-workflow-confirm" role="dialog" aria-modal="true" aria-label="Approve workflow">
+        <div className="ordinal-workflow-card"><div className="ordinal-studio-label">USER APPROVAL REQUIRED</div><h3>{pendingWorkflow.name}</h3><p>This workflow only opens the following pages in new tabs. It will not click controls, submit forms, send messages, or make purchases.</p><ol>{pendingWorkflow.steps.map((step,index)=><li key={step.url+index}><b>{step.title}</b><small>{step.url}</small></li>)}</ol><div><button onClick={() => setPendingWorkflow(null)}>Cancel</button><button className="active" onClick={() => { onRunWorkflow(pendingWorkflow.steps); setPendingWorkflow(null); }}>Approve &amp; run</button></div></div>
+      </div>}
       <footer className="ordinal-studio-foot"><span>⌘ Universal search</span><span>{privateMode ? "Private session" : "Saved locally"}</span></footer>
     </section>}
   </>;
