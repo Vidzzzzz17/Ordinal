@@ -220,6 +220,7 @@ export function SettingsModal({
     try {
       const preview = await window.loom.migration.selectDiscovered(selectedProfileIds);
       setImportPreview(preview);
+      setApprovedImportSettings({ searchEngine: false, homepage: false, startupUrls: false });
     } catch (error) {
       setImportMessage(String((error as Error)?.message ?? error));
     } finally {
