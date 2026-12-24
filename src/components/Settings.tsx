@@ -930,6 +930,7 @@ export function SettingsModal({
                   </div>
                 </div>
                 <div className="about-rows">
+                  <div><span>Account</span><span>Local-only profile · no account sign-in/out</span></div>
                   <div><span>Version</span><span>{settings.version} · early preview</span></div>
                   <div><span>Engine</span><span>Chromium (Electron)</span></div>
                   <div><span>AI</span><span>Ollama · OpenRouter · AI Gateway</span></div>
