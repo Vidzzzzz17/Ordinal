@@ -843,6 +843,7 @@ handle("migration:discover", async (event) => {
       profileName: profile.profileName,
       bookmarksAvailable: profile.files.some((file) => path.basename(file) === "Bookmarks"),
       historyAvailable: profile.files.some((file) => path.basename(file) === "History" || path.basename(file) === "places.sqlite"),
+      readingListAvailable: profile.files.some((file) => path.basename(file) === "Bookmarks"),
     };
   });
 });
