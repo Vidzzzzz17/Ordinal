@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Archive, BookOpen, Focus, Layers3, Lightbulb, Plus, Search, Sparkles, X } from "lucide-react";
 import type { HistoryEntry, Tab } from "../types";
+import { normalizeWorkflowSteps } from "../lib/workflows";
 
 type Saved = { id: string; name: string; tabs: Array<{ url: string; title: string }> };
 type Space = { id: string; name: string; tabs: Array<{ url: string; title: string }> };
@@ -73,11 +74,11 @@ export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTa
     const item = { id: crypto.randomUUID(), name: kind === "groups" ? "Tab group" : "Session", tabs: pages };
     if (kind === "groups") setGroups(value => [...value, item]); else setSessions(value => [...value, item]);
   };
-  const pagesForCurrent = () => tabs.filter(tab => tab.kind === "web" && tab.url && tab.url !== "about:blank").map(tab => ({ url: tab.url, title: tab.title || tab.url }));
+  const pagesForCurrent = () => normalizeWorkflowSteps(tabs.filter(tab => tab.kind === "web").map(tab => ({ url: tab.url, title: tab.title || tab.url })));
   const switchSpace = (item: Space) => {
     setSpaces(current => current.map(entry => entry.id === space ? { ...entry, tabs: pagesForCurrent() } : entry));
     setSpace(item.id);
-    onSwitchWorkspace(item.tabs);
+    onSwitchWorkspace(normalizeWorkflowSteps(item.tabs));
   };
   const createSpace = () => {
     if (privateMode) return;
@@ -157,7 +158,7 @@ export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTa
         <button className="ordinal-ai-action" onClick={onOpenPrivacy}><Focus size={15}/>Privacy controls</button>
       </div>
       {pendingWorkflow && <div className="ordinal-workflow-confirm" role="dialog" aria-modal="true" aria-label="Approve workflow">
-        <div className="ordinal-workflow-card"><div className="ordinal-studio-label">USER APPROVAL REQUIRED</div><h3>{pendingWorkflow.name}</h3><p>This workflow only opens the following pages in new tabs. It will not click controls, submit forms, send messages, or make purchases.</p><ol>{pendingWorkflow.steps.map((step,index)=><li key={step.url+index}><b>{step.title}</b><small>{step.url}</small></li>)}</ol><div><button onClick={() => setPendingWorkflow(null)}>Cancel</button><button className="active" onClick={() => { onRunWorkflow(pendingWorkflow.steps); setPendingWorkflow(null); }}>Approve &amp; run</button></div></div>
+        <div className="ordinal-workflow-card"><div className="ordinal-studio-label">USER APPROVAL REQUIRED</div><h3>{pendingWorkflow.name}</h3><p>This workflow only opens the following pages in new tabs. It will not click controls, submit forms, send messages, or make purchases.</p><ol>{pendingWorkflow.steps.map((step,index)=><li key={step.url+index}><b>{step.title}</b><small>{step.url}</small></li>)}</ol><div><button onClick={() => setPendingWorkflow(null)}>Cancel</button><button className="active" onClick={() => { onRunWorkflow(normalizeWorkflowSteps(pendingWorkflow.steps)); setPendingWorkflow(null); }}>Approve &amp; run</button></div></div>
       </div>}
       <footer className="ordinal-studio-foot"><span>⌘ Universal search</span><span>{privateMode ? "Private session" : "Saved locally"}</span></footer>
     </section>}
