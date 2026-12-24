@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import {
   ChevronDown,
@@ -93,7 +94,7 @@ export function TitleBar({
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [updateLabel, setUpdateLabel] = useState("Check for updates");
-  const [peek, setPeek] = useState<{ id: string; title: string; url: string; image: string | null } | null>(null);
+  const [peek, setPeek] = useState<{ id: string; title: string; url: string; image: string | null; left: number; top: number } | null>(null);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useDismiss(menuRef, menuOpen, () => setMenuOpen(false));
 
@@ -247,8 +248,12 @@ export function TitleBar({
               onMouseEnter={() => {
                 if (peekTimer.current) clearTimeout(peekTimer.current);
                 if (tab.kind !== "web") return;
+                const rect = event.currentTarget.getBoundingClientRect();
+                const cardWidth = 390;
+                const left = Math.max(12, Math.min(window.innerWidth - cardWidth - 12, rect.left + rect.width / 2 - cardWidth / 2));
+                const top = rect.bottom + 10;
                 peekTimer.current = setTimeout(() => {
-                  setPeek({ id: tab.id, title: tab.title || "Loading page…", url: tab.url, image: null });
+                  setPeek({ id: tab.id, title: tab.title || "Loading page…", url: tab.url, image: null, left, top });
                   void onPeek(tab.id).then(image => {
                     setPeek(current => current?.id === tab.id ? { ...current, image } : current);
                   }).catch(() => {});
@@ -274,10 +279,7 @@ export function TitleBar({
                 )}
               </span>
               <span className="tab-pill-title">{tab.kind === "task" ? tab.title : tab.title || "Loading…"}</span>
-              {peek?.id === tab.id && <div className="ordinal-peek-card" role="tooltip">
-                {peek.image ? <img src={peek.image} alt="" /> : <div className="ordinal-peek-placeholder"><Favicon url={tab.url} favicon={tab.favicon} size={22}/></div>}
-                <div><b>{peek.title}</b><small>{peek.url || "New tab"}</small><em>Live tab preview</em></div>
-              </div>}
+
               {tab.kind === "task" && <span className="tab-pill-suffix">Tasks</span>}
               <button
                 type="button"
@@ -299,6 +301,10 @@ export function TitleBar({
         </IconButton>
       </div>
 
+      {peek && createPortal(<div className="ordinal-peek-card" role="tooltip" style={{ left: peek.left, top: peek.top }}>
+        {peek.image ? <img src={peek.image} alt="" /> : <div className="ordinal-peek-placeholder"><Favicon url={peek.url} size={22}/></div>}
+        <div><b>{peek.title}</b><small>{peek.url || "New tab"}</small><em>Live tab preview</em></div>
+      </div>, document.body)}
       <div className="tb-drag" onDoubleClick={toggleMaximize} />
       {privateMode && (
         <span className="private-badge">
