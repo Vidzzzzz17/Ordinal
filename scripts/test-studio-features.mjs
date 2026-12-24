@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const [app, studio, titleBar, privacy, types, workflow, styles] = await Promise.all([
+const [app, studio, titleBar, privacy, types, workflow, styles, host] = await Promise.all([
   read("../src/App.tsx"),
   read("../src/components/OrdinalStudio.tsx"),
   read("../src/components/TitleBar.tsx"),
@@ -10,22 +10,37 @@ const [app, studio, titleBar, privacy, types, workflow, styles] = await Promise.
   read("../src/types.ts"),
   read("../src/lib/workflows.ts"),
   read("../src/styles-additions.css"),
+  read("../src/components/WebViewHost.tsx"),
 ]);
 
+// Workflow execution is constrained to reviewed, ordinary web navigation.
 assert.match(workflow, /url\.protocol !== "https:" && url\.protocol !== "http:"/);
 assert.match(workflow, /url\.username \|\| url\.password/);
 assert.match(workflow, /input\.slice\(0, 20\)/);
-assert.match(studio, /ordinal\.spaces\.v2/);
-assert.match(studio, /onSwitchWorkspace\(normalizeWorkflowSteps\(item\.tabs\)\)/);
-assert.match(app, /setTabs\(restored\)/);
 assert.match(studio, /USER APPROVAL REQUIRED/);
 assert.match(studio, /Approve &amp; run/);
 assert.match(studio, /onRunWorkflow\(normalizeWorkflowSteps\(pendingWorkflow\.steps\)\)/);
 assert.match(app, /normalizeWorkflowSteps\(steps\)/);
+
+// Workspaces retain separate tab identities, keep inactive webviews mounted,
+// and restore saved URLs only when a workspace has no live tabs.
+assert.match(types, /workspaceId\?: string/);
+assert.match(app, /const visibleTabs = tabs\.filter/);
+assert.match(app, /setActiveSpaceId\(spaceId\)/);
+assert.match(app, /normalizeWorkflowSteps\(savedTabs\)/);
+assert.match(app, /tabs=\{tabs\}/);
+assert.match(host, /tabs\.filter\(\(tab\) => tab\.kind === "web"\)/);
+assert.match(studio, /ordinal\.spaces\.v2/);
+assert.match(studio, /onSwitchWorkspace\(item\.id, item\.tabs\)/);
+assert.match(studio, /onDeleteWorkspace\(item\.id\)/);
+
+// Peek is driven by a real Electron webview capture, with metadata fallback.
 assert.match(titleBar, /onPeek\(tab\.id\)/);
 assert.match(titleBar, /ordinal-peek-card/);
 assert.match(types, /capturePage\?:/);
 assert.match(app, /view\.capturePage\(\)/);
+
+// Privacy dashboard controls reflect real browser settings and history state.
 assert.match(privacy, /Privacy dashboard/);
 assert.match(privacy, /onToggleProtection\(!settings\.adBlockingEnabled\)/);
 assert.match(privacy, /onClearHistory\(\)/);
