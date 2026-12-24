@@ -109,7 +109,10 @@ export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTa
       <div className="ordinal-studio-search"><Search size={15}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search tabs and pages…"/></div>
       <div className="ordinal-studio-section">
         <div className="ordinal-studio-label">SPACES <button onClick={createSpace} disabled={privateMode} title="Create space"><Plus size={13}/></button></div>
-        <div className="ordinal-space-list">{spaces.map(item => <button key={item.id} className={space === item.id ? "active" : ""} onClick={() => switchSpace(item)}><i/>{item.name}<small>{item.tabs.length}</small></button>)}</div>
+        <div className="ordinal-space-list">{spaces.map(item => <div className="ordinal-space-item" key={item.id}>
+          <button className={space === item.id ? "active" : ""} onClick={() => switchSpace(item)} onDoubleClick={() => { if (privateMode) return; const name = window.prompt("Rename workspace", item.name); if (name?.trim()) setSpaces(current => current.map(entry => entry.id === item.id ? { ...entry, name: name.trim().slice(0, 32) } : entry)); }}><i/>{item.name}<small>{item.tabs.length}</small></button>
+          {item.id !== "default" && <button className="ordinal-space-delete" aria-label={"Delete workspace "+item.name} title="Delete workspace" onClick={() => { if (!window.confirm("Delete workspace \"" + item.name + "\"? Its saved tab list will be removed.")) return; const remaining = spaces.filter(entry => entry.id !== item.id); setSpaces(remaining); if (space === item.id) { const fallback = remaining[0] || { id: "default", name: "Everyday", tabs: [] }; setSpace(fallback.id); onSwitchWorkspace(fallback.id, fallback.tabs); } }}><X size={11}/></button>}
+        </div>)}</div>
       </div>
       <div className="ordinal-studio-section">
         <div className="ordinal-studio-label">OPEN TABS <span>{filtered.length}</span></div>
