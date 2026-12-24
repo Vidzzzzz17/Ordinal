@@ -317,5 +317,6 @@ export const IMPORT_LIMITS = Object.freeze({
   maxEntries: MAX_ENTRIES,
   maxFileBytes: MAX_FILE_BYTES,
   maxTotalBytes: MAX_TOTAL_BYTES,
-  maxFiles: MAX_FILES,\n  maxReadingListEntries: MAX_ENTRIES,
+  maxFiles: MAX_FILES,
+  maxReadingListEntries: MAX_ENTRIES,
 });
