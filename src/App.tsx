@@ -20,6 +20,7 @@ import { TitleBar } from "./components/TitleBar";
 import { ContentToolbar } from "./components/ContentToolbar";
 import { TaskRail } from "./components/TaskRail";
 import { OrdinalStudio } from "./components/OrdinalStudio";
+import { PrivacyDashboard } from "./components/PrivacyDashboard";
 import { TaskView } from "./components/TaskView";
 import { WebViewHost } from "./components/WebViewHost";
 import { Bubble } from "./components/Bubble";
@@ -63,6 +64,7 @@ export default function App() {
   const [pagePinned, setPagePinned] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [siteProtection, setSiteProtection] = useState<SiteProtectionState | null>(null);
   const [bubbleOpen, setBubbleOpen] = useState(false);
@@ -994,7 +996,7 @@ export default function App() {
 
   return (
     <div className="loom-shell">
-      <OrdinalStudio tabs={tabs} history={recentHistory} activeId={activeTab.id} privateMode={privateMode} onSelectTab={activateTab} onOpenUrl={openUrlInNewTab} onAsk={(prompt, usePage) => void askLoom(prompt, { usePage })} onCompare={(prompt) => { const skill = BUILTIN_SKILLS.find((item) => item.id === "compare"); void askLoom(prompt, { skill, usePage: false }); }} splitEnabled={Boolean(splitIds)} onToggleReadingMode={() => { const webview = webviewsRef.current.get(activeIdRef.current); if (!webview || activeTabRef.current.kind !== "web") { setToast("Open a web page to use Reading Mode"); return; } const script = '(() => { const id = "ordinal-reading-mode-style"; const existing = document.getElementById(id); if (existing) { existing.remove(); return false; } const style = document.createElement("style"); style.id = id; style.textContent = "html,body{background:#f7f4ed!important;color:#25231f!important}body{max-width:760px!important;margin:48px auto!important;padding:32px!important;font-family:Georgia,serif!important;font-size:18px!important;line-height:1.8!important}nav,aside,footer,header,[role=navigation],[role=banner],[role=contentinfo],.ad,.ads,.advertisement{display:none!important}img,video{max-width:100%!important;height:auto!important}"; document.head.appendChild(style); return true; })()'; void webview.executeJavaScript(script, true).then((enabled) => setToast(enabled ? "Reading Mode enabled" : "Reading Mode disabled")).catch(() => setToast("This page does not allow Reading Mode")); }} onOpenPrivacy={() => setSettingsOpen(true)} onCleanDuplicates={() => { const seen = new Set<string>(); const current = tabsRef.current; const duplicates = new Set<string>(); for (const tab of current) { if (tab.kind !== "web" || !tab.url) continue; let key = tab.url; try { const url = new URL(tab.url); url.hash = ""; key = url.toString().replace(/\/$/, ""); } catch {} if (seen.has(key)) duplicates.add(tab.id); else seen.add(key); } if (!duplicates.size) { setToast("No duplicate tabs found"); return; } const remaining = current.filter((tab) => !duplicates.has(tab.id)); setTabs(remaining); if (duplicates.has(activeIdRef.current) && remaining[0]) setActiveId(remaining[0].id); setToast("Closed " + duplicates.size + " duplicate tabs"); }} onFocusMode={(enabled) => setRailOpen(!enabled)} onToggleSplit={() => { if (splitIds) { setSplitIds(null); return; } const available = tabsRef.current.filter((tab) => tab.kind === "web"); if (available.length >= 2) setSplitIds([available[0].id, available[1].id]); else { const first = available[0]; if (!first) { setToast("Open two web tabs to use Split View"); return; } const second = makeWebTab(); setTabs((current) => [...current, second]); setSplitIds([first.id, second.id]); setToast("A second tab is ready in Split View"); } }} onRestore={(saved) => { const restored = saved.map((item) => makeWebTab(item.url)); setTabs((current) => [...current, ...restored]); if (restored[0]) setActiveId(restored[0].id); setToast("Restored " + restored.length + " pages"); }} />
+      <OrdinalStudio tabs={tabs} history={recentHistory} activeId={activeTab.id} privateMode={privateMode} onSelectTab={activateTab} onOpenUrl={openUrlInNewTab} onAsk={(prompt, usePage) => void askLoom(prompt, { usePage })} onCompare={(prompt) => { const skill = BUILTIN_SKILLS.find((item) => item.id === "compare"); void askLoom(prompt, { skill, usePage: false }); }} splitEnabled={Boolean(splitIds)} onToggleReadingMode={() => { const webview = webviewsRef.current.get(activeIdRef.current); if (!webview || activeTabRef.current.kind !== "web") { setToast("Open a web page to use Reading Mode"); return; } const script = '(() => { const id = "ordinal-reading-mode-style"; const existing = document.getElementById(id); if (existing) { existing.remove(); return false; } const style = document.createElement("style"); style.id = id; style.textContent = "html,body{background:#f7f4ed!important;color:#25231f!important}body{max-width:760px!important;margin:48px auto!important;padding:32px!important;font-family:Georgia,serif!important;font-size:18px!important;line-height:1.8!important}nav,aside,footer,header,[role=navigation],[role=banner],[role=contentinfo],.ad,.ads,.advertisement{display:none!important}img,video{max-width:100%!important;height:auto!important}"; document.head.appendChild(style); return true; })()'; void webview.executeJavaScript(script, true).then((enabled) => setToast(enabled ? "Reading Mode enabled" : "Reading Mode disabled")).catch(() => setToast("This page does not allow Reading Mode")); }} onOpenPrivacy={() => setPrivacyOpen(true)} onSwitchWorkspace={(saved) => { const restored = saved.map((item) => makeWebTab(item.url)); if (!restored.length) restored.push(makeTaskTab(privateMode ? undefined : chat.thread.id)); setTabs(restored); setActiveId(restored[0].id); setSplitIds(null); setToast(restored.length > 0 ? "Workspace switched" : "New workspace ready"); }} onRunWorkflow={(steps) => { const created = steps.map((item) => makeWebTab(item.url)); if (!created.length) return; setTabs((current) => [...current, ...created]); setActiveId(created[0].id); setToast("Approved workflow opened " + created.length + " pages"); }} onCleanDuplicates={() => { const seen = new Set<string>(); const current = tabsRef.current; const duplicates = new Set<string>(); for (const tab of current) { if (tab.kind !== "web" || !tab.url) continue; let key = tab.url; try { const url = new URL(tab.url); url.hash = ""; key = url.toString().replace(/\/$/, ""); } catch {} if (seen.has(key)) duplicates.add(tab.id); else seen.add(key); } if (!duplicates.size) { setToast("No duplicate tabs found"); return; } const remaining = current.filter((tab) => !duplicates.has(tab.id)); setTabs(remaining); if (duplicates.has(activeIdRef.current) && remaining[0]) setActiveId(remaining[0].id); setToast("Closed " + duplicates.size + " duplicate tabs"); }} onFocusMode={(enabled) => setRailOpen(!enabled)} onToggleSplit={() => { if (splitIds) { setSplitIds(null); return; } const available = tabsRef.current.filter((tab) => tab.kind === "web"); if (available.length >= 2) setSplitIds([available[0].id, available[1].id]); else { const first = available[0]; if (!first) { setToast("Open two web tabs to use Split View"); return; } const second = makeWebTab(); setTabs((current) => [...current, second]); setSplitIds([first.id, second.id]); setToast("A second tab is ready in Split View"); } }} onRestore={(saved) => { const restored = saved.map((item) => makeWebTab(item.url)); setTabs((current) => [...current, ...restored]); if (restored[0]) setActiveId(restored[0].id); setToast("Restored " + restored.length + " pages"); }} />
       <TitleBar
         tabs={tabs}
         activeId={activeTab.id}
@@ -1183,6 +1185,19 @@ export default function App() {
               setToast(String((error as Error)?.message ?? error));
             }
           }}
+        />
+      )}
+
+      {privacyOpen && settings && (
+        <PrivacyDashboard
+          settings={settings}
+          historyCount={recentHistory.length}
+          activeUrl={activeTab.kind === "web" ? activeTab.url : ""}
+          siteProtection={siteProtection}
+          onClose={() => setPrivacyOpen(false)}
+          onToggleProtection={(enabled) => patchSettings({ adBlockingEnabled: enabled })}
+          onOpenSettings={() => { setPrivacyOpen(false); setSettingsOpen(true); }}
+          onClearHistory={() => { window.loom?.history.clear().then(() => { setRecentHistory([]); setToast("Browsing history cleared"); }); }}
         />
       )}
 
