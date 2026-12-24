@@ -15,7 +15,8 @@
     "smoke": "npm run build && node scripts/smoke.mjs",
     "test:migration": "node scripts/test-migration.mjs",
     "test:browser-managers": "node scripts/test-browser-managers.mjs",
-    "test:updates": "node scripts/test-updates.mjs"
+    "test:updates": "node scripts/test-updates.mjs",
+    "test:studio": "node scripts/test-studio-features.mjs"
   },
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3",
