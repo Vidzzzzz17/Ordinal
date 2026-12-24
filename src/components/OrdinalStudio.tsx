@@ -10,6 +10,7 @@ type Props = {
   onAsk: (prompt: string, usePage: boolean) => void;
   onCompare: (prompt: string) => void;
   onToggleSplit: () => void; splitEnabled: boolean;
+  onToggleReadingMode: () => void; onCleanDuplicates: () => void;
   onFocusMode: (enabled: boolean) => void;
   onRestore: (tabs: Array<{ url: string; title: string }>) => void;
 };
@@ -18,11 +19,12 @@ const read = <T,>(key: string, fallback: T): T => {
   catch { return fallback; }
 };
 
-export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTab, onOpenUrl, onAsk, onCompare, onToggleSplit, splitEnabled, onFocusMode, onRestore }: Props) {
+export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTab, onOpenUrl, onAsk, onCompare, onToggleSplit, splitEnabled, onToggleReadingMode, onCleanDuplicates, onFocusMode, onRestore }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState(false);
   const [context, setContext] = useState(false);
+  const [readingMode, setReadingMode] = useState(false);
   const [spaces, setSpaces] = useState<Space[]>(() => privateMode ? [{ id: "default", name: "Private", tabIds: [] }] : read("ordinal.spaces.v1", [{ id: "default", name: "Everyday", tabIds: [] }]));
   const [space, setSpace] = useState("default");
   const [groups, setGroups] = useState<Saved[]>(() => privateMode ? [] : read("ordinal.groups.v1", []));
@@ -102,7 +104,7 @@ export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTa
         <div className="ordinal-studio-actions">
           <button disabled={privateMode} onClick={() => save("groups")}><Layers3 size={15}/>Save tab group</button>
           <button disabled={privateMode} onClick={() => save("sessions")}><Archive size={15}/>Save session</button>
-          <button className={splitEnabled ? "active" : ""} onClick={onToggleSplit}><Layers3 size={15}/>{splitEnabled ? "Exit split view" : "Split view"}</button>
+          <button className={splitEnabled ? "active" : ""} onClick={onToggleSplit}><Layers3 size={15}/>{splitEnabled ? "Exit split view" : "Split view"}</button><button className={readingMode ? "active" : ""} onClick={() => { onToggleReadingMode(); setReadingMode(value => !value); }}><BookOpen size={15}/>{readingMode ? "Exit reading mode" : "Reading mode"}</button><button onClick={onCleanDuplicates}><Search size={15}/>Clean duplicate tabs</button>
           <button className={focus ? "active" : ""} onClick={() => setFocus(value => !value)}><Focus size={15}/>{focus ? "Exit focus mode" : "Focus mode"}</button>
           <button className={light ? "active" : ""} onClick={() => setLight(value => !value)}><Lightbulb size={15}/>{light ? "Ambient light on" : "Ambient light off"}</button>
         </div>
