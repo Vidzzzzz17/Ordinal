@@ -52,3 +52,4 @@ Notable product and security changes in Ordinal.
 - Added a dedicated Privacy Dashboard for protection status, current-site state, history, and secure-storage visibility.
 - Added user-approved workflows that preview their steps before opening up to 20 validated HTTP(S) pages; no form submissions or background actions are performed.
 - Added Studio feature regression checks.
+- Upgraded Studio spaces to keep each workspace's live tab/webview set isolated in memory, restore its saved pages after restart, and support rename/delete; cleanup and AI page actions stay scoped to the active workspace.
