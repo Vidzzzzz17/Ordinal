@@ -7,7 +7,7 @@
         android:usesCleartextTraffic="false"
         android:label="Ordinal"
         android:icon="@drawable/ic_ordinal"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@style/OrdinalTheme"
         android:supportsRtl="true">
         <activity
             android:name=".MainActivity"
