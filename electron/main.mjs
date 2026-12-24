@@ -872,6 +872,7 @@ handle("migration:select-discovered", async (event, profileIds) => {
     filename: profiles.map((profile) => `${profile.browser} · ${profile.profileName}`).join(", "),
     bookmarks: parsed.bookmarks.length,
     history: parsed.history.length,
+    readingList: parsed.readingList?.length ?? 0,
     sources: profiles.map((profile) => profile.browser),
   };
 });
@@ -906,6 +907,7 @@ handle("migration:select", async (event) => {
     filename: selection.filePaths.map((file) => path.basename(file)).join(", "),
     bookmarks: parsed.bookmarks.length,
     history: parsed.history.length,
+    readingList: parsed.readingList?.length ?? 0,
     sources: parsed.sources ?? [],
   };
 });
