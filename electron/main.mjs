@@ -41,6 +41,7 @@ const downloadSessions = new WeakSet();
 const downloadRecords = new Map();
 const downloadItems = new Map();
 const MAX_DOWNLOAD_RECORDS = 100;
+const loadedExtensions = new Map();
 
 function publishDownloadRecord(win, record) {
   if (win && !win.isDestroyed()) win.webContents.send("browser:download-event", { ...record });
@@ -421,6 +422,7 @@ const PRIVATE_BLOCKED_CHANNELS = new Set([
   "usage:add", "usage:list",
   "passport:get", "passport:update", "passport:export", "passport:delete",
   "migration:select", "migration:discover", "migration:select-discovered", "migration:commit",
+  "extensions:list", "extensions:install", "extensions:remove",
 ]);
 
 function safeHttpUrl(value) {
@@ -465,10 +467,28 @@ function backgroundForTheme() {
   return dark ? "#0a0a0a" : "#f2f2f0";
 }
 
+async function restoreInstalledExtensions(browserSession) {
+  for (const saved of settings.getInstalledExtensions()) {
+    if (loadedExtensions.has(saved.id)) continue;
+    try {
+      const extension = await browserSession.loadExtension(saved.path, { allowFileAccess: false });
+      loadedExtensions.set(extension.id, {
+        id: extension.id,
+        name: extension.name || saved.name,
+        version: extension.version || saved.version,
+        path: saved.path,
+      });
+    } catch (error) {
+      console.warn(`Could not restore extension "${saved.name}":`, error?.message ?? error);
+    }
+  }
+}
+
 async function createWindow({ private: isPrivate = false } = {}) {
   const privatePartition = isPrivate ? `loom-private-${randomUUID()}` : null;
   const browserPartition = privatePartition ?? "persist:loom";
   const browserSession = session.fromPartition(browserPartition);
+  if (!isPrivate) await restoreInstalledExtensions(browserSession);
   // Never hold the browser window hostage to a remote filter-list fetch. The
   // session starts immediately; protection becomes active as soon as the cached
   // or freshly downloaded engine is ready, and the UI reports its loading state.
@@ -647,6 +667,65 @@ handle("app:openDefaultApps", async () => {
   return true;
 });
 handle("app:quit", () => app.quit());
+
+handle("extensions:list", (event) => {
+  if (windowFrom(event).__loomPrivate) return [];
+  return [...loadedExtensions.values()].map((entry) => ({ ...entry }));
+});
+handle("extensions:install", async (event) => {
+  const win = windowFrom(event);
+  if (win.__loomPrivate) throw new Error("Extensions can only be managed in the regular browser profile.");
+  if (loadedExtensions.size >= 30) throw new Error("Ordinal supports up to 30 installed extensions.");
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: "Choose an unpacked Chromium extension folder",
+    properties: ["openDirectory"],
+  });
+  if (canceled || !filePaths?.[0]) return null;
+  const extensionPath = await fs.promises.realpath(filePaths[0]);
+  const stat = await fs.promises.stat(extensionPath);
+  if (!stat.isDirectory()) throw new Error("Choose an extension folder.");
+  const manifestPath = path.join(extensionPath, "manifest.json");
+  let manifest;
+  try {
+    manifest = JSON.parse(await fs.promises.readFile(manifestPath, "utf8"));
+  } catch {
+    throw new Error("That folder does not contain a valid manifest.json.");
+  }
+  if (![2, 3].includes(manifest?.manifest_version) || typeof manifest?.name !== "string" || typeof manifest?.version !== "string") {
+    throw new Error("Choose a valid Chromium extension with a supported manifest.");
+  }
+  const browserSession = session.fromPartition("persist:loom");
+  const extension = await browserSession.loadExtension(extensionPath, { allowFileAccess: false });
+  const record = {
+    id: extension.id,
+    name: extension.name || manifest.name,
+    version: extension.version || manifest.version,
+    path: extensionPath,
+  };
+  loadedExtensions.set(record.id, record);
+  try {
+    settings.setInstalledExtensions([
+      ...settings.getInstalledExtensions().filter((item) => item.id !== record.id && item.path !== extensionPath),
+      record,
+    ]);
+  } catch (error) {
+    browserSession.removeExtension(record.id);
+    loadedExtensions.delete(record.id);
+    throw error;
+  }
+  return { ...record };
+});
+handle("extensions:remove", (event, extensionId) => {
+  const win = windowFrom(event);
+  if (win.__loomPrivate) throw new Error("Extensions can only be managed in the regular browser profile.");
+  const id = String(extensionId ?? "");
+  const record = loadedExtensions.get(id);
+  if (!record) return false;
+  session.fromPartition("persist:loom").removeExtension(id);
+  loadedExtensions.delete(id);
+  settings.setInstalledExtensions(settings.getInstalledExtensions().filter((item) => item.id !== id));
+  return true;
+});
 
 handle("settings:get", () => settingsSnapshot());
 handle("updates:status", () => updateController.getState());
