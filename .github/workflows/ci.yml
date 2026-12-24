@@ -157,10 +157,12 @@ jobs:
           node --check scripts/test-migration.mjs
           node --check scripts/test-browser-managers.mjs
           node --check scripts/test-updates.mjs
+          node --check scripts/test-studio-features.mjs
           node --check scripts/smoke.mjs
           npm run test:migration
           npm run test:browser-managers
           npm run test:updates
+          npm run test:studio
 
       - name: Type-check renderer
         run: npm run typecheck
