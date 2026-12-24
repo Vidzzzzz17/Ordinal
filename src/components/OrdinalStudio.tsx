@@ -15,7 +15,7 @@ type Props = {
   onToggleReadingMode: () => void; onCleanDuplicates: () => void;
   onFocusMode: (enabled: boolean) => void;
   onOpenPrivacy: () => void;
-  onSwitchWorkspace: (spaceId: string) => void;
+  onSwitchWorkspace: (spaceId: string, savedTabs: Array<{ url: string; title: string }>) => void;
   onRunWorkflow: (steps: Array<{ url: string; title: string }>) => void;
   onRestore: (tabs: Array<{ url: string; title: string }>) => void;
 };
@@ -78,14 +78,14 @@ export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTa
   const switchSpace = (item: Space) => {
     setSpaces(current => current.map(entry => entry.id === space ? { ...entry, tabs: pagesForCurrent() } : entry));
     setSpace(item.id);
-    onSwitchWorkspace(item.id);
+    onSwitchWorkspace(item.id, item.tabs);
   };
   const createSpace = () => {
     if (privateMode) return;
     const item = { id: crypto.randomUUID(), name: "Space " + (spaces.length + 1), tabs: [] };
     setSpaces(value => [...value.map(entry => entry.id === space ? { ...entry, tabs: pagesForCurrent() } : entry), item]);
     setSpace(item.id);
-    onSwitchWorkspace(item.id);
+    onSwitchWorkspace(item.id, []);
   };
   const createWorkflow = () => {
     if (privateMode) return;
