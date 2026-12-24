@@ -90,7 +90,7 @@ contextBridge.exposeInMainWorld("loom", {
     discover: () => invoke("migration:discover"),
     selectDiscovered: (profileIds) => invoke("migration:select-discovered", profileIds),
     select: () => invoke("migration:select"),
-    commit: (token) => invoke("migration:commit", token),
+    commit: (token, approvedSettings) => invoke("migration:commit", token, approvedSettings),
   },
   readingList: {
     list: (limit) => invoke("reading-list:list", limit),
