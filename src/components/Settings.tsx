@@ -14,7 +14,7 @@ import {
   Puzzle,
 } from "lucide-react";
 import type { MemoryNote, ModelsState, SettingsData, Skill } from "../types";
-import type { BrowserBookmark, BrowserExtension, BrowserImportPreview, DetectedBrowserProfile, UpdateState } from "../bridge";
+import type { BrowserBookmark, BrowserExtension, BrowserImportPreview, DetectedBrowserProfile, ReadingListItem, UpdateState } from "../bridge";
 import { allSkills } from "../lib/skills";
 import { HEAT_WEEKS, buildHeat, topHosts } from "../lib/stats";
 import { hostOf, timeAgo } from "../lib/util";
@@ -76,6 +76,7 @@ export function SettingsModal({
   const [importBusy, setImportBusy] = useState(false);
   const [importMessage, setImportMessage] = useState("");
   const [bookmarks, setBookmarks] = useState<BrowserBookmark[]>([]);
+  const [readingList, setReadingList] = useState<ReadingListItem[]>([]);
   const [bookmarkSearch, setBookmarkSearch] = useState("");
   const [editingBookmarkId, setEditingBookmarkId] = useState<string | null>(null);
   const [bookmarkTitleDraft, setBookmarkTitleDraft] = useState("");
@@ -100,6 +101,7 @@ export function SettingsModal({
     if (!window.loom) return;
     let alive = true;
     window.loom.bookmarks.list(5000).then(setBookmarks).catch(() => {});
+    if (!window.loom.private) window.loom.readingList.list(5000).then(setReadingList).catch(() => {});
     window.loom.extensions.list().then(setExtensions).catch((error) => setExtensionMessage(String((error as Error)?.message ?? error)));
     window.loom.permissions.list().then(setPermissionGrants).catch(() => {});
     window.loom.migration.discover().then((profiles) => { if (alive) setDetectedProfiles(profiles); }).catch(() => {});
@@ -243,8 +245,9 @@ export function SettingsModal({
       const result = await window.loom.migration.commit(importPreview.token);
       const saved = await window.loom.bookmarks.list(5000);
       setBookmarks(saved);
+      if (!window.loom.private) setReadingList(await window.loom.readingList.list(5000));
       setImportPreview(null);
-      setImportMessage(`Imported ${result.importedBookmarks} bookmarks and ${result.importedHistory} history entries. ${result.totalBookmarks} bookmarks are now saved on this device.`);
+      setImportMessage(`Imported ${result.importedBookmarks} bookmarks, ${result.importedHistory} history entries and ${result.importedReadingList} reading-list items. ${result.totalBookmarks} bookmarks and ${result.totalReadingList} reading-list items are now saved on this device.`);
       const history = await window.loom.history.list(400);
       setStats((previous) => previous ? { ...previous, pages: history.length, history: history.map(({ url, ts }) => ({ url, ts })) } : previous);
     } catch (error) {
@@ -792,7 +795,7 @@ export function SettingsModal({
                 {importPreview && (
                   <div className="settings-card">
                     <div className="setting-name">Ready to import · {importPreview.filename}</div>
-                    <div className="setting-desc full">{importPreview.bookmarks} bookmarks and {importPreview.history} history entries found{importPreview.sources?.length ? ` · detected ${[...new Set(importPreview.sources)].join(", ")}` : ""}. Existing entries are kept and duplicates are consolidated. Passwords, cookies, payment data, extensions and active sessions are not imported.</div>
+                    <div className="setting-desc full">{importPreview.bookmarks} bookmarks, {importPreview.history} history entries and {importPreview.readingList ?? 0} reading-list items found{importPreview.sources?.length ? ` · detected ${[...new Set(importPreview.sources)].join(", ")}` : ""}. Existing entries are kept and duplicates are consolidated. Passwords, cookies, payment data, extensions, active sessions, private windows and authentication tokens are not imported.</div>
                     <div className="setting-row">
                       <button type="button" className="btn btn-primary" disabled={importBusy} onClick={confirmBrowserImport}>Import selected data</button>
                       <button type="button" className="btn" disabled={importBusy} onClick={() => setImportPreview(null)}>Cancel</button>
@@ -815,7 +818,7 @@ export function SettingsModal({
                       <span className="memory-mark">↗</span>
                       <div style={{ minWidth: 0, flex: 1 }}>
                         {editingBookmarkId === bookmark.id ? <><input className="input" aria-label="Bookmark title" value={bookmarkTitleDraft} onChange={(event) => setBookmarkTitleDraft(event.target.value)} /><input className="input" aria-label="Bookmark address" value={bookmarkUrlDraft} onChange={(event) => setBookmarkUrlDraft(event.target.value)} /></> : <div className="memory-text">{bookmark.title || bookmark.url}</div>}
-                        <div className="memory-meta">{hostOf(bookmark.url)} · {bookmark.url}</div>
+                        <div className="memory-meta">{bookmark.folder ? `${bookmark.folder} · ` : ""}{hostOf(bookmark.url)} · {bookmark.url}</div>
                       </div>
                       {editingBookmarkId === bookmark.id ? (
                         <>
@@ -833,6 +836,26 @@ export function SettingsModal({
                   ))}
                   {bookmarks.length > 0 && bookmarks.filter((bookmark) => (bookmark.title + " " + bookmark.url).toLowerCase().includes(bookmarkSearch.trim().toLowerCase())).length === 0 && <div className="model-empty">No bookmarks match that search.</div>}
                 </div>
+                {!window.loom?.private && <div className="setting-row">
+                  <div className="setting-info">
+                    <div className="setting-name">Reading list · {readingList.length}</div>
+                    <div className="setting-desc">Articles imported from supported browser reading lists. Stored locally and kept separate from bookmarks.</div>
+                  </div>
+                  <button type="button" className="btn" onClick={async () => { try { setReadingList(await window.loom!.readingList.list(5000)); } catch (error) { setFlash(String((error as Error)?.message ?? error)); } }}>Refresh</button>
+                </div>}
+                {!window.loom?.private && <div className="memory-list">
+                  {readingList.length === 0 && <div className="model-empty">No reading-list items imported yet.</div>}
+                  {readingList.slice(0, 40).map((item) => <div className="memory-item" key={item.id}>
+                    <span className="memory-mark">{item.isRead ? "✓" : "↗"}</span>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className="memory-text">{item.title}</div>
+                      <div className="memory-meta">{item.isRead ? "Read" : "Unread"} · {hostOf(item.url)} · {item.url}</div>
+                    </div>
+                    <button type="button" className="btn" onClick={() => window.loom?.browser.openTab(item.url)}>Open</button>
+                    <button type="button" className="btn btn-quiet" aria-label={"Remove reading-list item " + item.title} onClick={async () => { try { await window.loom!.readingList.remove(item.id); setReadingList((current) => current.filter((entry) => entry.id !== item.id)); } catch (error) { setFlash(String((error as Error)?.message ?? error)); } }}><Trash2 size={12}/></button>
+                  </div>)}
+                  {readingList.length > 40 && <div className="model-empty">{readingList.length - 40} more items saved on this device.</div>}
+                </div>}
                 <div className="setting-row">
                   <div className="setting-info">
                     <div className="setting-name">Forget browsing history</div>
