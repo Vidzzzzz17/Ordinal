@@ -32,7 +32,7 @@ function parseBookmarksHtml(source) {
   let match;
   while ((match = tokens.exec(source)) && bookmarks.length < MAX_ENTRIES) {
     const token = match[0];
-    if (/^<\\/dl/i.test(token)) {
+    if (/^<\/dl/i.test(token)) {
       if (folders.length) folders.pop();
       continue;
     }
@@ -42,16 +42,16 @@ function parseBookmarksHtml(source) {
       continue;
     }
     if (/^<h3/i.test(token)) {
-      pendingFolder = decodeEntities(token.replace(/^<h3\\b[^>]*>/i, "").replace(/<\\/h3\\s*>$/i, "").replace(/<[^>]*>/g, "").trim()).slice(0, 120);
+      pendingFolder = decodeEntities(token.replace(/^<h3\b[^>]*>/i, "").replace(/<\/h3\s*>$/i, "").replace(/<[^>]*>/g, "").trim()).slice(0, 120);
       continue;
     }
-    const attrs = token.match(/^<a\\b([^>]*)>/i)?.[1] ?? "";
-    const body = token.replace(/^<a\\b[^>]*>/i, "").replace(/<\\/a\\s*>$/i, "");
-    const href = attrs.match(/\\bhref\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/i);
+    const attrs = token.match(/^<a\b([^>]*)>/i)?.[1] ?? "";
+    const body = token.replace(/^<a\b[^>]*>/i, "").replace(/<\/a\s*>$/i, "");
+    const href = attrs.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
     const url = safeUrl(decodeEntities(href?.[1] ?? href?.[2] ?? href?.[3]));
     if (!url) continue;
     const title = decodeEntities(body.replace(/<[^>]*>/g, "").trim()).slice(0, 300) || url;
-    const added = attrs.match(/\\badd_date\\s*=\\s*["']?(\\d+)/i);
+    const added = attrs.match(/\badd_date\s*=\s*["']?(\d+)/i);
     bookmarks.push({ url, title, addedAt: added ? Number(added[1]) * 1000 : null, folder: folders.join(" / ").slice(0, 500) || undefined });
   }
   return bookmarks;
