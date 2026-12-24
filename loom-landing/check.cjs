@@ -18,8 +18,16 @@ for (const route of routes) {
   if (route === "/vpn/") {
     assert.match(html, /does not have a built-in VPN/);
     assert.match(html, /https:\/\/protonvpn\.com\/free-vpn\/windows/);
-    assert.match(html, /https:\/\/protonvpn\.com\/free-vpn\/android/);
+    assert.match(html, /https:\/\/protonvpn\.com\/download/);
   }
+  if (route === "/apps/") assert.doesNotMatch(html, /Workspace Preview|undefined/);
+  if (route === "/download/") {
+    assert.match(html, /href="https:\/\/github\.com\/Vidzzzzz17\/Ordinal\/releases"/);
+    assert.match(html, /macOS/);
+    assert.match(html, /Windows/);
+    assert.doesNotMatch(html, /Android|0\.6\.0/);
+  }
+  assert.doesNotMatch(html, /github\.com\/vidit5791\/loom|workspace-preview|Workspace Preview/);
   for (const [, href] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
     const url = new URL(href, "https://ordinal.test" + route);
     if (url.origin !== "https://ordinal.test") continue;
