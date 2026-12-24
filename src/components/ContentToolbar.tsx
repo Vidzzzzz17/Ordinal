@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  Home,
   Bookmark,
   Ellipsis,
   Download,
@@ -30,6 +31,8 @@ interface ContentToolbarProps {
   onBack: () => void;
   onForward: () => void;
   onReload: () => void;
+  onHome: () => void;
+  homepageAvailable: boolean;
   onStop: () => void;
   onNavigate: (url: string) => void;
   onAsk: (text: string) => void;
@@ -53,6 +56,8 @@ export function ContentToolbar({
   onBack,
   onForward,
   onReload,
+  onHome,
+  homepageAvailable,
   onStop,
   onNavigate,
   onAsk,
@@ -77,7 +82,8 @@ export function ContentToolbar({
         <IconButton label="Forward" onClick={onForward} disabled={!tab.canForward}>
           <ArrowRight size={15} />
         </IconButton>
-        <IconButton label={tab.loading ? "Stop" : "Reload"} onClick={tab.loading ? onStop : onReload}>
+        <IconButton label="Home" onClick={onHome} disabled={!homepageAvailable}><Home size={14} /></IconButton>
+        <IconButton label={tab.loading ? "Stop" : "Reload"} onClick={tab.loading ? onStop : onReload>
           {tab.loading ? <X size={14} /> : <RotateCw size={13} />}
         </IconButton>
       </div>
