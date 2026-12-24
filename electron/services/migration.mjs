@@ -177,6 +177,7 @@ function parseFirefoxPreferences(source) {
   if (engine.includes("google")) prefs.searchEngine = "google";
   else if (engine.includes("duckduckgo")) prefs.searchEngine = "duckduckgo";
   else if (engine.includes("brave")) prefs.searchEngine = "brave";
+  else if (engine.includes("bing")) prefs.searchEngine = "bing";
   const parts = String(values.get("browser.startup.homepage") ?? "").split("|").map(safeUrl).filter(Boolean);
   if (parts[0]) prefs.homepage = parts[0];
   if (Number(values.get("browser.startup.page")) === 1 && parts.length) prefs.startupUrls = parts.slice(0, 10);
