@@ -19,10 +19,10 @@ contextBridge.exposeInMainWorld("loom", {
     close: () => invoke("window:close"),
     isMaximized: () => invoke("window:isMaximized"),
     onMaximized: (callback) => listen("window:maximized", callback),
-    openPrivate: () => invoke("window:newPrivate"),
+    openPrivate: () => invoke("window:newPrivate"),\n    openNew: () => invoke("window:new"),
   },
   app: {
-    info: () => invoke("app:info"),
+    info: () => invoke("app:info"),\n    openDefaultApps: () => invoke("app:openDefaultApps"),\n    quit: () => invoke("app:quit"),
   },
   updates: {
     status: () => invoke("updates:status"),
