@@ -312,7 +312,10 @@ export async function parseBrowserImportFiles(filePaths) {
     }
     for (const item of parsed.history) {
       const previous = history.get(item.url);
-      if (!previous || Number(item.ts) > Number(previous.ts)) history.set(item.url, item);
+      history.set(item.url, {
+        ...(previous && Number(previous.ts) > Number(item.ts) ? previous : item),
+        visitCount: Math.max(Number(previous?.visitCount) || 1, Number(item.visitCount) || 1),
+      });
     }
     for (const item of parsed.readingList ?? []) {
       if (!readingList.has(item.url) && readingList.size < MAX_ENTRIES) readingList.set(item.url, item);
