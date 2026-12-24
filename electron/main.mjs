@@ -844,6 +844,7 @@ handle("migration:discover", async (event) => {
       bookmarksAvailable: profile.files.some((file) => path.basename(file) === "Bookmarks"),
       historyAvailable: profile.files.some((file) => path.basename(file) === "History" || path.basename(file) === "places.sqlite"),
       readingListAvailable: profile.files.some((file) => path.basename(file) === "Bookmarks"),
+      preferencesAvailable: profile.files.some((file) => ["Preferences", "prefs.js"].includes(path.basename(file))),
     };
   });
 });
@@ -874,6 +875,7 @@ handle("migration:select-discovered", async (event, profileIds) => {
     bookmarks: parsed.bookmarks.length,
     history: parsed.history.length,
     readingList: parsed.readingList?.length ?? 0,
+    browserSettings: parsed.browserSettings ?? {},
     sources: profiles.map((profile) => profile.browser),
   };
 });
@@ -909,10 +911,11 @@ handle("migration:select", async (event) => {
     bookmarks: parsed.bookmarks.length,
     history: parsed.history.length,
     readingList: parsed.readingList?.length ?? 0,
+    browserSettings: parsed.browserSettings ?? {},
     sources: parsed.sources ?? [],
   };
 });
-handle("migration:commit", (_event, token) => {
+handle("migration:commit", (_event, token, approvedSettings = {}) => {
   const key = String(token ?? "");
   const staged = pendingBrowserImports.get(key);
   if (!staged || Date.now() - staged.createdAt > 10 * 60 * 1000) {
@@ -920,7 +923,21 @@ handle("migration:commit", (_event, token) => {
     throw new Error("This import preview expired. Select the export file again.");
   }
   pendingBrowserImports.delete(key);
-  return store.importBrowserData(staged.parsed);
+  const available = staged.parsed.browserSettings ?? {};
+  const patch = {};
+  if (approvedSettings.searchEngine === true && ["google", "duckduckgo", "brave"].includes(available.searchEngine)) patch.searchEngine = available.searchEngine;
+  if (approvedSettings.homepage === true && typeof available.homepage === "string") patch.homepage = available.homepage;
+  if (approvedSettings.startupUrls === true && Array.isArray(available.startupUrls)) patch.startupUrls = available.startupUrls;
+  const appliedSettings = Object.keys(patch).length ? settings.setPreference(patch) : undefined;
+  const imported = store.importBrowserData(staged.parsed);
+  return {
+    ...imported,
+    appliedSettings: appliedSettings ? {
+      ...(patch.searchEngine ? { searchEngine: appliedSettings.searchEngine } : {}),
+      ...(patch.homepage ? { homepage: appliedSettings.homepage } : {}),
+      ...(patch.startupUrls ? { startupUrls: appliedSettings.startupUrls } : {}),
+    } : {},
+  };
 });
 handle("reading-list:list", (event, limit) => {
   const win = windowFrom(event);
