@@ -21,13 +21,14 @@ type Props = {
   onDeleteWorkspace: (spaceId: string) => void;
   onRunWorkflow: (steps: Array<{ url: string; title: string }>) => void;
   onRestore: (tabs: Array<{ url: string; title: string }>) => void;
+  recentlyClosedTabs: string[]; onRestoreClosed: (url: string) => void;
 };
 const read = <T,>(key: string, fallback: T): T => {
   try { const value = localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; }
   catch { return fallback; }
 };
 
-export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateMode, onSelectTab, onOpenUrl, onAsk, onCompare, onToggleSplit, splitEnabled, onToggleReadingMode, onCleanDuplicates, onFocusMode, onOpenPrivacy, onSwitchWorkspace, onDeleteWorkspace, onRunWorkflow, onRestore }: Props) {
+export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateMode, onSelectTab, onOpenUrl, onAsk, onCompare, onToggleSplit, splitEnabled, onToggleReadingMode, onCleanDuplicates, onFocusMode, onOpenPrivacy, onSwitchWorkspace, onDeleteWorkspace, onRunWorkflow, onRestore, recentlyClosedTabs, onRestoreClosed }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState(false);
@@ -140,6 +141,12 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
           <i/><span><b>{tab.title || "New tab"}</b><small>{tab.url || "Ordinal task"}</small></span>
         </button>)}</div>
       </div>
+      {recentlyClosedTabs.length > 0 && <div className="ordinal-studio-section">
+        <div className="ordinal-studio-label">RECENTLY CLOSED <span>{recentlyClosedTabs.length}</span></div>
+        <div className="ordinal-tab-list">{[...recentlyClosedTabs].reverse().map((url, index) => <button key={url + index} onClick={() => onRestoreClosed(url)} title="Restore closed tab">
+          <i/><span><b>{(() => { try { return new URL(url).hostname; } catch { return url; } })()}</b><small>{url}</small></span>
+        </button>)}</div>
+      </div>}
       {recalled.length > 0 && <div className="ordinal-studio-section">
         <div className="ordinal-studio-label">ORDINAL RECALL <span>{recalled.length}</span></div>
         <div className="ordinal-tab-list">{recalled.map((item, index) => <button key={item.url + index} onClick={() => onOpenUrl(item.url)}>
