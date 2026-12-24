@@ -42,10 +42,11 @@ export interface BrowserImportPreview {
 
 export interface DetectedBrowserProfile {
   id: string;
-  browser: "Chrome" | "Edge" | "Firefox" | "Brave" | "Arc";
+  browser: "Chrome" | "Edge" | "Firefox" | "Brave" | "Arc" | "Opera" | "Vivaldi";
   profileName: string;
   bookmarksAvailable: boolean;
   historyAvailable: boolean;
+  readingListAvailable?: boolean;
 }
 
 export interface BrowserBookmark {
