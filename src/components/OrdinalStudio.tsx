@@ -7,6 +7,7 @@ type Saved = { id: string; name: string; tabs: Array<{ url: string; title: strin
 type Space = { id: string; name: string; tabs: Array<{ url: string; title: string }> };
 type Workflow = { id: string; name: string; steps: Array<{ url: string; title: string }> };
 type Props = {
+  activeSpaceId: string;
   tabs: Tab[]; history: HistoryEntry[]; activeId: string; privateMode: boolean;
   onSelectTab: (id: string) => void; onOpenUrl: (url: string) => void;
   onAsk: (prompt: string, usePage: boolean) => void;
@@ -25,14 +26,14 @@ const read = <T,>(key: string, fallback: T): T => {
   catch { return fallback; }
 };
 
-export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTab, onOpenUrl, onAsk, onCompare, onToggleSplit, splitEnabled, onToggleReadingMode, onCleanDuplicates, onFocusMode, onOpenPrivacy, onSwitchWorkspace, onDeleteWorkspace, onRunWorkflow, onRestore }: Props) {
+export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateMode, onSelectTab, onOpenUrl, onAsk, onCompare, onToggleSplit, splitEnabled, onToggleReadingMode, onCleanDuplicates, onFocusMode, onOpenPrivacy, onSwitchWorkspace, onDeleteWorkspace, onRunWorkflow, onRestore }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState(false);
   const [context, setContext] = useState(false);
   const [readingMode, setReadingMode] = useState(false);
   const [spaces, setSpaces] = useState<Space[]>(() => privateMode ? [{ id: "default", name: "Private", tabs: [] }] : read("ordinal.spaces.v2", [{ id: "default", name: "Everyday", tabs: [] }]));
-  const [space, setSpace] = useState("default");
+  const [space, setSpace] = useState(activeSpaceId);
   const [groups, setGroups] = useState<Saved[]>(() => privateMode ? [] : read("ordinal.groups.v1", []));
   const [sessions, setSessions] = useState<Saved[]>(() => privateMode ? [] : read("ordinal.sessions.v1", []));
   const [workflows, setWorkflows] = useState<Workflow[]>(() => privateMode ? [] : read("ordinal.workflows.v1", []));
@@ -45,14 +46,16 @@ export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTa
   const filtered = useMemo(() => tabs.filter(tab => (tab.title + " " + tab.url).toLowerCase().includes(query.toLowerCase())), [tabs, query]);
   const recalled = useMemo(() => history.filter(item => (item.title + " " + item.url).toLowerCase().includes(query.toLowerCase())).slice(0, 5), [history, query]);
 
+  useEffect(() => { setSpace(activeSpaceId); }, [activeSpaceId]);
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.spaces.v2", JSON.stringify(spaces)); }, [spaces, privateMode]);
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.workflows.v1", JSON.stringify(workflows)); }, [workflows, privateMode]);
   useEffect(() => {
     if (privateMode) return;
     if (!didHydrateSpaces.current) {
       didHydrateSpaces.current = true;
-      const initial = spaces.find(item => item.id === space);
-      if (initial?.tabs.length) {
+      const initial = spaces.find(item => item.id === space) ?? spaces[0];
+      if (initial) {
+        if (initial.id !== space) setSpace(initial.id);
         onSwitchWorkspace(initial.id, normalizeWorkflowSteps(initial.tabs));
         return;
       }
