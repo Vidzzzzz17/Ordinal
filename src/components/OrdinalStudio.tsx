@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Archive, BookOpen, Focus, Layers3, Lightbulb, Plus, Search, Sparkles, X } from "lucide-react";
 import type { HistoryEntry, Tab } from "../types";
 import { normalizeWorkflowSteps } from "../lib/workflows";
+import { PeekPreview } from "./PeekPreview";
 
 type Saved = { id: string; name: string; tabs: Array<{ url: string; title: string }> };
 type Space = { id: string; name: string; tabs: Array<{ url: string; title: string }> };
@@ -40,6 +41,7 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
   const [workflowName, setWorkflowName] = useState("");
   const [pendingWorkflow, setPendingWorkflow] = useState<Workflow | null>(null);
   const [light, setLight] = useState(() => localStorage.getItem("ordinal.light") !== "off");
+  const [peekTab, setPeekTab] = useState<Tab | null>(null);
   const didHydrateSpaces = useRef(false);
   const active = tabs.find(tab => tab.id === activeId);
   const web = tabs.filter(tab => tab.kind === "web");
@@ -180,6 +182,7 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
       {pendingWorkflow && <div className="ordinal-workflow-confirm" role="dialog" aria-modal="true" aria-label="Approve workflow">
         <div className="ordinal-workflow-card"><div className="ordinal-studio-label">USER APPROVAL REQUIRED</div><h3>{pendingWorkflow.name}</h3><p>This workflow only opens the following pages in new tabs. It will not click controls, submit forms, send messages, or make purchases.</p><ol>{pendingWorkflow.steps.map((step,index)=><li key={step.url+index}><b>{step.title}</b><small>{step.url}</small></li>)}</ol><div><button onClick={() => setPendingWorkflow(null)}>Cancel</button><button className="active" onClick={() => { onRunWorkflow(normalizeWorkflowSteps(pendingWorkflow.steps)); setPendingWorkflow(null); }}>Approve &amp; run</button></div></div>
       </div>}
+      {peekTab && <PeekPreview tab={peekTab} onClose={() => setPeekTab(null)} onOpen={() => { onOpenUrl(peekTab.url); setPeekTab(null); }}/ >}
       <footer className="ordinal-studio-foot"><span>⌘ Universal search</span><span>{privateMode ? "Private session" : "Saved locally"}</span></footer>
     </section>}
   </>;
