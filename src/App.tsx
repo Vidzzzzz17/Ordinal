@@ -430,16 +430,16 @@ export default function App() {
         return;
       }
       if (chat.thread.id === threadId && !chat.busy) chat.startNew();
-      if (remaining.length === 0) {
-        const fresh = makeTaskTab(privateMode ? undefined : chat.thread.id, activeSpaceIdRef.current);
-        setTabs([fresh]);
+      const workspaceId = activeSpaceIdRef.current;
+      const remainingWorkspace = remaining.filter((tab) => (tab.workspaceId ?? "default") === workspaceId);
+      if (remainingWorkspace.length === 0) {
+        const fresh = makeTaskTab(privateMode ? undefined : chat.thread.id, workspaceId);
+        setTabs([...remaining, fresh]);
         setActiveId(fresh.id);
         return;
       }
       setTabs(remaining);
-      if (!remaining.some((tab) => tab.id === activeIdRef.current)) {
-        setActiveId(remaining[remaining.length - 1].id);
-      }
+      if (!remainingWorkspace.some((tab) => tab.id === activeIdRef.current)) setActiveId(remainingWorkspace[remainingWorkspace.length - 1].id);
     },
     [chat, privateMode],
   );
