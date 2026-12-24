@@ -16,7 +16,8 @@
     "test:migration": "node scripts/test-migration.mjs",
     "test:browser-managers": "node scripts/test-browser-managers.mjs",
     "test:updates": "node scripts/test-updates.mjs",
-    "test:studio": "node scripts/test-studio-features.mjs"
+    "test:studio": "node scripts/test-studio-features.mjs",
+    "test:workflows": "node --experimental-strip-types scripts/test-workflows.mjs"
   },
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3",
