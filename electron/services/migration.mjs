@@ -149,7 +149,40 @@ function dedupe(bookmarks, history) {
     history: [...historyMap.values()].slice(0, MAX_ENTRIES),
   };
 }
-function parseJson(source) {
+
+function normalizeBrowserPreferences(data) {
+  const prefs = {};
+  const provider = data?.default_search_provider_data?.template_url_data ?? data?.default_search_provider ?? {};
+  const text = [provider.short_name, provider.name, provider.keyword, provider.url, provider.search_url].filter(Boolean).join(" ").toLowerCase();
+  if (text.includes("google")) prefs.searchEngine = "google";
+  else if (text.includes("duckduckgo")) prefs.searchEngine = "duckduckgo";
+  else if (text.includes("brave")) prefs.searchEngine = "brave";
+  const homepage = safeUrl(data?.homepage ?? data?.homepage_url);
+  if (homepage) prefs.homepage = homepage;
+  const startup = data?.session ?? data?.startup ?? {};
+  const raw = Array.isArray(startup.startup_urls) ? startup.startup_urls : Array.isArray(data?.startup_urls) ? data.startup_urls : [];
+  prefs.startupUrls = [...new Set(raw.map(safeUrl).filter(Boolean))].slice(0, 10);
+  if (startup.restore_on_startup === 4 && !prefs.startupUrls.length && homepage) prefs.startupUrls = [homepage];
+  return Object.fromEntries(Object.entries(prefs).filter(([k,v]) => k === "startupUrls" ? v.length > 0 : Boolean(v)));
+}
+function parseFirefoxPreferences(source) {
+  const values = new Map();
+  const re = /user_pref\("([^"]+)",\s*("(?:\\.|[^"\\])*")\s*\)/g;
+  for (const match of String(source ?? "").matchAll(re)) {
+    try { values.set(match[1], JSON.parse(match[2])); } catch {}
+  }
+  const prefs = {};
+  const engine = String(values.get("browser.search.defaultenginename") ?? "").toLowerCase();
+  if (engine.includes("google")) prefs.searchEngine = "google";
+  else if (engine.includes("duckduckgo")) prefs.searchEngine = "duckduckgo";
+  else if (engine.includes("brave")) prefs.searchEngine = "brave";
+  const parts = String(values.get("browser.startup.homepage") ?? "").split("|").map(safeUrl).filter(Boolean);
+  if (parts[0]) prefs.homepage = parts[0];
+  if (Number(values.get("browser.startup.page")) === 1 && parts.length) prefs.startupUrls = parts.slice(0, 10);
+  return prefs;
+}
+
+function parseJson(source, filename = "") {
   let data;
   try { data = JSON.parse(source); }
   catch { throw new Error("Unsupported file. Choose a browser Bookmarks JSON, history JSON, or HTML export."); }
@@ -169,7 +202,7 @@ function parseJson(source) {
   } else {
     throw new Error("The selected JSON file does not contain browser data.");
   }
-  return { ...dedupe(bookmarks, history), readingList: [...new Map(readingList.map(item => [item.url, item])).values()].slice(0, MAX_ENTRIES) };
+  return { ...dedupe(bookmarks, history), readingList: [...new Map(readingList.map(item => [item.url, item])).values()].slice(0, MAX_ENTRIES), browserSettings: String(filename).toLowerCase() === "preferences" ? normalizeBrowserPreferences(data) : {} };
 }
 function tableExists(db, name) {
   return Boolean(db.prepare("SELECT 1 AS found FROM sqlite_master WHERE type='table' AND name=?").get(name));
@@ -252,14 +285,10 @@ export function parseBrowserImport(source, filename = "browser-export.json") {
   if (Buffer.byteLength(text, "utf8") > MAX_FILE_BYTES) throw new Error("The selected file exceeds the 25 MB import limit.");
   const lower = String(filename).toLowerCase();
   let parsed;
-  if (lower.endsWith(".html") || lower.endsWith(".htm") || /<!doctype netscape-bookmark-file|<title>bookmarks/i.test(text.slice(0, 4096))) {
-    parsed = dedupe(parseBookmarksHtml(text), []);
-  } else {
-    parsed = parseJson(text);
-  }
-  if (!parsed.bookmarks.length && !parsed.history.length && !(parsed.readingList?.length)) {
-    throw new Error("No supported bookmarks or history entries were found in this file.");
-  }
+  if (lower === "prefs.js") parsed = { bookmarks: [], history: [], readingList: [], browserSettings: parseFirefoxPreferences(text) };
+  else if (lower.endsWith(".html") || lower.endsWith(".htm") || /<!doctype netscape-bookmark-file|<title>bookmarks/i.test(text.slice(0, 4096))) parsed = { ...dedupe(parseBookmarksHtml(text), []), readingList: [], browserSettings: {} };
+  else parsed = parseJson(text, lower);
+  if (!parsed.bookmarks.length && !parsed.history.length && !(parsed.readingList?.length) && !Object.keys(parsed.browserSettings ?? {}).length) throw new Error("No supported browser data or preferences were found in this file.");
   return parsed;
 }
 
@@ -304,6 +333,7 @@ export async function parseBrowserImportFiles(filePaths) {
   const bookmarks = new Map();
   const history = new Map();
   const readingList = new Map();
+  let browserSettings = {};
   const sources = [];
   for (const filePath of filePaths) {
     const parsed = await parseBrowserImportFile(filePath);
@@ -320,13 +350,14 @@ export async function parseBrowserImportFiles(filePaths) {
     for (const item of parsed.readingList ?? []) {
       if (!readingList.has(item.url) && readingList.size < MAX_ENTRIES) readingList.set(item.url, item);
     }
+    browserSettings = { ...browserSettings, ...(parsed.browserSettings ?? {}) };
     if (parsed.browser) sources.push(parsed.browser);
   }
   const merged = { bookmarks: [...bookmarks.values()], history: [...history.values()] };
-  if (!merged.bookmarks.length && !merged.history.length && !readingList.size) {
+  if (!merged.bookmarks.length && !merged.history.length && !readingList.size && !Object.keys(browserSettings).length) {
     throw new Error("No supported browser data was found in the selected files.");
   }
-  return { ...merged, readingList: [...readingList.values()], sources };
+  return { ...merged, readingList: [...readingList.values()], browserSettings, sources };
 }
 export const IMPORT_LIMITS = Object.freeze({
   maxEntries: MAX_ENTRIES,
