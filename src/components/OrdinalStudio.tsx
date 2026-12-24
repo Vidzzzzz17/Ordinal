@@ -126,6 +126,8 @@ export function OrdinalStudio({ tabs, history, activeId, privateMode, onSelectTa
         {web.length > 1 && <button className="ordinal-ai-action" onClick={() => onCompare("Compare my open tabs: summarize shared themes, meaningful differences, and which source is most useful. Cite the source tab for each point.")}>
           <Layers3 size={15}/>Compare open tabs <Sparkles size={13}/>
         </button>}
+        <button className="ordinal-ai-action" onClick={() => onAsk("Help me draft a concise email or message based on the active page. Ask me for the recipient and tone if they are missing.", context)}><Sparkles size={15}/>Writing assistant</button>
+        <button className="ordinal-ai-action" onClick={onOpenPrivacy}><Focus size={15}/>Privacy controls</button>
       </div>
       <footer className="ordinal-studio-foot"><span>⌘ Universal search</span><span>{privateMode ? "Private session" : "Saved locally"}</span></footer>
     </section>}
