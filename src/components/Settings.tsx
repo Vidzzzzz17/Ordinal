@@ -795,7 +795,7 @@ export function SettingsModal({
                 {importPreview && (
                   <div className="settings-card">
                     <div className="setting-name">Ready to import · {importPreview.filename}</div>
-                    <div className="setting-desc full">{importPreview.bookmarks} bookmarks, {importPreview.history} history entries and {importPreview.readingList ?? 0} reading-list items found{importPreview.sources?.length ? ` · detected ${[...new Set(importPreview.sources)].join(", ")}` : ""}. Existing entries are kept and duplicates are consolidated. Passwords, cookies, payment data, extensions, active sessions, private windows and authentication tokens are not imported.</div>
+                    <div className="setting-desc full">{importPreview.bookmarks} bookmarks, {importPreview.history} history entries and {importPreview.readingList ?? 0} reading-list items found{importPreview.sources?.length ? ` · detected ${[...new Set(importPreview.sources)].join(", ")}` : ""}. Existing entries are kept and duplicates are consolidated. Passwords, cookies, payment data, autofill, extensions, active sessions, private windows and authentication tokens are not imported. Source browser files are read-only; imported data stays on this device.</div>
                     <div className="setting-row">
                       <button type="button" className="btn btn-primary" disabled={importBusy} onClick={confirmBrowserImport}>Import selected data</button>
                       <button type="button" className="btn" disabled={importBusy} onClick={() => setImportPreview(null)}>Cancel</button>
