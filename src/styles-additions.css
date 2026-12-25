@@ -991,3 +991,7 @@
 .ordinal-permission-manager article b{font-size:11px;overflow-wrap:anywhere}
 .ordinal-permission-manager article small{font-size:10px;opacity:.6}
 .ordinal-permission-manager button{border:1px solid var(--line);border-radius:7px;padding:6px 9px;background:transparent;color:inherit;font-size:10px;cursor:pointer;flex-shrink:0}
+
+
+/* Pinned tabs: compact pin affordance, matching the existing tab-pill language. */
+.tab-pill-pin{display:grid;place-items:center;width:18px;height:20px;flex:none;border:0;border-radius:5px;background:transparent;color:var(--ink-3);opacity:0;cursor:pointer;transition:opacity .14s,background .14s,color .14s}.tab-pill:hover .tab-pill-pin,.tab-pill.is-pinned .tab-pill-pin,.tab-pill:focus-within .tab-pill-pin{opacity:.72}.tab-pill-pin:hover{background:var(--hover);color:var(--ink);opacity:1!important}.tab-pill.is-pinned .tab-pill-pin{color:var(--accent);opacity:.9}.tab-pill.is-pinned{border-color:color-mix(in srgb,var(--accent) 24%,var(--line))}@media(prefers-reduced-motion:reduce){.tab-pill-pin{transition:none}}
