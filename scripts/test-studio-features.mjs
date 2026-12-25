@@ -97,4 +97,11 @@ assert.match(studio, /text\/markdown;charset=utf-8/);
 assert.match(studio, /RESEARCH COLLECTIONS/);
 assert.ok(studio.includes("onCompare(\"Create a source-grounded research brief"));
 assert.match(styles, /ordinal-collection-row/);
+// Cross-tab research only includes pages explicitly selected by the user.
+assert.match(studio, /selectedSourceIds/);
+assert.match(studio, /selectedSources\.length === 0/);
+assert.match(studio, /Research selected sources/);
+assert.match(studio, /Compare only the research sources I selected/);
+assert.match(studio, /disabled=\{privateMode \|\| tab\.kind !== "web"\}/);
+assert.match(styles, /ordinal-source-row/);
 console.log("ORDINAL STUDIO FEATURE REGRESSION TESTS OK");
