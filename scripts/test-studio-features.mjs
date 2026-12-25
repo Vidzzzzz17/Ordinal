@@ -104,4 +104,12 @@ assert.match(studio, /Research selected sources/);
 assert.match(studio, /Compare only the research sources I selected/);
 assert.match(studio, /disabled=\{privateMode \|\| tab\.kind !== "web"\}/);
 assert.match(styles, /ordinal-source-row/);
+// Research Canvas persists locally, keeps explicit source links, and stays out of private windows.
+assert.ok(studio.includes("ordinal.research-notes.v1"));
+assert.ok(studio.includes("privateMode ? []"));
+assert.ok(studio.includes("createResearchNote"));
+assert.ok(studio.includes("attachSelectedResearchSources"));
+assert.ok(studio.includes("exportResearchNote"));
+assert.ok(studio.includes("RESEARCH CANVAS"));
+assert.ok(studio.includes("Private windows do not access or save them"));
 console.log("ORDINAL STUDIO FEATURE REGRESSION TESTS OK");
