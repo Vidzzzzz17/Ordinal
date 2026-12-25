@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  Home,
+  Bookmark,
   Ellipsis,
+  Download,
   Globe,
   Lock,
   RotateCw,
@@ -10,6 +13,8 @@ import {
   Settings2,
   ShieldCheck,
   ShieldOff,
+  Volume2,
+  VolumeX,
   Sparkles,
   X,
 } from "lucide-react";
@@ -28,12 +33,19 @@ interface ContentToolbarProps {
   onBack: () => void;
   onForward: () => void;
   onReload: () => void;
+  onHome: () => void;
+  homepageAvailable: boolean;
   onStop: () => void;
   onNavigate: (url: string) => void;
   onAsk: (text: string) => void;
   onAskPage: () => void;
   onOpenSettings: () => void;
   onNewPrivate: () => void;
+  onOpenDownloads: () => void;
+  onOpenWhatsNew: () => void;
+  isBookmarked: boolean;
+  onToggleBookmark: () => void;
+  onToggleMute: () => void;
 }
 
 export function ContentToolbar({
@@ -47,12 +59,19 @@ export function ContentToolbar({
   onBack,
   onForward,
   onReload,
+  onHome,
+  homepageAvailable,
   onStop,
   onNavigate,
   onAsk,
   onAskPage,
   onOpenSettings,
   onNewPrivate,
+  onOpenDownloads,
+  onOpenWhatsNew,
+  isBookmarked,
+  onToggleBookmark,
+  onToggleMute,
 }: ContentToolbarProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -67,6 +86,7 @@ export function ContentToolbar({
         <IconButton label="Forward" onClick={onForward} disabled={!tab.canForward}>
           <ArrowRight size={15} />
         </IconButton>
+        <IconButton label="Home" onClick={onHome} disabled={!homepageAvailable}><Home size={14} /></IconButton>
         <IconButton label={tab.loading ? "Stop" : "Reload"} onClick={tab.loading ? onStop : onReload}>
           {tab.loading ? <X size={14} /> : <RotateCw size={13} />}
         </IconButton>
@@ -83,6 +103,30 @@ export function ContentToolbar({
       />
 
       <div className="ct-actions">
+        {tab.kind === "web" && (
+          <button
+            type="button"
+            className={`ask-btn ${tab.audioMuted ? "is-on" : ""}`}
+            aria-label={tab.audioMuted ? "Unmute this tab" : "Mute this tab"}
+            title={tab.audioMuted ? "Unmute this tab" : tab.audioPlaying ? "Mute this tab" : "Mute tab audio"}
+            onClick={onToggleMute}
+          >
+            {tab.audioMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+            <span>{tab.audioMuted ? "Muted" : "Mute"}</span>
+          </button>
+        )}
+        {!privateMode && tab.kind === "web" && /^https?:\/\//i.test(tab.url) && (
+          <button
+            type="button"
+            className={`ask-btn ${isBookmarked ? "is-on" : ""}`}
+            aria-label={isBookmarked ? "Remove bookmark" : "Bookmark this page"}
+            title={isBookmarked ? "Remove bookmark" : "Bookmark this page"}
+            onClick={onToggleBookmark}
+          >
+            <Bookmark size={12} fill={isBookmarked ? "currentColor" : "none"} />
+            <span>{isBookmarked ? "Saved" : "Save"}</span>
+          </button>
+        )}
         {siteProtection && (
           <button
             type="button"
@@ -122,6 +166,27 @@ export function ContentToolbar({
                 >
                   <ShieldCheck size={14} /> New private window
                   <Kbd>{modKey()}⇧N</Kbd>
+                </button>
+                <button
+                  type="button"
+                  className="menu-row"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenDownloads();
+                  }}
+                >
+                  <Download size={14} /> Downloads
+                  <Kbd>Ctrl J</Kbd>
+                </button>
+                <button
+                  type="button"
+                  className="menu-row"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenWhatsNew();
+                  }}
+                >
+                  <Sparkles size={14} /> What’s new
                 </button>
                 <button
                   type="button"
@@ -213,7 +278,7 @@ function Omnibox({
     if (!privateMode) {
       items.push({
         id: "ask",
-        label: `Ask Loom — “${value.trim().slice(0, 60)}”`,
+        label: `Ask Ordinal — “${value.trim().slice(0, 60)}”`,
         sub: "in a task with this page",
         icon: <Sparkles size={14} />,
         run: () => onAsk(value.trim()),
@@ -248,7 +313,7 @@ function Omnibox({
         ref={inputRef}
         className="omnibox-input"
         value={focused ? value : tab.kind === "web" ? displayUrl(tab.url) : ""}
-        placeholder={privateMode ? "Search privately or enter an address" : "Search, enter a website, or ask Loom"}
+        placeholder={privateMode ? "Search privately or enter an address" : "Search, enter a website, or ask Ordinal"}
         spellCheck={false}
         onFocus={() => {
           setFocused(true);

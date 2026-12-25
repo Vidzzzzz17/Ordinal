@@ -7,7 +7,15 @@ import { ElectronBlocker, parseFilters } from "@ghostery/adblocker-electron";
 import * as ai from "./services/ai.mjs";
 import * as settings from "./services/settings.mjs";
 import * as store from "./services/store.mjs";
+import { listPermissionGrants, revokePermissionGrant } from "./services/site-permissions.mjs";
+import * as passport from "./services/passport.mjs";
+import { parseBrowserImportFiles, IMPORT_LIMITS } from "./services/migration.mjs";
+import { discoverInstalledBrowserProfiles } from "./services/browser-discovery.mjs";
 import { initializeSecureStorage, migrateLegacyJsonFile, readEncryptedJson } from "./services/secure-json.mjs";
+import electronUpdater from "electron-updater";
+import { createUpdateController } from "./services/update-controller.mjs";
+
+const { autoUpdater } = electronUpdater;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isSmoke = process.env.LOOM_SMOKE === "1";
@@ -29,11 +37,119 @@ const siteAllowlistBySession = new Map();
 const siteFilterIdsBySession = new Map();
 const permissionGrantsBySession = new WeakMap();
 const privacyHeadersConfigured = new WeakSet();
+const downloadSessions = new WeakSet();
+const downloadRecords = new Map();
+const downloadItems = new Map();
+const MAX_DOWNLOAD_RECORDS = 100;
+const loadedExtensions = new Map();
+
+function publishDownloadRecord(win, record) {
+  if (win && !win.isDestroyed()) win.webContents.send("browser:download-event", { ...record });
+}
+function publishUpdateState(state) {
+  for (const win of windows) {
+    if (!win.isDestroyed()) win.webContents.send("updates:status", { ...state });
+  }
+}
+
+const updateController = createUpdateController({
+  updater: autoUpdater,
+  appVersion: app.getVersion(),
+  platform: process.platform,
+  isPackaged: app.isPackaged,
+  publish: publishUpdateState,
+});
+
+async function checkForUpdates() {
+  return updateController.check();
+}
+
+const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+let updateCheckInterval = null;
+function startAutomaticUpdateChecks() {
+  if (!updateController.isSupported() || updateCheckInterval) return;
+  updateCheckInterval = setInterval(() => {
+    void checkForUpdates();
+  }, UPDATE_CHECK_INTERVAL_MS);
+  updateCheckInterval.unref?.();
+}
+
+function configureDownloads(browserSession) {
+  if (downloadSessions.has(browserSession)) return;
+  downloadSessions.add(browserSession);
+  browserSession.on("will-download", (event, item, sourceContents) => {
+    const host = sourceContents.hostWebContents;
+    const win = host ? BrowserWindow.fromWebContents(host) : null;
+    if (!win || win.isDestroyed()) {
+      event.preventDefault();
+      return;
+    }
+    item.pause();
+    const filename = path.basename(item.getFilename() || "download");
+    void dialog.showSaveDialog(win, { title: "Save download", defaultPath: filename })
+      .then(({ canceled, filePath }) => {
+        if (canceled || !filePath || item.isDone()) {
+          if (!item.isDone()) item.cancel();
+          return;
+        }
+        item.setSavePath(filePath);
+        item.resume();
+        const id = randomUUID();
+        const isPrivate = browsingSessions.get(browserSession) === true;
+        const record = {
+          id,
+          filename: path.basename(filePath),
+          savePath: filePath,
+          url: item.getURL(),
+          state: "started",
+          receivedBytes: item.getReceivedBytes(),
+          totalBytes: item.getTotalBytes(),
+          startedAt: Date.now(),
+        };
+        if (!isPrivate) {
+          downloadRecords.set(id, record);
+          downloadItems.set(id, item);
+          while (downloadRecords.size > MAX_DOWNLOAD_RECORDS) {
+            const oldest = downloadRecords.keys().next().value;
+            downloadRecords.delete(oldest);
+            downloadItems.delete(oldest);
+          }
+        }
+        const send = (state) => {
+          const payload = {
+            ...record,
+            state,
+            receivedBytes: item.getReceivedBytes(),
+            totalBytes: item.getTotalBytes(),
+            completedAt: state === "completed" ? Date.now() : undefined,
+          };
+          if (!isPrivate) downloadRecords.set(id, payload);
+          publishDownloadRecord(win, payload);
+        };
+        send("started");
+        item.on("updated", (_event, state) => send(state === "interrupted" ? "interrupted" : "progress"));
+        item.once("done", (_event, state) => {
+          send(state);
+          downloadItems.delete(id);
+        });
+      })
+      .catch((error) => {
+        console.error("DOWNLOAD DIALOG:", error);
+        if (!item.isDone()) item.cancel();
+      });
+  });
+}
+const pendingBrowserImports = new Map();
+const discoveredBrowserProfiles = new Map();
+// Core lists: general ads, privacy/tracking, and uBlock's broad network rules.
+// Keep annoyance/cookie-wall lists opt-in later; they can break site functionality.
 const AD_FILTER_LISTS = [
   "https://easylist.to/easylist/easylist.txt",
   "https://easylist.to/easylist/easyprivacy.txt",
+  "https://ublockorigin.github.io/uAssets/filters/filters.txt",
+  "https://ublockorigin.github.io/uAssets/filters/privacy.txt",
 ];
-const FILTER_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const FILTER_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 let adBlocker = null;
 let adBlockerPromise = null;
 const privateAdBlockers = new Map();
@@ -64,7 +180,7 @@ async function getAdBlocker(isPrivate, browserSession) {
     read: async (filePath) => {
       const stat = await fs.promises.stat(filePath);
       if (Date.now() - stat.mtimeMs > FILTER_CACHE_MAX_AGE_MS) {
-        throw new Error("Ad-blocking filter cache is older than seven days.");
+        throw new Error("Ad-blocking filter cache is older than 24 hours.");
       }
       return fs.promises.readFile(filePath);
     },
@@ -90,10 +206,26 @@ async function getAdBlocker(isPrivate, browserSession) {
       });
       return blocker;
     })
-    .catch((error) => {
-      if (isPrivate) privateAdBlockers.delete(browserSession);
-      else adBlockerPromise = null;
-      throw error;
+    .catch(async (error) => {
+      // If an update/download fails, keep the last known-good engine rather
+      // than silently dropping all protection while the user is offline.
+      try {
+        const cached = await fs.promises.readFile(cachePath);
+        const restored = ElectronBlocker.deserialize(cached);
+        if (isPrivate) {
+          const state = privateAdBlockers.get(browserSession) ?? {};
+          privateAdBlockers.set(browserSession, { ...state, blocker: restored, promise: Promise.resolve(restored) });
+        } else {
+          adBlocker = restored;
+        }
+        restored.on("request-blocked", () => { adBlockingCount += 1; });
+        adBlockingError = "Using the last saved filter set; an update will be retried on a later launch.";
+        return restored;
+      } catch {
+        if (isPrivate) privateAdBlockers.delete(browserSession);
+        else adBlockerPromise = null;
+        throw error;
+      }
     });
 
   if (isPrivate) privateAdBlockers.set(browserSession, { promise });
@@ -287,6 +419,10 @@ const PRIVATE_BLOCKED_CHANNELS = new Set([
   "memory:add", "memory:list", "memory:update", "memory:remove", "memory:clear",
   "projects:list", "projects:save", "projects:delete",
   "usage:add", "usage:list",
+  "passport:get", "passport:update", "passport:export", "passport:delete",
+  "migration:select", "migration:discover", "migration:select-discovered", "migration:commit",
+  "reading-list:list", "reading-list:remove",
+  "extensions:list", "extensions:install", "extensions:remove",
 ]);
 
 function safeHttpUrl(value) {
@@ -331,15 +467,34 @@ function backgroundForTheme() {
   return dark ? "#0a0a0a" : "#f2f2f0";
 }
 
+async function restoreInstalledExtensions(browserSession) {
+  for (const saved of settings.getInstalledExtensions()) {
+    if (loadedExtensions.has(saved.id)) continue;
+    try {
+      const extension = await browserSession.loadExtension(saved.path, { allowFileAccess: false });
+      loadedExtensions.set(extension.id, {
+        id: extension.id,
+        name: extension.name || saved.name,
+        version: extension.version || saved.version,
+        path: saved.path,
+      });
+    } catch (error) {
+      console.warn(`Could not restore extension "${saved.name}":`, error?.message ?? error);
+    }
+  }
+}
+
 async function createWindow({ private: isPrivate = false } = {}) {
   const privatePartition = isPrivate ? `loom-private-${randomUUID()}` : null;
   const browserPartition = privatePartition ?? "persist:loom";
   const browserSession = session.fromPartition(browserPartition);
+  if (!isPrivate) await restoreInstalledExtensions(browserSession);
   // Never hold the browser window hostage to a remote filter-list fetch. The
   // session starts immediately; protection becomes active as soon as the cached
   // or freshly downloaded engine is ready, and the UI reports its loading state.
   void applyAdBlocking(browserSession, settings.publicSettings().adBlockingEnabled, isPrivate);
   configureSitePermissions(browserSession);
+  configureDownloads(browserSession);
   configurePrivacyHeaders(browserSession);
   const win = new BrowserWindow({
     width: 1440,
@@ -489,6 +644,11 @@ handle("window:toggleMaximize", (event) => {
 });
 handle("window:close", (event) => windowFrom(event).close());
 handle("window:isMaximized", (event) => windowFrom(event).isMaximized());
+handle("window:new", async () => {
+  const win = await createWindow();
+  if (!isSmoke) win.show();
+  return true;
+});
 handle("window:newPrivate", async () => {
   const win = await createWindow({ private: true });
   if (!isSmoke) win.show();
@@ -501,7 +661,90 @@ handle("app:info", (event) => ({
   private: Boolean(windowFrom(event).__loomPrivate),
 }));
 
+handle("app:openDefaultApps", async () => {
+  const target = process.platform === "win32" ? "ms-settings:defaultapps" : "x-apple.systempreferences:com.apple.preference.general";
+  await shell.openExternal(target);
+  return true;
+});
+handle("app:quit", () => app.quit());
+
+handle("extensions:list", (event) => {
+  if (windowFrom(event).__loomPrivate) return [];
+  return [...loadedExtensions.values()].map((entry) => ({ ...entry }));
+});
+handle("extensions:install", async (event) => {
+  const win = windowFrom(event);
+  if (win.__loomPrivate) throw new Error("Extensions can only be managed in the regular browser profile.");
+  if (loadedExtensions.size >= 30) throw new Error("Ordinal supports up to 30 installed extensions.");
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: "Choose an unpacked Chromium extension folder",
+    properties: ["openDirectory"],
+  });
+  if (canceled || !filePaths?.[0]) return null;
+  const extensionPath = await fs.promises.realpath(filePaths[0]);
+  const stat = await fs.promises.stat(extensionPath);
+  if (!stat.isDirectory()) throw new Error("Choose an extension folder.");
+  const manifestPath = path.join(extensionPath, "manifest.json");
+  let manifest;
+  try {
+    manifest = JSON.parse(await fs.promises.readFile(manifestPath, "utf8"));
+  } catch {
+    throw new Error("That folder does not contain a valid manifest.json.");
+  }
+  if (![2, 3].includes(manifest?.manifest_version) || typeof manifest?.name !== "string" || typeof manifest?.version !== "string") {
+    throw new Error("Choose a valid Chromium extension with a supported manifest.");
+  }
+  const browserSession = session.fromPartition("persist:loom");
+  const extension = await browserSession.loadExtension(extensionPath, { allowFileAccess: false });
+  const record = {
+    id: extension.id,
+    name: extension.name || manifest.name,
+    version: extension.version || manifest.version,
+    path: extensionPath,
+  };
+  loadedExtensions.set(record.id, record);
+  try {
+    settings.setInstalledExtensions([
+      ...settings.getInstalledExtensions().filter((item) => item.id !== record.id && item.path !== extensionPath),
+      record,
+    ]);
+  } catch (error) {
+    browserSession.removeExtension(record.id);
+    loadedExtensions.delete(record.id);
+    throw error;
+  }
+  return { ...record };
+});
+handle("extensions:remove", (event, extensionId) => {
+  const win = windowFrom(event);
+  if (win.__loomPrivate) throw new Error("Extensions can only be managed in the regular browser profile.");
+  const id = String(extensionId ?? "");
+  const record = loadedExtensions.get(id);
+  if (!record) return false;
+  session.fromPartition("persist:loom").removeExtension(id);
+  loadedExtensions.delete(id);
+  settings.setInstalledExtensions(settings.getInstalledExtensions().filter((item) => item.id !== id));
+  return true;
+});
+
 handle("settings:get", () => settingsSnapshot());
+handle("updates:status", () => updateController.getState());
+handle("updates:check", () => checkForUpdates());
+handle("updates:install", () => updateController.install());
+handle("permissions:list", (event) => {
+  const win = windowFrom(event);
+  if (win.__loomPrivate) return [];
+  const browserSession = session.fromPartition("persist:loom");
+  configureSitePermissions(browserSession);
+  return listPermissionGrants(permissionGrantsBySession.get(browserSession));
+});
+handle("permissions:revoke", (event, originValue, permissionValue) => {
+  const win = windowFrom(event);
+  if (win.__loomPrivate) throw new Error("Permission controls are unavailable in private windows.");
+  const browserSession = session.fromPartition("persist:loom");
+  configureSitePermissions(browserSession);
+  return revokePermissionGrant(permissionGrantsBySession.get(browserSession), originValue, permissionValue);
+});
 handle("protection:siteState", (event, url) => {
   const win = windowFrom(event);
   return siteProtectionState(win.webContents.session, Boolean(win.__loomPrivate), url);
@@ -580,6 +823,167 @@ handle("projects:delete", (_event, id) => store.deleteProject(id));
 handle("usage:add", (_event, entry) => store.addUsage(entry ?? {}));
 handle("usage:list", (_event, limit) => store.listUsage(limit));
 
+handle("passport:get", () => passport.getPassport());
+handle("passport:update", (_event, patch) => passport.updatePassport(patch));
+handle("passport:export", () => passport.exportPassport());
+handle("passport:delete", () => passport.deletePassport());
+
+handle("migration:discover", async (event) => {
+  windowFrom(event);
+  for (const [key, value] of discoveredBrowserProfiles) {
+    if (Date.now() - value.discoveredAt > 10 * 60 * 1000) discoveredBrowserProfiles.delete(key);
+  }
+  const found = await discoverInstalledBrowserProfiles();
+  return found.map((profile) => {
+    const id = randomUUID();
+    discoveredBrowserProfiles.set(id, { ...profile, discoveredAt: Date.now() });
+    return {
+      id,
+      browser: profile.browser,
+      profileName: profile.profileName,
+      bookmarksAvailable: profile.files.some((file) => path.basename(file) === "Bookmarks"),
+      historyAvailable: profile.files.some((file) => path.basename(file) === "History" || path.basename(file) === "places.sqlite"),
+      readingListAvailable: profile.files.some((file) => path.basename(file) === "Bookmarks"),
+      preferencesAvailable: profile.files.some((file) => ["Preferences", "prefs.js"].includes(path.basename(file))),
+    };
+  });
+});
+handle("migration:select-discovered", async (event, profileIds) => {
+  windowFrom(event);
+  if (!Array.isArray(profileIds) || profileIds.length < 1 || profileIds.length > IMPORT_LIMITS.maxFiles) {
+    throw new Error(`Choose between 1 and ${IMPORT_LIMITS.maxFiles} detected browser profiles.`);
+  }
+  const profiles = profileIds.map((id) => discoveredBrowserProfiles.get(String(id))).filter((profile) => profile && Date.now() - profile.discoveredAt <= 10 * 60 * 1000);
+  if (profiles.length !== profileIds.length) throw new Error("The detected profile list expired. Scan again.");
+  const files = [...new Set(profiles.flatMap((profile) => profile.files))];
+  if (files.length > IMPORT_LIMITS.maxFiles) throw new Error(`Choose profiles containing no more than ${IMPORT_LIMITS.maxFiles} data files.`);
+  let totalBytes = 0;
+  for (const file of files) {
+    const stat = await fs.promises.stat(file);
+    if (!stat.isFile()) throw new Error("A detected browser data file is no longer available.");
+    totalBytes += stat.size;
+    if (stat.size > IMPORT_LIMITS.maxFileBytes || totalBytes > IMPORT_LIMITS.maxTotalBytes) {
+      throw new Error("The detected browser data exceeds the 50 MB combined import limit.");
+    }
+  }
+  const parsed = await parseBrowserImportFiles(files);
+  const token = randomUUID();
+  pendingBrowserImports.set(token, { parsed, createdAt: Date.now() });
+  return {
+    token,
+    filename: profiles.map((profile) => `${profile.browser} · ${profile.profileName}`).join(", "),
+    bookmarks: parsed.bookmarks.length,
+    history: parsed.history.length,
+    readingList: parsed.readingList?.length ?? 0,
+    browserSettings: parsed.browserSettings ?? {},
+    sources: profiles.map((profile) => profile.browser),
+  };
+});
+handle("migration:select", async (event) => {
+  const win = windowFrom(event);
+  const selection = await dialog.showOpenDialog(win, {
+    title: "Import browser data",
+    properties: ["openFile", "multiSelections"],
+    filters: [{ name: "All browser data files", extensions: ["*"] }],
+  });
+  if (selection.canceled || !selection.filePaths.length) return null;
+  if (selection.filePaths.length > IMPORT_LIMITS.maxFiles) {
+    throw new Error(`Choose no more than ${IMPORT_LIMITS.maxFiles} files at once.`);
+  }
+  let totalBytes = 0;
+  for (const selectedPath of selection.filePaths) {
+    const stat = await fs.promises.stat(selectedPath);
+    if (!stat.isFile()) throw new Error("Every selected item must be a regular file.");
+    totalBytes += stat.size;
+    if (stat.size > IMPORT_LIMITS.maxFileBytes || totalBytes > IMPORT_LIMITS.maxTotalBytes) {
+      throw new Error("Each selected file must be no larger than 25 MB and the combined import must not exceed 50 MB.");
+    }
+  }
+  const parsed = await parseBrowserImportFiles(selection.filePaths);
+  const token = randomUUID();
+  pendingBrowserImports.set(token, { parsed, createdAt: Date.now() });
+  for (const [key, value] of pendingBrowserImports) {
+    if (Date.now() - value.createdAt > 10 * 60 * 1000) pendingBrowserImports.delete(key);
+  }
+  return {
+    token,
+    filename: selection.filePaths.map((file) => path.basename(file)).join(", "),
+    bookmarks: parsed.bookmarks.length,
+    history: parsed.history.length,
+    readingList: parsed.readingList?.length ?? 0,
+    browserSettings: parsed.browserSettings ?? {},
+    sources: parsed.sources ?? [],
+  };
+});
+handle("migration:commit", (_event, token, approvedSettings = {}) => {
+  const key = String(token ?? "");
+  const staged = pendingBrowserImports.get(key);
+  if (!staged || Date.now() - staged.createdAt > 10 * 60 * 1000) {
+    pendingBrowserImports.delete(key);
+    throw new Error("This import preview expired. Select the export file again.");
+  }
+  pendingBrowserImports.delete(key);
+  const available = staged.parsed.browserSettings ?? {};
+  const patch = {};
+  if (approvedSettings.searchEngine === true && ["google", "duckduckgo", "brave", "bing"].includes(available.searchEngine)) patch.searchEngine = available.searchEngine;
+  if (approvedSettings.homepage === true && typeof available.homepage === "string") patch.homepage = available.homepage;
+  if (approvedSettings.startupUrls === true && Array.isArray(available.startupUrls)) patch.startupUrls = available.startupUrls;
+  const appliedSettings = Object.keys(patch).length ? settings.setPreference(patch) : undefined;
+  const imported = store.importBrowserData(staged.parsed);
+  return {
+    ...imported,
+    appliedSettings: appliedSettings ? {
+      ...(patch.searchEngine ? { searchEngine: appliedSettings.searchEngine } : {}),
+      ...(patch.homepage ? { homepage: appliedSettings.homepage } : {}),
+      ...(patch.startupUrls ? { startupUrls: appliedSettings.startupUrls } : {}),
+    } : {},
+  };
+});
+handle("reading-list:list", (event, limit) => {
+  const win = windowFrom(event);
+  if (win.__loomPrivate) return [];
+  return store.listReadingList(limit);
+});
+handle("reading-list:remove", (event, id) => {
+  const win = windowFrom(event);
+  if (win.__loomPrivate) throw new Error("Reading list is unavailable in private windows.");
+  return store.removeReadingListItem(id);
+});
+handle("bookmarks:list", (_event, limit) => store.listBookmarks(limit));
+handle("bookmarks:add", (_event, bookmark) => store.addBookmark(bookmark ?? {}));
+handle("bookmarks:remove", (_event, id) => store.removeBookmark(id));
+handle("bookmarks:find", (_event, url) => store.findBookmark(url));
+
+handle("downloads:list", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed() || win.__loomPrivate) return [];
+  return [...downloadRecords.values()].sort((a, b) => b.startedAt - a.startedAt);
+});
+handle("downloads:cancel", (event, id) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed() || win.__loomPrivate) throw new Error("Downloads are unavailable in private windows.");
+  const key = String(id ?? "");
+  const item = downloadItems.get(key);
+  if (!item || item.isDone()) return false;
+  item.cancel();
+  return true;
+});
+handle("downloads:reveal", (event, id) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed() || win.__loomPrivate) throw new Error("Downloads are unavailable in private windows.");
+  const record = downloadRecords.get(String(id ?? ""));
+  if (!record || record.state !== "completed") throw new Error("This download is not ready to open.");
+  shell.showItemInFolder(record.savePath);
+  return true;
+});
+
+handle("browser:openTab", (event, url) => {
+  const safeUrl = safeHttpUrl(url);
+  if (!safeUrl) throw new Error("Only valid http(s) links can be opened.");
+  windowFrom(event).webContents.send("loom:open-tab", safeUrl);
+  return true;
+});
+
 handle("shell:openExternal", (_event, url) => {
   const safeUrl = safeHttpUrl(url);
   if (!safeUrl) throw new Error("Only valid http(s) links can be opened.");
@@ -608,7 +1012,11 @@ async function runSmoke(win) {
 
   try {
     console.log("SMOKE STORAGE BACKEND " + settingsSnapshot().secureStorageBackend);
-    await sleep(1800);
+    await waitFor(
+      `!!document.querySelector('.loom-shell') && !!document.querySelector('.task-view')`,
+      "application shell and initial task view",
+      30_000,
+    );
     const probe = await js(
       `({ root: !!document.querySelector('#root'), shell: !!document.querySelector('.loom-shell'), rail: !!document.querySelector('.rail'), task: !!document.querySelector('.task-view'), title: document.title, text: document.body.innerText.slice(0, 160) })`,
     );
@@ -656,6 +1064,40 @@ async function runSmoke(win) {
       throw new Error("Browser settings are not encrypted at rest.");
     }
 
+    const passportSmoke = await js(`(async () => {
+      const api = window.loom.passport;
+      const marker = "ordinal-passport-smoke-" + Date.now();
+      const updated = await api.update({
+        displayName: marker,
+        username: "ordinal_smoke",
+        profileVisibility: true,
+        customization: { accentColor: "#79648C" },
+      });
+      const exported = await api.export();
+      const valid = updated.displayName === marker &&
+        updated.username === "ordinal_smoke" &&
+        updated.customization.accentColor === "#79648C" &&
+        exported.includes(marker);
+      await api.delete();
+      const cleared = await api.get();
+      return { valid, cleared: cleared.displayName === "" && cleared.username === "" && cleared.profileVisibility === false };
+    })()`);
+    if (!passportSmoke?.valid || !passportSmoke?.cleared) {
+      throw new Error("Ordinal Passport persistence, export, or reset smoke test failed.");
+    }
+    const passportFilePath = path.join(app.getPath("userData"), "passport.json");
+    const passportFileText = fs.readFileSync(passportFilePath, "utf8");
+    const passportEnvelope = JSON.parse(passportFileText);
+    if (passportEnvelope.format !== "loom-encrypted-json-v2" ||
+        passportFileText.includes("ordinal_smoke") ||
+        passportFileText.includes("ordinal-passport-smoke")) {
+      throw new Error("Ordinal Passport data was not stored in the encrypted profile format.");
+    }
+    const passportInvalidPatchRejected = await js(
+      `window.loom.passport.update({ unexpectedField: true }).then(() => false, () => true)`,
+    );
+    if (!passportInvalidPatchRejected) throw new Error("Ordinal Passport accepted an unknown profile field.");
+
     if (process.env.LOOM_SMOKE_REQUIRE_ADBLOCK === "1") {
       const protectionStatus = await js("window.loom && window.loom.settings.get().then((value) => value.adBlockingStatus)");
       if (protectionStatus !== "ready") throw new Error(`Ad/tracker protection failed to initialize: ${protectionStatus ?? "unavailable"}`);
@@ -694,6 +1136,10 @@ async function runSmoke(win) {
       if (!privateSmokeWindow.webContents.isLoading()) return resolve();
       privateSmokeWindow.webContents.once("did-finish-load", resolve);
     });
+    const privatePassportBlocked = await privateSmokeWindow.webContents.executeJavaScript(
+      `window.loom.passport.get().then(() => false, () => true)`,
+    );
+    if (!privatePassportBlocked) throw new Error("Private window unexpectedly accessed the regular Passport profile.");
     const privateSiteAllowed = await privateSmokeWindow.webContents.executeJavaScript(
       `window.loom.protection.setSite("https://example.com", true)`,
     );
@@ -879,7 +1325,7 @@ app.whenReady().then(async () => {
   try {
     await initializeSecureStorage(app.getPath("userData"));
   } catch (error) {
-    dialog.showErrorBox("Loom secure storage unavailable", String(error?.message ?? error));
+    dialog.showErrorBox("Ordinal secure storage unavailable", String(error?.message ?? error));
     app.quit();
     return;
   }
@@ -891,6 +1337,10 @@ app.whenReady().then(async () => {
   });
 
   const win = await createWindow();
+  if (!isSmoke) {
+    setTimeout(() => { void checkForUpdates(); }, 12_000);
+    startAutomaticUpdateChecks();
+  }
   if (isSmoke) {
     win.webContents.on("console-message", (event) => {
       if (event.level === "error") console.error("RENDERER:", event.message);
@@ -913,7 +1363,7 @@ app.on("window-all-closed", () => {
 
 process.on("uncaughtException", (error) => {
   console.error("MAIN ERROR:", error);
-  if (!isSmoke) dialog.showErrorBox("Loom", String(error?.message ?? error));
+  if (!isSmoke) dialog.showErrorBox("Ordinal", String(error?.message ?? error));
 });
 
 process.on("unhandledRejection", (error) => {

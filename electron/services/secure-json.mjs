@@ -130,7 +130,7 @@ export async function initializeSecureStorage(userDataPath) {
     }
   } catch (error) {
     if (error?.code !== "ENOENT") throw error;
-    for (const name of ["settings.json", "loom-data.json"]) {
+    for (const name of ["settings.json", "loom-data.json", "passport.json"]) {
       const existingPath = path.join(userDataPath, name);
       if (!fs.existsSync(existingPath)) continue;
       const existing = JSON.parse(fs.readFileSync(existingPath, "utf8"));
@@ -143,7 +143,7 @@ export async function initializeSecureStorage(userDataPath) {
     writeKeyFile(keyPath, encryptedKey);
   }
 
-  for (const name of ["settings.json", "loom-data.json"]) {
+  for (const name of ["settings.json", "loom-data.json", "passport.json"]) {
     await migrateLegacyJsonFile(path.join(userDataPath, name));
   }
 }

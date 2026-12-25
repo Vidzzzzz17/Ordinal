@@ -39,7 +39,7 @@ The local renderer uses a context-isolated preload bridge. Remote web content is
 
 ## Data flow
 
-1. The renderer calls a typed method exposed by the preload bridge.
+1. The renderer calls a typed method exposed by the preload bridge. Browser migration is initiated by a native file picker, parsed in the main process, held as a short-lived preview, and committed only after the user confirms. Imported URLs are restricted to HTTP(S); no browser credentials or session databases are read.
 2. The main process verifies the sender and applies the relevant policy.
 3. A focused service performs the operation and validates external inputs.
 4. Results return through the bridge; remote pages do not gain access to application services.

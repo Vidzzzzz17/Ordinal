@@ -12,7 +12,12 @@
     "build": "vite build",
     "start": "electron .",
     "typecheck": "tsc --noEmit",
-    "smoke": "npm run build && node scripts/smoke.mjs"
+    "smoke": "npm run build && node scripts/smoke.mjs",
+    "test:migration": "node scripts/test-migration.mjs",
+    "test:browser-managers": "node scripts/test-browser-managers.mjs",
+    "test:updates": "node scripts/test-updates.mjs",
+    "test:studio": "node scripts/test-studio-features.mjs",
+    "test:workflows": "node --experimental-strip-types scripts/test-workflows.mjs"
   },
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3",
@@ -20,7 +25,8 @@
     "lucide-react": "^0.575.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "electron-updater": "6.8.12"
   },
   "devDependencies": {
     "@types/node": "^22.16.5",

@@ -2,6 +2,7 @@ import { app } from "electron";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { readEncryptedJson, writeEncryptedJson } from "./secure-json.mjs";
+import { createBookmarkStore, normalizeBookmarkUrl } from "./bookmarks.mjs";
 
 const file = () => path.join(app.getPath("userData"), "loom-data.json");
 let cache = null;
@@ -10,6 +11,8 @@ function load() {
   if (cache) return cache;
   cache = readEncryptedJson(file(), {});
   cache.history ??= [];
+  cache.bookmarks ??= [];
+  cache.readingList ??= [];
   cache.threads ??= [];
   cache.memory ??= [];
   cache.projects ??= [];
@@ -25,9 +28,12 @@ function persist() {
   writeEncryptedJson(file(), cache);
 }
 
+const safeStoredUrl = normalizeBookmarkUrl;
+const bookmarkStore = createBookmarkStore({ getData: load, persist, normalizeUrl: safeStoredUrl });
+
 export function addVisit({ url, title }) {
-  const cleanUrl = String(url ?? "").trim();
-  if (!/^https?:\/\//i.test(cleanUrl)) return;
+  const cleanUrl = safeStoredUrl(url);
+  if (!cleanUrl) return;
   const data = load();
   const cleanTitle = String(title ?? "").trim().slice(0, 300) || cleanUrl;
   const last = data.history[0];
@@ -122,7 +128,7 @@ export function addMemory(note) {
   data.memory.unshift({
     id: randomUUID(),
     text,
-    url: String(note?.url ?? "").slice(0, 2000) || undefined,
+    url: safeStoredUrl(note?.url).slice(0, 2000) || undefined,
     title: String(note?.title ?? "").slice(0, 300) || undefined,
     ts: Date.now(),
   });
@@ -226,4 +232,96 @@ export function memoryContext() {
     notes: data.memory.slice(0, 12).map((note) => ({ text: note.text, title: note.title })),
     threads: data.threads.slice(0, 5).map((thread) => thread.title),
   };
+}
+
+export function importBrowserData({ bookmarks = [], history = [], readingList = [] } = {}) {
+  const data = load();
+  const bookmarkMap = new Map(data.bookmarks.map((item) => [item.url, item]));
+  let importedBookmarks = 0;
+  for (const item of bookmarks.slice(0, 5000)) {
+    const url = safeStoredUrl(item?.url);
+    if (!url || bookmarkMap.has(url)) continue;
+    bookmarkMap.set(url, {
+      id: randomUUID(),
+      url,
+      title: String(item?.title ?? url).slice(0, 300),
+      folder: String(item?.folder ?? "").trim().slice(0, 500) || undefined,
+      addedAt: Number(item?.addedAt) || Date.now(),
+      importedAt: Date.now(),
+    });
+    importedBookmarks += 1;
+  }
+  data.bookmarks = [...bookmarkMap.values()].slice(-5000);
+
+  const historyMap = new Map(data.history.map((item) => [item.url, item]));
+  let importedHistory = 0;
+  for (const item of history.slice(0, 5000)) {
+    const url = safeStoredUrl(item?.url);
+    if (!url) continue;
+    if (!historyMap.has(url)) importedHistory += 1;
+    const previous = historyMap.get(url);
+    historyMap.set(url, {
+      url,
+      title: String(item?.title ?? url).slice(0, 300),
+      ts: Math.max(Number(previous?.ts) || 0, Number(item?.ts) || Date.now()),
+      visitCount: Math.max(1, Math.min(1_000_000, Number(previous?.visitCount) || 1, Number(item?.visitCount) || 1)),
+    });
+  }
+  data.history = [...historyMap.values()].sort((a, b) => b.ts - a.ts).slice(0, 400);
+
+  const readingMap = new Map((data.readingList ?? []).map((item) => [item.url, item]));
+  let importedReadingList = 0;
+  for (const item of readingList.slice(0, 5000)) {
+    const url = safeStoredUrl(item?.url);
+    if (!url || readingMap.has(url)) continue;
+    readingMap.set(url, {
+      id: randomUUID(),
+      url,
+      title: String(item?.title ?? url).slice(0, 300),
+      addedAt: Number(item?.addedAt) || Date.now(),
+      readAt: Number(item?.readAt) || undefined,
+      isRead: Boolean(item?.isRead),
+      importedAt: Date.now(),
+    });
+    importedReadingList += 1;
+  }
+  data.readingList = [...readingMap.values()].slice(-5000);
+  persist();
+  return {
+    importedBookmarks,
+    importedHistory,
+    importedReadingList,
+    totalBookmarks: data.bookmarks.length,
+    totalReadingList: data.readingList.length,
+  };
+}
+
+export function listReadingList(limit = 5000) {
+  const safeLimit = Math.max(1, Math.min(5000, Number(limit) || 5000));
+  return (load().readingList ?? []).slice(0, safeLimit);
+}
+
+export function removeReadingListItem(id) {
+  const data = load();
+  const before = (data.readingList ?? []).length;
+  data.readingList = (data.readingList ?? []).filter((item) => item.id !== String(id));
+  if (data.readingList.length === before) return false;
+  persist();
+  return true;
+}
+
+export function listBookmarks(limit = 5000) {
+  return bookmarkStore.list(limit);
+}
+
+export function addBookmark(bookmark) {
+  return bookmarkStore.add(bookmark);
+}
+
+export function removeBookmark(id) {
+  return bookmarkStore.remove(id);
+}
+
+export function findBookmark(url) {
+  return bookmarkStore.find(url);
 }

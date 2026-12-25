@@ -1,0 +1,46 @@
+appId: com.ordinal.browser
+productName: Ordinal
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - electron/**
+  - package.json
+  - LICENSE
+  - README.md
+asar: true
+npmRebuild: false
+publish:
+  - provider: github
+    owner: Vidzzzzz17
+    repo: Ordinal
+    releaseType: draft
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  executableName: Ordinal
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Ordinal
+  artifactName: ${productName}-${version}-win-x64-setup.${ext}
+mac:
+  category: public.app-category.productivity
+  target:
+    - target: dmg
+      arch:
+        - universal
+    - target: zip
+      arch:
+        - universal
+  artifactName: ${productName}-${version}-mac-universal.${ext}
+  hardenedRuntime: true
+  notarize: true
+  gatekeeperAssess: true

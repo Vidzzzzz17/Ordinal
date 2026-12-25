@@ -14,20 +14,29 @@ import type {
   WebviewElement,
 } from "./types";
 import { useChat } from "./hooks/useChat";
-import { allSkills } from "./lib/skills";
+import { allSkills, BUILTIN_SKILLS } from "./lib/skills";
 import { hostOf, uid } from "./lib/util";
+import { normalizeWorkflowSteps } from "./lib/workflows";
 import { TitleBar } from "./components/TitleBar";
+import { VerticalTabRail } from "./components/VerticalTabRail";
 import { ContentToolbar } from "./components/ContentToolbar";
 import { TaskRail } from "./components/TaskRail";
+import { OrdinalStudio } from "./components/OrdinalStudio";
+import { PrivacyDashboard } from "./components/PrivacyDashboard";
 import { TaskView } from "./components/TaskView";
 import { WebViewHost } from "./components/WebViewHost";
 import { Bubble } from "./components/Bubble";
 import { CommandBar } from "./components/CommandBar";
 import { SettingsModal } from "./components/Settings";
 import { ProfilePanel } from "./components/ProfilePanel";
+import { SetupWizard } from "./components/SetupWizard";
+import { DownloadsPanel } from "./components/DownloadsPanel";
+import { WhatsNewPanel } from "./components/WhatsNewPanel";
+import type { DownloadRecord } from "./bridge";
 
-const makeTaskTab = (threadId?: string): Tab => ({
+const makeTaskTab = (threadId?: string, workspaceId = "default"): Tab => ({
   id: uid(),
+  workspaceId,
   kind: "task",
   threadId,
   url: "",
@@ -37,8 +46,9 @@ const makeTaskTab = (threadId?: string): Tab => ({
   canForward: false,
 });
 
-const makeWebTab = (url = "about:blank"): Tab => ({
+const makeWebTab = (url = "about:blank", workspaceId = "default"): Tab => ({
   id: uid(),
+  workspaceId,
   kind: "web",
   src: url,
   url: url === "about:blank" ? "" : url,
@@ -54,20 +64,47 @@ export default function App() {
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [models, setModels] = useState<ModelsState | null>(null);
   const [railOpen, setRailOpen] = useState(true);
+  const [tabOrientation, setTabOrientation] = useState<"horizontal" | "vertical">(() => {
+    if (privateMode) return "horizontal";
+    try { return localStorage.getItem("ordinal.tab-orientation.v1") === "vertical" ? "vertical" : "horizontal"; } catch { return "horizontal"; }
+  });
+  const [verticalTabWidth, setVerticalTabWidth] = useState(() => {
+    if (privateMode) return 232;
+    try { const value = Number(localStorage.getItem("ordinal.vertical-tab-width.v1")); return Number.isFinite(value) ? Math.max(180, Math.min(320, value)) : 232; } catch { return 232; }
+  });
+  const [compactVerticalTabs, setCompactVerticalTabs] = useState(() => {
+    if (privateMode) return false;
+    try { return localStorage.getItem("ordinal.vertical-tabs-compact.v1") === "true"; } catch { return false; }
+  });
+  useEffect(() => {
+    if (privateMode) return;
+    try {
+      localStorage.setItem("ordinal.tab-orientation.v1", tabOrientation);
+      localStorage.setItem("ordinal.vertical-tab-width.v1", String(verticalTabWidth));
+      localStorage.setItem("ordinal.vertical-tabs-compact.v1", String(compactVerticalTabs));
+    } catch {}
+  }, [privateMode, tabOrientation, verticalTabWidth, compactVerticalTabs]);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [pagePinned, setPagePinned] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialSection, setSettingsInitialSection] = useState<string | undefined>(undefined);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [siteProtection, setSiteProtection] = useState<SiteProtectionState | null>(null);
   const [bubbleOpen, setBubbleOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [omniboxFocus, setOmniboxFocus] = useState(0);
   const [composerFocus, setComposerFocus] = useState(0);
   const [recentHistory, setRecentHistory] = useState<HistoryEntry[]>([]);
+  const [activeBookmarkId, setActiveBookmarkId] = useState<string | null>(null);
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [memory, setMemory] = useState<MemoryNote[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [downloadsOpen, setDownloadsOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [downloads, setDownloads] = useState<DownloadRecord[]>([]);
   const [profileTab, setProfileTab] = useState<"activity" | "memory" | "projects">("activity");
 
   const projectsRef = useRef<Project[]>(projects);
@@ -83,9 +120,28 @@ export default function App() {
     onAction: (action) => runActionRef.current(action),
   });
 
+  const [activeSpaceId, setActiveSpaceId] = useState(() => { if (privateMode) return "default"; try { return localStorage.getItem("ordinal.active-space.v1") || "default"; } catch { return "default"; } });
+  const [ambientLight, setAmbientLight] = useState(() => { if (privateMode) return false; try { return localStorage.getItem("ordinal.ambient-light.v1") !== "off"; } catch { return true; } });
+  useEffect(() => { document.documentElement.dataset.ordinalLight = ambientLight ? "on" : "off"; if (!privateMode) { try { localStorage.setItem("ordinal.ambient-light.v1", ambientLight ? "on" : "off"); } catch {} } }, [ambientLight, privateMode]);
+  useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.active-space.v1", activeSpaceId); }, [activeSpaceId, privateMode]);
+  const activeSpaceIdRef = useRef(activeSpaceId);
+  activeSpaceIdRef.current = activeSpaceId;
+
   const initialRef = useRef<Tab[] | null>(null);
-  if (!initialRef.current) initialRef.current = [makeTaskTab(privateMode ? undefined : chat.thread.id)];
+  if (!initialRef.current) initialRef.current = [makeTaskTab(privateMode ? undefined : chat.thread.id, activeSpaceIdRef.current)];
   const [tabs, setTabs] = useState<Tab[]>(initialRef.current);
+  const [recentlyClosedTabs, setRecentlyClosedTabs] = useState<string[]>([]);
+  const startupAppliedRef = useRef(false);
+  useEffect(() => {
+    if (!settings || privateMode || startupAppliedRef.current) return;
+    startupAppliedRef.current = true;
+    const startupUrls = (settings.startupUrls ?? []).filter((url) => /^https?:\/\//i.test(url)).slice(0, 10);
+    if (!startupUrls.length) return;
+    const startupTabs = startupUrls.map((url) => makeWebTab(url, activeSpaceIdRef.current));
+    setTabs(startupTabs);
+    setActiveId(startupTabs[0].id);
+  }, [settings, privateMode]);
+  const [splitIds, setSplitIds] = useState<string[] | null>(null);
   const [activeId, setActiveId] = useState(initialRef.current[0].id);
 
   const tabsRef = useRef(tabs);
@@ -100,9 +156,39 @@ export default function App() {
   const closedTabsRef = useRef<string[]>([]);
   const zoomRef = useRef(1);
 
-  const activeTab = tabs.find((tab) => tab.id === activeId) ?? tabs[0];
+  const visibleTabs = tabs.filter((tab) => (tab.workspaceId ?? "default") === activeSpaceId);
+  const activeTab = visibleTabs.find((tab) => tab.id === activeId) ?? visibleTabs[0] ?? tabs[0];
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
+
+  useEffect(() => {
+    if (!window.loom || privateMode || activeTab.kind !== "web" || !/^https?:\/\//i.test(activeTab.url)) {
+      setActiveBookmarkId(null);
+      return;
+    }
+    let cancelled = false;
+    window.loom.bookmarks.find(activeTab.url)
+      .then((bookmark) => { if (!cancelled) setActiveBookmarkId(bookmark?.id ?? null); })
+      .catch(() => { if (!cancelled) setActiveBookmarkId(null); });
+    return () => { cancelled = true; };
+  }, [activeTab.id, activeTab.kind, activeTab.url, privateMode]);
+
+  const toggleBookmark = useCallback(async () => {
+    if (!window.loom || privateMode || activeTab.kind !== "web" || !/^https?:\/\//i.test(activeTab.url)) return;
+    try {
+      if (activeBookmarkId) {
+        await window.loom.bookmarks.remove(activeBookmarkId);
+        setActiveBookmarkId(null);
+        setToast("Bookmark removed");
+      } else {
+        const bookmark = await window.loom.bookmarks.add({ url: activeTab.url, title: activeTab.title || activeTab.url });
+        setActiveBookmarkId(bookmark.id);
+        setToast("Page saved to bookmarks");
+      }
+    } catch (error) {
+      setToast(String((error as Error)?.message ?? error));
+    }
+  }, [activeBookmarkId, activeTab.kind, activeTab.title, activeTab.url, privateMode]);
 
   useEffect(() => {
     if (!window.loom || activeTab.kind !== "web" || !(activeTab.url.startsWith("http://") || activeTab.url.startsWith("https://"))) {
@@ -240,7 +326,7 @@ export default function App() {
   );
 
   const openUrlInNewTab = useCallback((url: string) => {
-    const tab = makeWebTab(url);
+    const tab = makeWebTab(url, activeSpaceIdRef.current);
     setTabs((prev) => [...prev, tab]);
     setActiveId(tab.id);
   }, []);
@@ -320,7 +406,7 @@ export default function App() {
       if (thread && typeof projectId === "string" && projectsRef.current.some((project) => project.id === projectId)) {
         chat.setProject(projectId);
       }
-      const tab = makeTaskTab(thread?.id);
+      const tab = makeTaskTab(thread?.id, activeSpaceIdRef.current);
       setTabs((prev) => [...prev, tab]);
       setActiveId(tab.id);
       setPaletteOpen(false);
@@ -333,7 +419,7 @@ export default function App() {
 
   const newWebTab = useCallback(() => {
     if (privateMode) return;
-    const tab = makeWebTab();
+    const tab = makeWebTab("about:blank", activeSpaceIdRef.current);
     setTabs((prev) => [...prev, tab]);
     setActiveId(tab.id);
     setOmniboxFocus((value) => value + 1);
@@ -342,22 +428,26 @@ export default function App() {
   const closeTab = useCallback(
     (id: string) => {
       const current = tabsRef.current;
-      const index = current.findIndex((tab) => tab.id === id);
-      if (index === -1) return;
-      const closed = current[index];
+      const workspaceId = activeSpaceIdRef.current;
+      const currentWorkspace = current.filter((tab) => (tab.workspaceId ?? "default") === workspaceId);
+      const index = currentWorkspace.findIndex((tab) => tab.id === id);
+      const closed = current.find((tab) => tab.id === id);
+      if (!closed) return;
       if (closed.kind === "web" && closed.url) {
         closedTabsRef.current = [...closedTabsRef.current.slice(-9), closed.url];
+        setRecentlyClosedTabs((items) => [...items.slice(-9), closed.url]);
       }
       const remaining = current.filter((tab) => tab.id !== id);
-      if (remaining.length === 0) {
-        const fresh = makeTaskTab(privateMode ? undefined : chat.startNew().id);
-        setTabs([fresh]);
+      const remainingWorkspace = remaining.filter((tab) => (tab.workspaceId ?? "default") === workspaceId);
+      if (remainingWorkspace.length === 0) {
+        const fresh = makeTaskTab(privateMode ? undefined : chat.startNew().id, workspaceId);
+        setTabs([...remaining, fresh]);
         setActiveId(fresh.id);
         return;
       }
       setTabs(remaining);
       if (id === activeIdRef.current) {
-        const fallback = remaining[Math.min(index, remaining.length - 1)] ?? remaining[remaining.length - 1];
+        const fallback = remainingWorkspace[Math.min(Math.max(index, 0), remainingWorkspace.length - 1)];
         setActiveId(fallback.id);
       }
     },
@@ -379,23 +469,33 @@ export default function App() {
         return;
       }
       if (chat.thread.id === threadId && !chat.busy) chat.startNew();
-      if (remaining.length === 0) {
-        const fresh = makeTaskTab(privateMode ? undefined : chat.thread.id);
-        setTabs([fresh]);
+      const workspaceId = activeSpaceIdRef.current;
+      const remainingWorkspace = remaining.filter((tab) => (tab.workspaceId ?? "default") === workspaceId);
+      if (remainingWorkspace.length === 0) {
+        const fresh = makeTaskTab(privateMode ? undefined : chat.thread.id, workspaceId);
+        setTabs([...remaining, fresh]);
         setActiveId(fresh.id);
         return;
       }
       setTabs(remaining);
-      if (!remaining.some((tab) => tab.id === activeIdRef.current)) {
-        setActiveId(remaining[remaining.length - 1].id);
-      }
+      if (!remainingWorkspace.some((tab) => tab.id === activeIdRef.current)) setActiveId(remainingWorkspace[remainingWorkspace.length - 1].id);
     },
     [chat, privateMode],
   );
 
   const reopenClosed = useCallback(() => {
     const url = closedTabsRef.current.pop();
-    if (url) openUrlInNewTab(url);
+    if (url) {
+      setRecentlyClosedTabs((items) => items.slice(0, -1));
+      openUrlInNewTab(url);
+    }
+  }, [openUrlInNewTab]);
+
+  const restoreClosedUrl = useCallback((url: string) => {
+    const index = closedTabsRef.current.lastIndexOf(url);
+    if (index >= 0) closedTabsRef.current.splice(index, 1);
+    setRecentlyClosedTabs((items) => { const next = [...items]; const itemIndex = next.lastIndexOf(url); if (itemIndex >= 0) next.splice(itemIndex, 1); return next; });
+    openUrlInNewTab(url);
   }, [openUrlInNewTab]);
 
   const reloadActive = useCallback(() => {
@@ -410,6 +510,18 @@ export default function App() {
   const forwardActive = useCallback(() => {
     webviewsRef.current.get(activeIdRef.current)?.goForward();
   }, []);
+  const toggleMuteActive = useCallback(() => {
+    const id = activeIdRef.current;
+    const el = webviewsRef.current.get(id);
+    if (!el) return;
+    try {
+      const muted = !el.isAudioMuted();
+      el.setAudioMuted(muted);
+      updateTab(id, { audioMuted: muted });
+    } catch {
+      // Audio controls are unavailable until the webview has initialized.
+    }
+  }, [updateTab]);
 
   const retryTab = useCallback(
     (id: string) => {
@@ -490,17 +602,18 @@ export default function App() {
   const runAction = useCallback(
     async (action: ChatAction) => {
       if (privateMode || action.status !== "pending") return;
-      const taskTab = tabsRef.current.find((tab) => tab.kind === "task" && tab.threadId === chat.thread.id);
+      const workspaceId = activeSpaceIdRef.current;
+      const taskTab = tabsRef.current.find((tab) => (tab.workspaceId ?? "default") === workspaceId && tab.kind === "task" && tab.threadId === chat.thread.id);
       chat.updateAction(action.id, { status: "running" });
 
       let target: Tab | undefined;
       if (action.type === "open" && action.url) {
         const wanted = action.url.replace(/\/+$/, "");
         target = tabsRef.current.find(
-          (entry) => entry.kind === "web" && (entry.url ?? "").replace(/\/+$/, "") === wanted,
+          (entry) => (entry.workspaceId ?? "default") === workspaceId && entry.kind === "web" && (entry.url ?? "").replace(/\/+$/, "") === wanted,
         );
         if (!target) {
-          target = makeWebTab(action.url);
+          target = makeWebTab(action.url, activeSpaceIdRef.current);
           setTabs((prev) => [...prev, target!]);
         }
       } else {
@@ -579,7 +692,7 @@ export default function App() {
       if (!target) {
         const thread = chat.startNew();
         const tab: Tab = {
-          ...makeTaskTab(thread.id),
+          ...makeTaskTab(thread.id, activeSpaceIdRef.current),
           sourceTabId: active.kind === "web" ? active.id : undefined,
         };
         setTabs((prev) => [...prev, tab]);
@@ -600,7 +713,7 @@ export default function App() {
       const usePage = opts.usePage ?? pagePinnedRef.current;
 
       if (skill?.needs === "tabs2") {
-        const webTabs = tabsRef.current.filter((tab) => tab.kind === "web");
+        const webTabs = tabsRef.current.filter((tab) => (tab.workspaceId ?? "default") === activeSpaceIdRef.current && tab.kind === "web");
         const ordered = [...webTabs]
           .sort((a, b) => (a.id === active.id ? -1 : b.id === active.id ? 1 : 0))
           .slice(0, 3);
@@ -635,6 +748,7 @@ export default function App() {
       }
       const existing = tabsRef.current.find((tab) => tab.kind === "task" && tab.threadId === threadId);
       if (existing) {
+        setActiveSpaceId(existing.workspaceId ?? "default");
         activateTab(existing.id);
         return;
       }
@@ -643,7 +757,7 @@ export default function App() {
         setToast("That task isn’t stored anymore");
         return;
       }
-      const tab = makeTaskTab(loaded.id);
+      const tab = makeTaskTab(loaded.id, activeSpaceIdRef.current);
       tab.title = loaded.title;
       setTabs((prev) => [...prev, tab]);
       setActiveId(tab.id);
@@ -652,12 +766,33 @@ export default function App() {
     [activateTab, chat, privateMode],
   );
 
+  const toggleSplitView = useCallback(() => {
+    if (splitIds) { setSplitIds(null); return; }
+    const available = tabsRef.current.filter((tab) => (tab.workspaceId ?? "default") === activeSpaceIdRef.current && tab.kind === "web");
+    if (available.length >= 2) setSplitIds([available[0].id, available[1].id]);
+    else {
+      const first = available[0];
+      if (!first) { setToast("Open a web page to use Split View"); return; }
+      const second = makeWebTab("about:blank", activeSpaceIdRef.current);
+      setTabs((current) => [...current, second]);
+      setSplitIds([first.id, second.id]);
+      setToast("A second tab is ready in Split View");
+    }
+  }, [splitIds]);
+
+  const toggleReadingMode = useCallback(() => {
+    const webview = webviewsRef.current.get(activeIdRef.current);
+    if (!webview || activeTabRef.current.kind !== "web") { setToast("Open a web page to use Reading Mode"); return; }
+    const script = '(() => { const id = "ordinal-reading-mode-style"; const existing = document.getElementById(id); if (existing) { existing.remove(); return false; } const style = document.createElement("style"); style.id = id; style.textContent = "html,body{background:#f7f4ed!important;color:#25231f!important}body{max-width:760px!important;margin:48px auto!important;padding:32px!important;font-family:Georgia,serif!important;font-size:18px!important;line-height:1.8!important}nav,aside,footer,header,[role=navigation],[role=banner],[role=contentinfo],.ad,.ads,.advertisement{display:none!important}img,video{max-width:100%!important;height:auto!important}"; document.head.appendChild(style); return true; })()';
+    void webview.executeJavaScript(script, true).then((enabled) => setToast(enabled ? "Reading Mode enabled" : "Reading Mode disabled")).catch(() => setToast("This page does not allow Reading Mode"));
+  }, []);
+
   const askPage = useCallback(() => {
     if (privateMode || chat.busy) return;
     const active = activeTabRef.current;
     if (active.kind !== "web") return;
     const thread = chat.startNew();
-    const tab: Tab = { ...makeTaskTab(thread.id), sourceTabId: active.id };
+    const tab: Tab = { ...makeTaskTab(thread.id, activeSpaceIdRef.current), sourceTabId: active.id };
     setTabs((prev) => [...prev, tab]);
     setActiveId(tab.id);
     setComposerFocus((value) => value + 1);
@@ -668,10 +803,11 @@ export default function App() {
     if (privateMode) return;
     const existing = tabsRef.current.find((tab) => tab.kind === "task" && tab.threadId === chat.thread.id);
     if (existing) {
+      setActiveSpaceId(existing.workspaceId ?? "default");
       setActiveId(existing.id);
       return;
     }
-    const tab = makeTaskTab(chat.thread.id);
+    const tab = makeTaskTab(chat.thread.id, activeSpaceIdRef.current);
     tab.title = chat.thread.title;
     setTabs((prev) => [...prev, tab]);
     setActiveId(tab.id);
@@ -686,6 +822,7 @@ export default function App() {
         if (cancelled) return;
         setSettings(value);
         setRailOpen(value.sidebarOpen);
+        setSetupOpen(!value.onboarded);
       })
       .catch(() => {});
     window.loom.ai.models().then((value) => !cancelled && setModels(value)).catch(() => {});
@@ -772,11 +909,43 @@ export default function App() {
   }, [toast]);
 
   useEffect(() => {
+    if (!window.loom) return;
+    if (!privateMode) window.loom.downloads.list().then(setDownloads).catch(() => {});
+    return window.loom.onDownloadEvent((event) => {
+      if (!privateMode && event.id) {
+        setDownloads((previous) => {
+          const next = previous.filter((entry) => entry.id !== event.id);
+          return [event, ...next].slice(0, 100);
+        });
+      }
+      if (event.state === "started") setToast(`Downloading ${event.filename}…`);
+      else if (event.state === "completed") setToast(`Download saved: ${event.filename}`);
+      else if (event.state === "interrupted") setToast(`Download interrupted: ${event.filename}`);
+      else if (event.state === "cancelled") setToast(`Download cancelled: ${event.filename}`);
+    });
+  }, [privateMode]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       const webview = () => webviewsRef.current.get(activeIdRef.current);
-      if (mod && key === "k") {
+      if (mod && key === "j") {
+        event.preventDefault();
+        if (!privateMode) setDownloadsOpen((value) => !value);
+        return;
+      }
+      if (event.altKey && event.shiftKey && key === "k") {
+        event.preventDefault();
+        const workspaceId = activeSpaceIdRef.current;
+        const current = tabsRef.current.find((tab) => tab.id === activeIdRef.current);
+        setTabs((all) => all.filter((tab) => (tab.workspaceId ?? "default") !== workspaceId || tab.id === current?.id));
+        closedTabsRef.current = [];
+        setRecentlyClosedTabs([]);
+        setToast("Closed all other tabs");
+        return;
+      }
+      if (mod && key === "k" && !event.shiftKey) {
         event.preventDefault();
         setPaletteOpen((value) => !value);
         return;
@@ -797,14 +966,35 @@ export default function App() {
         else newWebTab();
         return;
       }
-      if (mod && key === "t") {
-        event.preventDefault();
-        newTask();
-        return;
-      }
       if (mod && event.shiftKey && key === "t") {
         event.preventDefault();
         reopenClosed();
+        return;
+      }
+      if (mod && key === "t") {
+        event.preventDefault();
+        newWebTab();
+        return;
+      }
+      if (mod && key === "n") {
+        event.preventDefault();
+        void window.loom?.window.openNew();
+        return;
+      }
+      if (mod && key === "p") {
+        event.preventDefault();
+        if (activeTabRef.current.kind === "web") webviewsRef.current.get(activeIdRef.current)?.print();
+        return;
+      }
+      if (mod && key === "tab") {
+        event.preventDefault();
+        const current = tabsRef.current;
+        if (current.length > 1) {
+          const index = current.findIndex((tab) => tab.id === activeIdRef.current);
+          const direction = event.shiftKey ? -1 : 1;
+          const next = (index + direction + current.length) % current.length;
+          activateTab(current[next].id);
+        }
         return;
       }
       if (mod && key === "w") {
@@ -902,11 +1092,14 @@ export default function App() {
 
   return (
     <div className="loom-shell">
+      <OrdinalStudio activeSpaceId={activeSpaceId} tabs={visibleTabs} history={recentHistory} activeId={activeTab.id} privateMode={privateMode} onSelectTab={activateTab} onOpenUrl={openUrlInNewTab} onAsk={(prompt, usePage) => void askLoom(prompt, { usePage })} onCompare={(prompt) => { const skill = BUILTIN_SKILLS.find((item) => item.id === "compare"); void askLoom(prompt, { skill, usePage: false }); }} splitEnabled={Boolean(splitIds)} onToggleReadingMode={toggleReadingMode} onOpenPrivacy={() => setPrivacyOpen(true)} onOpenImport={() => { setSettingsInitialSection("memory"); setSettingsOpen(true); }} recentlyClosedTabs={privateMode ? [] : recentlyClosedTabs} onRestoreClosed={restoreClosedUrl} onSwitchWorkspace={(spaceId, savedTabs) => { setActiveSpaceId(spaceId); const existing = tabsRef.current.filter((tab) => (tab.workspaceId ?? "default") === spaceId); const hasLiveWebTabs = existing.some((tab) => tab.kind === "web"); if (existing.length && (hasLiveWebTabs || !savedTabs.length)) setActiveId(existing[0].id); else { const restored = normalizeWorkflowSteps(savedTabs).map((item) => makeWebTab(item.url, spaceId)); if (!restored.length && existing.length) setActiveId(existing[0].id); else if (!restored.length) { const fresh = makeTaskTab(privateMode ? undefined : chat.thread.id, spaceId); setTabs((current) => [...current, fresh]); setActiveId(fresh.id); } else { setTabs((current) => [...current, ...restored]); setActiveId(restored[0].id); } } setSplitIds(null); setToast("Workspace switched"); }} onDeleteWorkspace={(spaceId) => { setTabs((current) => current.filter((tab) => (tab.workspaceId ?? "default") !== spaceId)); }} onRunWorkflow={(steps) => { const created = normalizeWorkflowSteps(steps).map((item) => makeWebTab(item.url, activeSpaceIdRef.current)); if (!created.length) return; setTabs((current) => [...current, ...created]); setActiveId(created[0].id); setToast("Approved workflow opened " + created.length + " pages"); }} onCleanDuplicates={() => { const seen = new Set<string>(); const workspaceId = activeSpaceIdRef.current; const current = tabsRef.current; const duplicates = new Set<string>(); for (const tab of current) { if ((tab.workspaceId ?? "default") !== workspaceId || tab.kind !== "web" || !tab.url) continue; let key = tab.url; try { const url = new URL(tab.url); url.hash = ""; key = url.toString().replace(/\/$/, ""); } catch {} if (seen.has(key)) duplicates.add(tab.id); else seen.add(key); } if (!duplicates.size) { setToast("No duplicate tabs found"); return; } const remaining = current.filter((tab) => !duplicates.has(tab.id)); const visibleRemaining = remaining.filter((tab) => (tab.workspaceId ?? "default") === workspaceId); if (!visibleRemaining.length) { const fresh = makeTaskTab(privateMode ? undefined : chat.thread.id, workspaceId); setTabs([...remaining, fresh]); setActiveId(fresh.id); } else { setTabs(remaining); if (duplicates.has(activeIdRef.current)) setActiveId(visibleRemaining[0].id); } setToast("Closed " + duplicates.size + " duplicate tabs in this workspace"); }} onFocusMode={(enabled) => setRailOpen(!enabled)} onToggleSplit={toggleSplitView} onRestore={(saved) => { const restored = saved.map((item) => makeWebTab(item.url, activeSpaceIdRef.current)); setTabs((current) => [...current, ...restored]); if (restored[0]) setActiveId(restored[0].id); setToast("Restored " + restored.length + " pages"); }} />
       <TitleBar
-        tabs={tabs}
+        tabs={visibleTabs}
         activeId={activeTab.id}
         privateMode={privateMode}
         railOpen={railOpen}
+        tabOrientation={tabOrientation}
+        onToggleTabOrientation={() => setTabOrientation((value) => value === "horizontal" ? "vertical" : "horizontal")}
         theme={settings.theme}
         onSelect={activateTab}
         onClose={closeTab}
@@ -921,20 +1114,69 @@ export default function App() {
         onOpenProfile={() => openProfile("activity")}
         onToggleTheme={toggleTheme}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenDownloads={() => setDownloadsOpen(true)}
+        onOpenWhatsNew={() => setWhatsNewOpen(true)}
         onNewPrivate={() => window.loom?.window.openPrivate()}
+        onNewWindow={() => void window.loom?.window.openNew()}
+        onCleanTabs={() => {
+          const workspaceId = activeSpaceIdRef.current;
+          const current = tabsRef.current.find((tab) => tab.id === activeIdRef.current);
+          setTabs((all) => all.filter((tab) => (tab.workspaceId ?? "default") !== workspaceId || tab.id === current?.id));
+          closedTabsRef.current = [];
+          setToast("Closed all other tabs in this workspace");
+        }}
+        onImportBrowser={() => setSettingsOpen(true)}
+        onOpenHistory={() => setSettingsOpen(true)}
+        onOpenBookmarks={() => setSettingsOpen(true)}
+        onPrint={() => {
+          if (activeTabRef.current.kind === "web") webviewsRef.current.get(activeIdRef.current)?.print();
+          else setToast("Print is available on web pages");
+        }}
+        onSetDefaultBrowser={() => {
+          window.loom?.app.openDefaultApps().catch((error) => setToast(String((error as Error)?.message ?? error)));
+        }}
+        onQuit={() => void window.loom?.app.quit()}
+        onPeek={async (id) => { try { const view = webviewsRef.current.get(id); if (!view?.capturePage) return null; const image = await view.capturePage(); return image.toDataURL(); } catch { return null; } }}
+        onCheckUpdates={() => {
+          window.loom?.updates.status().then(async (state) => {
+            if (state.status === "downloaded") {
+              await window.loom?.updates.install();
+              return undefined;
+            }
+            return window.loom?.updates.check();
+          }).then((state) => {
+            if (state) setToast(state.message);
+          }).catch((error) => setToast(String((error as Error)?.message ?? error)));
+        }}
       />
       <div className="body-row">
+        {tabOrientation === "vertical" && (
+          <VerticalTabRail
+            tabs={visibleTabs}
+            activeId={activeTab.id}
+            privateMode={privateMode}
+            width={verticalTabWidth}
+            compact={compactVerticalTabs}
+            onWidthChange={setVerticalTabWidth}
+            onToggleCompact={() => setCompactVerticalTabs((value) => !value)}
+            onSelect={activateTab}
+            onClose={closeTab}
+            onNewTab={newWebTab}
+            onNewTask={newTask}
+          />
+        )}
         {!privateMode && (
           <TaskRail
             open={railOpen}
             threads={threads}
-            tabs={tabs}
+            tabs={visibleTabs}
             projects={projects}
             activeId={activeTab.id}
             onNewTask={newTask}
             onOpenThread={(threadId) => void openThread(threadId)}
             onSelectTab={activateTab}
             onDeleteThread={deleteThread}
+            onOpenApp={openUrlInNewTab}
           />
         )}
         <main className="workspace">
@@ -951,18 +1193,26 @@ export default function App() {
                 onBack={backActive}
                 onForward={forwardActive}
                 onReload={reloadActive}
+                onHome={() => { if (settings.homepage) navigateActive(settings.homepage); }}
+                homepageAvailable={Boolean(settings.homepage)}
                 onStop={stopActive}
                 onNavigate={navigateActive}
                 onAsk={(text) => void askLoom(text)}
                 onAskPage={askPage}
                 onOpenSettings={() => setSettingsOpen(true)}
                 onNewPrivate={() => window.loom?.window.openPrivate()}
+                onOpenDownloads={() => setDownloadsOpen(true)}
+                onOpenWhatsNew={() => setWhatsNewOpen(true)}
+                isBookmarked={Boolean(activeBookmarkId)}
+                onToggleBookmark={() => void toggleBookmark()}
+                onToggleMute={toggleMuteActive}
               />
             )}
             <div className={`canvas ${activeTab.kind === "task" ? "has-task" : ""}`}>
               <WebViewHost
                 tabs={tabs}
                 activeId={activeTab.id}
+                splitIds={splitIds ?? undefined}
                 partition={privateMode ? window.loom!.privatePartition : "persist:loom"}
                 onUpdate={updateTab}
                 onRegister={registerWebview}
@@ -976,7 +1226,7 @@ export default function App() {
                   settings={settings}
                   models={models}
                   chat={chat}
-                  tabs={tabs}
+                  tabs={visibleTabs}
                   projects={projects}
                   projectId={chat.thread.projectId}
                   autonomy={chat.thread.autonomy ?? "ask"}
@@ -1017,7 +1267,7 @@ export default function App() {
 
       {paletteOpen && (
         <CommandBar
-          tabs={tabs}
+          tabs={visibleTabs}
           activeId={activeTab.id}
           threads={threads}
           skills={allSkills(settings.skills)}
@@ -1037,15 +1287,55 @@ export default function App() {
           onNavigate={navigateActive}
           onAsk={(text) => void askLoom(text)}
           onRunSkill={(skill) => void askLoom(skill.name, { skill })}
+          recentlyClosedTabs={privateMode ? [] : recentlyClosedTabs}
+          onRestoreClosed={restoreClosedUrl}
+          ambientLight={ambientLight}
+          onToggleAmbientLight={() => setAmbientLight((value) => !value)}
+          onToggleSplit={toggleSplitView}
+          onToggleReadingMode={toggleReadingMode}
+          onToggleFocusMode={() => setRailOpen((value) => !value)}
+          onOpenPrivacy={() => setPrivacyOpen(true)}
+          onAskPage={(prompt) => { if (activeTabRef.current.kind !== "web") { setToast("Open a web page to use Page Intelligence"); return; } void askLoom(prompt, { usePage: true }); }}
+          onOpenImport={() => { setSettingsInitialSection("memory"); setSettingsOpen(true); }}
+        />
+      )}
+
+      {setupOpen && settings && !privateMode && (
+        <SetupWizard
+          initialEngine={settings.searchEngine}
+          onComplete={async (searchEngine) => {
+            try {
+              const next = await window.loom!.settings.setPreference({ searchEngine, onboarded: true });
+              setSettings(next);
+              setSetupOpen(false);
+              setToast(`${searchEngine === "duckduckgo" ? "DuckDuckGo" : searchEngine === "google" ? "Google" : "Brave Search"} is now your search engine.`);
+            } catch (error) {
+              setToast(String((error as Error)?.message ?? error));
+            }
+          }}
+        />
+      )}
+
+      {privacyOpen && settings && (
+        <PrivacyDashboard
+          settings={settings}
+          historyCount={recentHistory.length}
+          activeUrl={activeTab.kind === "web" ? activeTab.url : ""}
+          siteProtection={siteProtection}
+          onClose={() => setPrivacyOpen(false)}
+          onToggleProtection={(enabled) => patchSettings({ adBlockingEnabled: enabled })}
+          onOpenSettings={() => { setPrivacyOpen(false); setSettingsOpen(true); }}
+          onClearHistory={() => { window.loom?.history.clear().then(() => { setRecentHistory([]); setToast("Browsing history cleared"); }); }}
         />
       )}
 
       {settingsOpen && (
         <SettingsModal
+          initialSection={settingsInitialSection}
           settings={settings}
           models={models}
           memory={memory}
-          onClose={() => setSettingsOpen(false)}
+          onClose={() => { setSettingsOpen(false); setSettingsInitialSection(undefined); }}
           onPatch={patchSettings}
           onSetKey={setKey}
           onClearKey={clearKey}
@@ -1089,6 +1379,22 @@ export default function App() {
         />
       )}
 
+      {whatsNewOpen && !privateMode && (
+        <WhatsNewPanel onClose={() => setWhatsNewOpen(false)} />
+      )}
+
+      {downloadsOpen && !privateMode && (
+        <DownloadsPanel
+          downloads={downloads}
+          onClose={() => setDownloadsOpen(false)}
+          onCancel={(id) => {
+            window.loom?.downloads.cancel(id).then(() => setToast("Download cancelled")).catch((error) => setToast(String((error as Error)?.message ?? error)));
+          }}
+          onReveal={(id) => {
+            window.loom?.downloads.reveal(id).catch((error) => setToast(String((error as Error)?.message ?? error)));
+          }}
+        />
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
