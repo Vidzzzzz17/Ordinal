@@ -1001,3 +1001,21 @@
 
 /* Explicit source selection for cross-tab research. */
 .ordinal-source-row{display:flex;align-items:center;gap:6px;min-width:0}.ordinal-source-row>input{width:12px;height:12px;flex:none;margin:0 0 0 4px;accent-color:var(--accent);cursor:pointer}.ordinal-source-row>button{flex:1;min-width:0}.ordinal-source-row>input:disabled{opacity:.35;cursor:not-allowed}
+
+
+/* Research Canvas — extends Studio's existing compact saved-item language. */
+.ordinal-canvas-note{display:flex;width:100%;align-items:center;text-align:left;padding:8px 9px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--text);cursor:pointer}
+.ordinal-canvas-note:hover,.ordinal-canvas-note.active{border-color:var(--border);background:var(--surface-2)}
+.ordinal-canvas-note span{display:flex;min-width:0;flex-direction:column;gap:3px}
+.ordinal-canvas-note b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:550}
+.ordinal-canvas-note small{color:var(--muted);font-size:10px}
+.ordinal-canvas-editor{display:flex;flex-direction:column;gap:7px;margin-top:8px;padding:9px;border:1px solid var(--border);border-radius:9px;background:var(--surface-1)}
+.ordinal-canvas-editor>input,.ordinal-canvas-editor>textarea{width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:12px;padding:8px;outline:none}
+.ordinal-canvas-editor>textarea{resize:vertical;min-height:100px;line-height:1.5}
+.ordinal-canvas-editor>input:focus,.ordinal-canvas-editor>textarea:focus{border-color:var(--accent)}
+.ordinal-canvas-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.ordinal-canvas-actions small{margin-right:auto;color:var(--muted);font-size:10px}
+.ordinal-canvas-actions button{border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--text);padding:5px 7px;font-size:10px;cursor:pointer}
+.ordinal-canvas-actions button:disabled{opacity:.45;cursor:not-allowed}
+.ordinal-canvas-source{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;border:0;background:transparent;color:var(--muted);font-size:10px;padding:2px;cursor:pointer}
+.ordinal-canvas-source:hover{color:var(--text)}
