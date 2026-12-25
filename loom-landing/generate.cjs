@@ -837,7 +837,7 @@ function platformCard(key) {
         ? "Download APK for Android"
         : "View " + name + " release assets") +
     "</a>" +
-    link("/" + key + "/", "See " + name + " details →") +
+    (key === "android" ? "" : link("/" + key + "/", "See " + name + " details →")) +
     "</article>"
   );
 }
