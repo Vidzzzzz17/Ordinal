@@ -813,6 +813,10 @@ doc("help", "Help", [
 ]);
 function platformCard(key) {
   const name = platforms[key];
+  const downloadUrl =
+    key === "windows"
+      ? repo + "/releases/download/desktop-preview/Ordinal-0.2.0-win-x64-setup.exe"
+      : repo + "/releases";
   return (
     '<article><span data-icon="' +
     "monitor" +
@@ -820,11 +824,11 @@ function platformCard(key) {
     name +
     "</h2><p>" +
     (key === "windows"
-      ? "Windows installer · See release assets"
+      ? "Windows installer · Unsigned preview"
       : "Universal macOS installer · See release assets") +
-    '</p><a class="button" href="' + repo + '/releases">View ' +
-    name +
-    " release assets</a>" +
+    '</p><a class="button" href="' + downloadUrl + '">' +
+    (key === "windows" ? "Download for Windows" : "View " + name + " release assets") +
+    "</a>" +
     link("/" + key + "/", "See " + name + " details →") +
     "</article>"
   );
