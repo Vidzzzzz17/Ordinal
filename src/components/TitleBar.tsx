@@ -19,6 +19,7 @@ import {
   Moon,
   PanelLeft,
   PanelLeftClose,
+  PanelTop,
   Pin,
   Plus,
   Search,
@@ -37,6 +38,8 @@ interface TitleBarProps {
   activeId: string;
   privateMode: boolean;
   railOpen: boolean;
+  tabOrientation: "horizontal" | "vertical";
+  onToggleTabOrientation: () => void;
   theme: SettingsData["theme"];
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
@@ -67,6 +70,8 @@ export function TitleBar({
   activeId,
   privateMode,
   railOpen,
+  tabOrientation,
+  onToggleTabOrientation,
   theme,
   onSelect,
   onClose,
@@ -232,6 +237,9 @@ export function TitleBar({
         <IconButton label={`Search (${modKey()}K)`} onClick={onOpenPalette}>
           <Search size={14} />
         </IconButton>
+        <IconButton label={tabOrientation === "horizontal" ? "Use vertical tabs" : "Use horizontal tabs"} className={tabOrientation === "vertical" ? "is-on" : ""} onClick={onToggleTabOrientation}>
+          {tabOrientation === "horizontal" ? <PanelLeft size={14} /> : <PanelTop size={14} />}
+        </IconButton>
         {!privateMode && (
           <IconButton label={railOpen ? "Hide tasks" : "Show tasks"} className={railOpen ? "is-on" : ""} onClick={onToggleRail}>
             {railOpen ? <PanelLeftClose size={14} /> : <PanelLeft size={14} />}
@@ -239,7 +247,7 @@ export function TitleBar({
         )}
       </div>
 
-      <div className={`tb-tabs ${privateMode ? "is-private" : ""}`} onDoubleClick={toggleMaximize}>
+      {tabOrientation === "horizontal" && <div className={`tb-tabs ${privateMode ? "is-private" : ""}`} onDoubleClick={toggleMaximize}>
         {[...tabs].sort((a, b) => Number(pinnedTabIds.includes(b.id)) - Number(pinnedTabIds.includes(a.id))).map((tab) => {
           const active = tab.id === activeId;
           return (
@@ -322,7 +330,8 @@ export function TitleBar({
         <IconButton label="New task" className="tab-new" onClick={onNewTask}>
           <Plus size={13} />
         </IconButton>
-      </div>
+      </div>}
+
 
       {peek && createPortal(<div className="ordinal-peek-card" role="tooltip" style={{ left: peek.left, top: peek.top }}>
         {peek.image ? <img src={peek.image} alt="" /> : <div className="ordinal-peek-placeholder"><Favicon url={peek.url} size={22}/></div>}
