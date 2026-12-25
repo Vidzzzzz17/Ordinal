@@ -2,6 +2,11 @@ name: Publish verified Windows installer
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/publish-windows-installer.yml
 
 permissions:
   actions: read
@@ -30,7 +35,7 @@ jobs:
           name: ordinal-Windows-X64
           path: downloaded-artifact
           repository: ${{ github.repository }}
-          run-id: ${{ env.SOURCE_RUN_ID }}
+          run-id: "51722488983"
           github-token: ${{ github.token }}
 
       - name: Verify installer SHA-256
