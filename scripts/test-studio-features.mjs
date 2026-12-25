@@ -73,6 +73,15 @@ assert.match(host, /audio-state-changed/);
 assert.match(host, /audioMuted: Boolean\(state\.isAudioMuted\)/);
 assert.match(toolbar, /onToggleMute/);
 assert.match(toolbar, /tab\.audioMuted \? <VolumeX/);
+
+// Pinned tabs stay within the current tab strip and are not persisted in private mode.
+assert.match(titleBar, /ordinal\.pinned-tabs\.v1/);
+assert.match(titleBar, /if \(privateMode\) return \[\]/);
+assert.match(titleBar, /if \(privateMode\) return;[\s\S]*localStorage\.setItem\("ordinal\.pinned-tabs\.v1"/);
+assert.match(titleBar, /togglePinnedTab/);
+assert.match(titleBar, /tab-pill-pin/);
+assert.match(titleBar, /pinnedTabIds\.includes\(b\.id\)/);
+assert.match(styles, /\.tab-pill-pin/);
 assert.match(app, /el\.setAudioMuted\(muted\)/);
 assert.match(app, /onToggleMute=\{toggleMuteActive\}/);
 assert.match(styles, /ordinal-privacy-dashboard/);
