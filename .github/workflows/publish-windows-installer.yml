@@ -1,0 +1,84 @@
+name: Publish verified Windows installer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-ordinal-windows-desktop-preview
+  cancel-in-progress: false
+
+jobs:
+  publish-windows-installer:
+    name: Verify and publish Windows x64 installer
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN_ID: "51722488983"
+      EXPECTED_SHA256: "96b57ae0f17e886309c7bb7782b81d6ae8718e1de6d5dd8f1c9654b275150b22"
+      INSTALLER_NAME: "Ordinal-0.2.0-win-x64-setup.exe"
+      RELEASE_TAG: "desktop-preview"
+
+    steps:
+      - name: Download the exact Windows build artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ordinal-Windows-X64
+          path: downloaded-artifact
+          repository: ${{ github.repository }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ github.token }}
+
+      - name: Verify installer SHA-256
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          installer="$(find downloaded-artifact -type f -name "$INSTALLER_NAME" -print -quit)"
+          if [[ -z "$installer" ]]; then
+            echo "::error::Expected installer $INSTALLER_NAME was not found in the source artifact."
+            exit 1
+          fi
+
+          actual_sha256="$(sha256sum "$installer" | awk '{print $1}')"
+          echo "Expected SHA-256: $EXPECTED_SHA256"
+          echo "Actual SHA-256:   $actual_sha256"
+          if [[ "$actual_sha256" != "$EXPECTED_SHA256" ]]; then
+            echo "::error::Installer checksum mismatch. Nothing will be published."
+            exit 1
+          fi
+
+          mkdir -p release-assets
+          cp "$installer" "release-assets/$INSTALLER_NAME"
+          echo "installer_path=release-assets/$INSTALLER_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Confirm the existing preview release and preserve checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+          gh release download "$RELEASE_TAG"             --repo "$GITHUB_REPOSITORY"             --pattern SHA256SUMS.txt             --dir release-assets
+
+          if grep -qF "$INSTALLER_NAME" release-assets/SHA256SUMS.txt; then
+            echo "::error::The checksum manifest already contains an entry for $INSTALLER_NAME. Review the release before retrying."
+            exit 1
+          fi
+
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$INSTALLER_NAME" >> release-assets/SHA256SUMS.txt
+
+      - name: Upload verified installer and updated checksum manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release upload "$RELEASE_TAG"             "release-assets/$INSTALLER_NAME"             "release-assets/SHA256SUMS.txt"             --repo "$GITHUB_REPOSITORY"             --clobber
+
+      - name: Verify public release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets             --jq '.assets[].name' | grep -Fx "$INSTALLER_NAME"
+          echo "Published: https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$INSTALLER_NAME"
