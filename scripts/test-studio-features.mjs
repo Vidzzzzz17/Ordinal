@@ -87,4 +87,14 @@ assert.match(app, /onToggleMute=\{toggleMuteActive\}/);
 assert.match(styles, /ordinal-privacy-dashboard/);
 assert.match(styles, /ordinal-peek-card/);
 
+// Research collections are local, bounded, exportable, and excluded from private windows.
+assert.match(studio, /ordinal\.research-collections\.v1/);
+assert.match(studio, /privateMode \? \[\] : read\("ordinal\.research-collections/);
+assert.match(studio, /createResearchCollection/);
+assert.match(studio, /normalizeWorkflowSteps\(web\.map/);
+assert.match(studio, /exportResearchCollection/);
+assert.match(studio, /text\/markdown;charset=utf-8/);
+assert.match(studio, /RESEARCH COLLECTIONS/);
+assert.ok(studio.includes("onCompare(\"Create a source-grounded research brief"));
+assert.match(styles, /ordinal-collection-row/);
 console.log("ORDINAL STUDIO FEATURE REGRESSION TESTS OK");
