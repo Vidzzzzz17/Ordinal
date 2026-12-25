@@ -40,15 +40,17 @@ Filtering combines EasyList, EasyPrivacy and selected uBlock lists, with per-sit
 - **Safer data handling:** bounded import sizes, URL validation, credential rejection and duplicate handling.
 - **Hardened AI requests:** input, output, stream and concurrency limits; provider redirects rejected.
 - **Stronger browser boundaries:** narrow application IPC, untrusted remote website renderers and default-deny website permissions.
-- **Windows and macOS installers:** Windows x64 and universal macOS packages (Apple silicon and Intel). Linux installers are not part of the release plan.
+- **Windows and macOS preview installers:** Windows x64 and universal macOS packages (Apple silicon and Intel) are published as unsigned previews on the desktop-preview GitHub release. Signed Windows and notarized macOS releases remain gated on signing credentials and final platform checks. An Android installer is not available from this release channel. Linux installers are not part of the release plan.
 
 ## Downloads
 
-Use the GitHub Releases page as the canonical download destination:
-- Windows x64: https://github.com/Vidzzzzz17/ordinal/releases/latest
-- macOS universal (DMG): https://github.com/Vidzzzzz17/ordinal/releases/latest
+Use the stable desktop-preview GitHub release as the canonical preview download destination:
+- Windows x64: https://github.com/Vidzzzzz17/Ordinal/releases/download/desktop-preview/Ordinal-Windows-x64-setup.exe
+- macOS universal (DMG): https://github.com/Vidzzzzz17/Ordinal/releases/download/desktop-preview/Ordinal-macOS-universal.dmg
+- macOS universal (ZIP): https://github.com/Vidzzzzz17/Ordinal/releases/download/desktop-preview/Ordinal-macOS-universal.zip
+- Preview notes and checksums: https://github.com/Vidzzzzz17/Ordinal/releases/tag/desktop-preview
 
-When a signed, notarized release is published, the website's macOS button should link directly to the DMG asset on that release. Do not link the website's production download button to temporary GitHub Actions artifacts: those are expiring build outputs and may require GitHub authentication.
+The website download buttons link to the stable preview-release asset names, which are refreshed by the release workflow when a new preview build passes. Do not link the website to temporary GitHub Actions artifacts: those are expiring build outputs and may require GitHub authentication. When a signed, notarized versioned release is published, switch the website to that release's stable asset URLs.
 
 Until a public release exists, label any available build as a **preview** and state whether it is unsigned. Never imply that an unsigned preview has Authenticode signing, Developer ID signing or Apple notarization.
 
