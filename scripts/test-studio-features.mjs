@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const [app, studio, titleBar, privacy, types, workflow, styles, host] = await Promise.all([
+const [app, studio, titleBar, privacy, types, workflow, styles, host, verticalRail] = await Promise.all([
   read("../src/App.tsx"),
   read("../src/components/OrdinalStudio.tsx"),
   read("../src/components/TitleBar.tsx"),
@@ -11,6 +11,7 @@ const [app, studio, titleBar, privacy, types, workflow, styles, host] = await Pr
   read("../src/lib/workflows.ts"),
   read("../src/styles-additions.css"),
   read("../src/components/WebViewHost.tsx"),
+  read("../src/components/VerticalTabRail.tsx"),
 ]);
 
 // Workflow execution is constrained to reviewed, ordinary web navigation.
@@ -113,3 +114,18 @@ assert.ok(studio.includes("exportResearchNote"));
 assert.ok(studio.includes("RESEARCH CANVAS"));
 assert.ok(studio.includes("Private windows do not access or save them"));
 console.log("ORDINAL STUDIO FEATURE REGRESSION TESTS OK");
+
+
+// Vertical and horizontal tab layouts are switchable, configurable, and private-window safe.
+assert.match(app, /ordinal\.tab-orientation\.v1/);
+assert.match(app, /tabOrientation === "vertical"/);
+assert.match(app, /onToggleTabOrientation/);
+assert.match(app, /<VerticalTabRail/);
+assert.match(titleBar, /Use vertical tabs/);
+assert.match(titleBar, /Use horizontal tabs/);
+assert.match(titleBar, /tabOrientation === "horizontal" && <div className=\{\`tb-tabs/);
+assert.match(verticalRail, /onWidthChange/);
+assert.match(verticalRail, /onToggleCompact/);
+assert.match(verticalRail, /ordinal\.pinned-tabs\.v1/);
+assert.match(verticalRail, /ordinal:pinned-tabs-updated/);
+assert.match(styles, /\.vertical-tab-rail/);
