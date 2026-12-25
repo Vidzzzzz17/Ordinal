@@ -1019,3 +1019,9 @@
 .ordinal-canvas-actions button:disabled{opacity:.45;cursor:not-allowed}
 .ordinal-canvas-source{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;border:0;background:transparent;color:var(--muted);font-size:10px;padding:2px;cursor:pointer}
 .ordinal-canvas-source:hover{color:var(--text)}
+
+.vertical-tab-pin{display:flex;align-items:center;justify-content:center;width:20px;height:20px;flex:0 0 20px;border-radius:6px;color:var(--ink-3);opacity:0}
+.vertical-tab-item:hover .vertical-tab-pin,.vertical-tab-item.is-active .vertical-tab-pin,.vertical-tab-pin.is-pinned{opacity:1}
+.vertical-tab-pin.is-pinned{color:var(--ink)}
+.vertical-tab-pin:hover{background:var(--line);color:var(--ink)}
+.vertical-tab-rail.is-compact .vertical-tab-pin{display:none}
