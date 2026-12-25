@@ -34,6 +34,7 @@ const read = <T,>(key: string, fallback: T): T => {
 export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateMode, onSelectTab, onOpenUrl, onAsk, onCompare, onToggleSplit, splitEnabled, onToggleReadingMode, onCleanDuplicates, onFocusMode, onOpenPrivacy, onOpenImport, onSwitchWorkspace, onDeleteWorkspace, onRunWorkflow, onRestore, recentlyClosedTabs, onRestoreClosed }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>([]);
   const [focus, setFocus] = useState(false);
   const [context, setContext] = useState(false);
   const [readingMode, setReadingMode] = useState(false);
@@ -53,6 +54,8 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
   const web = tabs.filter(tab => tab.kind === "web");
   const filtered = useMemo(() => tabs.filter(tab => (tab.title + " " + tab.url).toLowerCase().includes(query.toLowerCase())), [tabs, query]);
   const recalled = useMemo(() => history.filter(item => (item.title + " " + item.url).toLowerCase().includes(query.toLowerCase())).slice(0, 5), [history, query]);
+  const selectedSources = useMemo(() => tabs.filter(tab => selectedSourceIds.includes(tab.id) && tab.kind === "web"), [tabs, selectedSourceIds]);
+  useEffect(() => { setSelectedSourceIds(current => current.filter(id => tabs.some(tab => tab.id === id && tab.kind === "web"))); }, [tabs]);
 
   useEffect(() => { setSpace(activeSpaceId); }, [activeSpaceId]);
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.spaces.v2", JSON.stringify(spaces)); }, [spaces, privateMode]);
@@ -173,9 +176,13 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
       <div className="ordinal-studio-section">
         <div className="ordinal-studio-label">OPEN TABS <span>{filtered.length}</span></div>
         {active?.kind === "web" && active.url && active.url !== "about:blank" && <button className="ordinal-peek-launch" onClick={() => setPeekTab(active)}><BookOpen size={13}/> Peek active page</button>}
-        <div className="ordinal-tab-list">{filtered.slice(0, 9).map(tab => <button key={tab.id} className={tab.id === activeId ? "active" : ""} onClick={() => onSelectTab(tab.id)}>
-          <i/><span><b>{tab.title || "New tab"}</b><small>{tab.url || "Ordinal task"}</small></span>
-        </button>)}</div>
+        <div className="ordinal-tab-list">{filtered.slice(0, 9).map(tab => <div className="ordinal-source-row" key={tab.id}>
+          <input type="checkbox" aria-label={"Include " + (tab.title || tab.url) + " in research"} checked={selectedSourceIds.includes(tab.id)} disabled={privateMode || tab.kind !== "web"} onChange={event => setSelectedSourceIds(current => event.target.checked ? [...current, tab.id] : current.filter(id => id !== tab.id))}/>
+          <button className={tab.id === activeId ? "active" : ""} onClick={() => onSelectTab(tab.id)}>
+            <i/><span><b>{tab.title || "New tab"}</b><small>{tab.url || "Ordinal task"}</small></span>
+          </button>
+        </div>)}</div>
+        {!privateMode && <button className="ordinal-peek-launch" disabled={selectedSources.length === 0} onClick={() => onCompare("Compare only the research sources I selected. Summarize each source separately, then identify agreements, disagreements, evidence quality, missing context, and open questions. Cite claims by source title and URL. Do not invent page contents.\\n\\n" + selectedSources.map(source => (source.title || source.url) + ": " + source.url).join("\\n"))}><Layers3 size={13}/>Research selected sources ({selectedSources.length})</button>}
       </div>
       {active?.kind === "web" && active.url && active.url !== "about:blank" && <div className="ordinal-studio-section">
         <div className="ordinal-studio-label">READ LATER</div>
