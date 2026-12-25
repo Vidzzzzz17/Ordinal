@@ -19,6 +19,7 @@ import {
   Moon,
   PanelLeft,
   PanelLeftClose,
+  Pin,
   Plus,
   Search,
   Settings2,
@@ -95,8 +96,20 @@ export function TitleBar({
   const [menuOpen, setMenuOpen] = useState(false);
   const [updateLabel, setUpdateLabel] = useState("Check for updates");
   const [peek, setPeek] = useState<{ id: string; title: string; url: string; image: string | null; left: number; top: number } | null>(null);
+  const [pinnedTabIds, setPinnedTabIds] = useState<string[]>(() => {
+    if (privateMode) return [];
+    try { return JSON.parse(localStorage.getItem("ordinal.pinned-tabs.v1") || "[]").filter((id: unknown): id is string => typeof id === "string"); }
+    catch { return []; }
+  });
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useDismiss(menuRef, menuOpen, () => setMenuOpen(false));
+
+  useEffect(() => {
+    if (privateMode) return;
+    try { localStorage.setItem("ordinal.pinned-tabs.v1", JSON.stringify(pinnedTabIds)); } catch {}
+  }, [pinnedTabIds, privateMode]);
+
+  const togglePinnedTab = (id: string) => setPinnedTabIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
 
   useEffect(() => {
     if (!window.loom) return;
@@ -227,12 +240,12 @@ export function TitleBar({
       </div>
 
       <div className={`tb-tabs ${privateMode ? "is-private" : ""}`} onDoubleClick={toggleMaximize}>
-        {tabs.map((tab) => {
+        {[...tabs].sort((a, b) => Number(pinnedTabIds.includes(b.id)) - Number(pinnedTabIds.includes(a.id))).map((tab) => {
           const active = tab.id === activeId;
           return (
             <div
               key={tab.id}
-              className={`tab-pill ${active ? "is-active" : ""}`}
+              className={`tab-pill ${active ? "is-active" : ""} ${pinnedTabIds.includes(tab.id) ? "is-pinned" : ""}`}
               role="tab"
               aria-selected={active}
               onMouseDown={(event) => {
@@ -281,6 +294,16 @@ export function TitleBar({
               <span className="tab-pill-title">{tab.kind === "task" ? tab.title : tab.title || "Loading…"}</span>
 
               {tab.kind === "task" && <span className="tab-pill-suffix">Tasks</span>}
+              <button
+                type="button"
+                className="tab-pill-pin"
+                aria-label={pinnedTabIds.includes(tab.id) ? "Unpin tab" : "Pin tab"}
+                title={pinnedTabIds.includes(tab.id) ? "Unpin tab" : "Pin tab"}
+                onMouseDown={(event) => event.stopPropagation()}
+                onClick={(event) => { event.stopPropagation(); togglePinnedTab(tab.id); }}
+              >
+                <Pin size={10} />
+              </button>
               <button
                 type="button"
                 className="tab-pill-close"
