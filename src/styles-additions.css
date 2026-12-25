@@ -1030,7 +1030,7 @@
 /* Ordinal website identity: shared paper, ink, orange and Geist system. */
 @font-face {
   font-family: "Geist";
-  src: url("/geist.woff2") format("woff2");
+  src: url("./geist.woff2") format("woff2");
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;

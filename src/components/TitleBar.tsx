@@ -156,7 +156,7 @@ export function TitleBar({
             aria-label="Ordinal menu"
             onClick={() => setMenuOpen((value) => !value)}
           >
-            <span className="avatar"><img className="ordinal-brand-mark" src="/mark.svg" alt="" /></span>
+            <span className="avatar"><img className="ordinal-brand-mark" src="./mark.svg" alt="" /></span>
             <ChevronDown size={9} className="avatar-caret" />
           </button>
           {menuOpen && (

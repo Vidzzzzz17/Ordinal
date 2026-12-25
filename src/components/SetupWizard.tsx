@@ -23,7 +23,7 @@ export function SetupWizard({ initialEngine, onComplete }: { initialEngine: Sear
   return (
     <div className="setup-overlay" role="dialog" aria-modal="true" aria-labelledby="setup-title">
       <div className="setup-panel">
-        <div className="setup-brand"><img className="setup-mark" src="/mark.svg" alt="" /><span>Ordinal Browser</span></div>
+        <div className="setup-brand"><img className="setup-mark" src="./mark.svg" alt="" /><span>Ordinal Browser</span></div>
         <div className="setup-kicker">A browser that belongs to you</div>
         <h1 id="setup-title">Choose your search engine.</h1>
         <p className="setup-copy">This is where searches from your address bar will go. You can change it any time in Settings.</p>
