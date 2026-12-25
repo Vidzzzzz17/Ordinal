@@ -18,6 +18,7 @@ import { allSkills, BUILTIN_SKILLS } from "./lib/skills";
 import { hostOf, uid } from "./lib/util";
 import { normalizeWorkflowSteps } from "./lib/workflows";
 import { TitleBar } from "./components/TitleBar";
+import { VerticalTabRail } from "./components/VerticalTabRail";
 import { ContentToolbar } from "./components/ContentToolbar";
 import { TaskRail } from "./components/TaskRail";
 import { OrdinalStudio } from "./components/OrdinalStudio";
@@ -63,6 +64,26 @@ export default function App() {
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [models, setModels] = useState<ModelsState | null>(null);
   const [railOpen, setRailOpen] = useState(true);
+  const [tabOrientation, setTabOrientation] = useState<"horizontal" | "vertical">(() => {
+    if (privateMode) return "horizontal";
+    try { return localStorage.getItem("ordinal.tab-orientation.v1") === "vertical" ? "vertical" : "horizontal"; } catch { return "horizontal"; }
+  });
+  const [verticalTabWidth, setVerticalTabWidth] = useState(() => {
+    if (privateMode) return 232;
+    try { const value = Number(localStorage.getItem("ordinal.vertical-tab-width.v1")); return Number.isFinite(value) ? Math.max(180, Math.min(320, value)) : 232; } catch { return 232; }
+  });
+  const [compactVerticalTabs, setCompactVerticalTabs] = useState(() => {
+    if (privateMode) return false;
+    try { return localStorage.getItem("ordinal.vertical-tabs-compact.v1") === "true"; } catch { return false; }
+  });
+  useEffect(() => {
+    if (privateMode) return;
+    try {
+      localStorage.setItem("ordinal.tab-orientation.v1", tabOrientation);
+      localStorage.setItem("ordinal.vertical-tab-width.v1", String(verticalTabWidth));
+      localStorage.setItem("ordinal.vertical-tabs-compact.v1", String(compactVerticalTabs));
+    } catch {}
+  }, [privateMode, tabOrientation, verticalTabWidth, compactVerticalTabs]);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [pagePinned, setPagePinned] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -1077,6 +1098,8 @@ export default function App() {
         activeId={activeTab.id}
         privateMode={privateMode}
         railOpen={railOpen}
+        tabOrientation={tabOrientation}
+        onToggleTabOrientation={() => setTabOrientation((value) => value === "horizontal" ? "vertical" : "horizontal")}
         theme={settings.theme}
         onSelect={activateTab}
         onClose={closeTab}
@@ -1127,6 +1150,21 @@ export default function App() {
         }}
       />
       <div className="body-row">
+        {tabOrientation === "vertical" && (
+          <VerticalTabRail
+            tabs={visibleTabs}
+            activeId={activeTab.id}
+            privateMode={privateMode}
+            width={verticalTabWidth}
+            compact={compactVerticalTabs}
+            onWidthChange={setVerticalTabWidth}
+            onToggleCompact={() => setCompactVerticalTabs((value) => !value)}
+            onSelect={activateTab}
+            onClose={closeTab}
+            onNewTab={newWebTab}
+            onNewTask={newTask}
+          />
+        )}
         {!privateMode && (
           <TaskRail
             open={railOpen}
