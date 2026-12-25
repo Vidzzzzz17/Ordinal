@@ -293,6 +293,7 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" release-artifacts/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Ordinal $GITHUB_REF_NAME" --notes-file "$notes" --draft=false
 
+  # Publish stable direct-download assets only after both platform packages pass.
   publish-preview:
     name: Publish unsigned desktop preview downloads
     if: github.ref == 'refs/heads/feat/passport-profile-backend'
