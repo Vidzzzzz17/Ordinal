@@ -9,6 +9,7 @@ type Space = { id: string; name: string; tabs: Array<{ url: string; title: strin
 type Workflow = { id: string; name: string; steps: Array<{ url: string; title: string }> };
 type ReadingItem = { url: string; title: string; savedAt: number };
 type ResearchCollection = { id: string; name: string; createdAt: number; sources: Array<{ url: string; title: string }> };
+type ResearchNote = { id: string; title: string; body: string; sourceUrls: string[]; updatedAt: number };
 type Props = {
   activeSpaceId: string;
   tabs: Tab[]; history: HistoryEntry[]; activeId: string; privateMode: boolean;
@@ -45,12 +46,15 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
   const [workflows, setWorkflows] = useState<Workflow[]>(() => privateMode ? [] : read("ordinal.workflows.v1", []));
   const [readLater, setReadLater] = useState<ReadingItem[]>(() => privateMode ? [] : read("ordinal.read-later.v1", []));
   const [collections, setCollections] = useState<ResearchCollection[]>(() => privateMode ? [] : read("ordinal.research-collections.v1", []));
+  const [researchNotes, setResearchNotes] = useState<ResearchNote[]>(() => privateMode ? [] : read("ordinal.research-notes.v1", []));
+  const [activeResearchNoteId, setActiveResearchNoteId] = useState<string | null>(null);
   const [workflowName, setWorkflowName] = useState("");
   const [pendingWorkflow, setPendingWorkflow] = useState<Workflow | null>(null);
   const [light, setLight] = useState(() => localStorage.getItem("ordinal.light") !== "off");
   const [peekTab, setPeekTab] = useState<Tab | null>(null);
   const didHydrateSpaces = useRef(false);
   const active = tabs.find(tab => tab.id === activeId);
+  const activeResearchNote = researchNotes.find(note => note.id === activeResearchNoteId) ?? researchNotes[0] ?? null;
   const web = tabs.filter(tab => tab.kind === "web");
   const filtered = useMemo(() => tabs.filter(tab => (tab.title + " " + tab.url).toLowerCase().includes(query.toLowerCase())), [tabs, query]);
   const recalled = useMemo(() => history.filter(item => (item.title + " " + item.url).toLowerCase().includes(query.toLowerCase())).slice(0, 5), [history, query]);
@@ -62,6 +66,7 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.workflows.v1", JSON.stringify(workflows)); }, [workflows, privateMode]);
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.read-later.v1", JSON.stringify(readLater)); }, [readLater, privateMode]);
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.research-collections.v1", JSON.stringify(collections)); }, [collections, privateMode]);
+  useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.research-notes.v1", JSON.stringify(researchNotes)); }, [researchNotes, privateMode]);
   useEffect(() => {
     if (privateMode) return;
     if (!didHydrateSpaces.current) {
@@ -145,6 +150,32 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
     anchor.click();
     URL.revokeObjectURL(href);
   };
+  const createResearchNote = () => {
+    if (privateMode) return;
+    const sourceUrls = [...new Set(selectedSources.map(source => source.url).filter(url => /^https?:\/\//i.test(url)))].slice(0, 50);
+    const note: ResearchNote = { id: crypto.randomUUID(), title: "Research note " + (researchNotes.length + 1), body: "", sourceUrls, updatedAt: Date.now() };
+    setResearchNotes(current => [note, ...current].slice(0, 100));
+    setActiveResearchNoteId(note.id);
+  };
+  const updateResearchNote = (patch: Partial<Pick<ResearchNote, "title" | "body" | "sourceUrls">>) => {
+    if (privateMode || !activeResearchNote) return;
+    setResearchNotes(current => current.map(note => note.id === activeResearchNote.id ? { ...note, ...patch, updatedAt: Date.now() } : note));
+  };
+  const attachSelectedResearchSources = () => {
+    if (privateMode || !activeResearchNote) return;
+    const urls = selectedSources.map(source => source.url).filter(url => /^https?:\/\//i.test(url));
+    updateResearchNote({ sourceUrls: [...new Set([...activeResearchNote.sourceUrls, ...urls])].slice(0, 50) });
+  };
+  const exportResearchNote = (note: ResearchNote) => {
+    if (privateMode) return;
+    const body = ["# " + note.title, "", note.body, "", "## Sources", ...note.sourceUrls.map((url, index) => (index + 1) + ". " + url)].join("\n");
+    const href = URL.createObjectURL(new Blob([body], { type: "text/markdown;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = href;
+    anchor.download = (note.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "ordinal-research-note") + ".md";
+    anchor.click();
+    URL.revokeObjectURL(href);
+  };
   const createWorkflow = () => {
     if (privateMode) return;
     const steps = pagesForCurrent();
@@ -217,6 +248,26 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
         </div>)}
         {collections.length > 5 && <small className="ordinal-studio-foot">{collections.length - 5} more collections saved</small>}
         <small className="ordinal-studio-foot">Collections are stored locally. Private windows do not save or access them.</small>
+      </div>}
+      {!privateMode && <div className="ordinal-studio-section ordinal-research-canvas">
+        <div className="ordinal-studio-label">RESEARCH CANVAS <span>{researchNotes.length}</span></div>
+        <button className="ordinal-peek-launch" onClick={createResearchNote} disabled={researchNotes.length >= 100}><Plus size={13}/>New research note</button>
+        {researchNotes.slice(0, 6).map(note => <button key={note.id} className={"ordinal-canvas-note" + (activeResearchNote?.id === note.id ? " active" : "")} onClick={() => setActiveResearchNoteId(note.id)}>
+          <span><b>{note.title || "Untitled note"}</b><small>{note.sourceUrls.length} sources · {new Date(note.updatedAt).toLocaleDateString()}</small></span>
+        </button>)}
+        {researchNotes.length > 6 && <small className="ordinal-studio-foot">{researchNotes.length - 6} more notes saved</small>}
+        {activeResearchNote && <div className="ordinal-canvas-editor">
+          <input aria-label="Research note title" maxLength={120} value={activeResearchNote.title} onChange={event => updateResearchNote({ title: event.target.value })}/>
+          <textarea aria-label="Research note content" maxLength={20000} rows={5} value={activeResearchNote.body} placeholder="Capture findings, questions, and useful context…" onChange={event => updateResearchNote({ body: event.target.value })}/>
+          <div className="ordinal-canvas-actions">
+            <small>{activeResearchNote.sourceUrls.length} linked sources</small>
+            <button onClick={attachSelectedResearchSources} disabled={selectedSources.length === 0 || activeResearchNote.sourceUrls.length >= 50}>Attach selected tabs</button>
+            <button onClick={() => exportResearchNote(activeResearchNote)}>Export Markdown</button>
+            <button aria-label="Delete research note" onClick={() => { const remaining = researchNotes.filter(note => note.id !== activeResearchNote.id); setResearchNotes(remaining); setActiveResearchNoteId(remaining[0]?.id ?? null); }}><X size={12}/></button>
+          </div>
+          {activeResearchNote.sourceUrls.slice(0, 8).map(url => <button className="ordinal-canvas-source" key={url} onClick={() => onOpenUrl(url)}>{url}</button>)}
+        </div>}
+        <small className="ordinal-studio-foot">Notes and source links stay on this device. Private windows do not access or save them.</small>
       </div>}
       <div className="ordinal-studio-section">
         <div className="ordinal-studio-label">APPROVED WORKFLOWS</div>
