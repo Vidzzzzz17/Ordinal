@@ -8,6 +8,7 @@ type Saved = { id: string; name: string; tabs: Array<{ url: string; title: strin
 type Space = { id: string; name: string; tabs: Array<{ url: string; title: string }> };
 type Workflow = { id: string; name: string; steps: Array<{ url: string; title: string }> };
 type ReadingItem = { url: string; title: string; savedAt: number };
+type ResearchCollection = { id: string; name: string; createdAt: number; sources: Array<{ url: string; title: string }> };
 type Props = {
   activeSpaceId: string;
   tabs: Tab[]; history: HistoryEntry[]; activeId: string; privateMode: boolean;
@@ -42,6 +43,7 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
   const [sessions, setSessions] = useState<Saved[]>(() => privateMode ? [] : read("ordinal.sessions.v1", []));
   const [workflows, setWorkflows] = useState<Workflow[]>(() => privateMode ? [] : read("ordinal.workflows.v1", []));
   const [readLater, setReadLater] = useState<ReadingItem[]>(() => privateMode ? [] : read("ordinal.read-later.v1", []));
+  const [collections, setCollections] = useState<ResearchCollection[]>(() => privateMode ? [] : read("ordinal.research-collections.v1", []));
   const [workflowName, setWorkflowName] = useState("");
   const [pendingWorkflow, setPendingWorkflow] = useState<Workflow | null>(null);
   const [light, setLight] = useState(() => localStorage.getItem("ordinal.light") !== "off");
@@ -56,6 +58,7 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.spaces.v2", JSON.stringify(spaces)); }, [spaces, privateMode]);
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.workflows.v1", JSON.stringify(workflows)); }, [workflows, privateMode]);
   useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.read-later.v1", JSON.stringify(readLater)); }, [readLater, privateMode]);
+  useEffect(() => { if (!privateMode) localStorage.setItem("ordinal.research-collections.v1", JSON.stringify(collections)); }, [collections, privateMode]);
   useEffect(() => {
     if (privateMode) return;
     if (!didHydrateSpaces.current) {
@@ -121,6 +124,24 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
         : [{ url: url.toString(), title: (active.title || url.hostname).slice(0, 200), savedAt: Date.now() }, ...current].slice(0, 100));
     } catch { /* Only valid web pages can be saved. */ }
   };
+  const createResearchCollection = () => {
+    if (privateMode) return;
+    const sources = normalizeWorkflowSteps(web.map(tab => ({ url: tab.url || tab.src || "", title: tab.title || tab.url || "Untitled" }))).slice(0, 20);
+    if (!sources.length) return;
+    const item: ResearchCollection = { id: crypto.randomUUID(), name: `Research collection ${collections.length + 1}`, createdAt: Date.now(), sources };
+    setCollections(current => [item, ...current].slice(0, 30));
+  };
+  const exportResearchCollection = (item: ResearchCollection) => {
+    if (privateMode) return;
+    const body = [`# ${item.name}`, "", `Created: ${new Date(item.createdAt).toLocaleString()}`, "", "## Sources", ...item.sources.flatMap((source, index) => [`${index + 1}. [${source.title.replace(/[\[\]]/g, "")}](${source.url})`, `   ${source.url}`])].join("\n");
+    const blob = new Blob([body], { type: "text/markdown;charset=utf-8" });
+    const href = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = href;
+    anchor.download = `${item.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "ordinal-research"}.md`;
+    anchor.click();
+    URL.revokeObjectURL(href);
+  };
   const createWorkflow = () => {
     if (privateMode) return;
     const steps = pagesForCurrent();
@@ -177,6 +198,18 @@ export function OrdinalStudio({ activeSpaceId, tabs, history, activeId, privateM
         <div className="ordinal-tab-list">{recalled.map((item, index) => <button key={item.url + index} onClick={() => onOpenUrl(item.url)}>
           <i/><span><b>{item.title || item.url}</b><small>{item.url}</small></span>
         </button>)}</div>
+      </div>}
+      {!privateMode && <div className="ordinal-studio-section">
+        <div className="ordinal-studio-label">RESEARCH COLLECTIONS <span>{collections.length}</span></div>
+        <button className="ordinal-peek-launch" onClick={createResearchCollection} disabled={!web.some(tab => /^https?:\/\//i.test(tab.url))}><Layers3 size={13}/>Save open sources as collection</button>
+        {collections.slice(0, 5).map(item => <div className="ordinal-saved-row ordinal-collection-row" key={item.id}>
+          <span><b>{item.name}</b><small>{item.sources.length} sources · {new Date(item.createdAt).toLocaleDateString()}</small></span>
+          <button onClick={() => onCompare("Create a source-grounded research brief using these saved sources. Compare claims, evidence, agreements, disagreements, and gaps. Cite each source by title and URL; do not invent details.\n\n" + item.sources.map(source => `${source.title}: ${source.url}`).join("\n"))}>Research</button>
+          <button onClick={() => exportResearchCollection(item)}>Export</button>
+          <button aria-label={"Delete " + item.name} onClick={() => setCollections(current => current.filter(entry => entry.id !== item.id))}><X size={13}/></button>
+        </div>)}
+        {collections.length > 5 && <small className="ordinal-studio-foot">{collections.length - 5} more collections saved</small>}
+        <small className="ordinal-studio-foot">Collections are stored locally. Private windows do not save or access them.</small>
       </div>}
       <div className="ordinal-studio-section">
         <div className="ordinal-studio-label">APPROVED WORKFLOWS</div>
