@@ -995,3 +995,6 @@
 
 /* Pinned tabs: compact pin affordance, matching the existing tab-pill language. */
 .tab-pill-pin{display:grid;place-items:center;width:18px;height:20px;flex:none;border:0;border-radius:5px;background:transparent;color:var(--ink-3);opacity:0;cursor:pointer;transition:opacity .14s,background .14s,color .14s}.tab-pill:hover .tab-pill-pin,.tab-pill.is-pinned .tab-pill-pin,.tab-pill:focus-within .tab-pill-pin{opacity:.72}.tab-pill-pin:hover{background:var(--hover);color:var(--ink);opacity:1!important}.tab-pill.is-pinned .tab-pill-pin{color:var(--accent);opacity:.9}.tab-pill.is-pinned{border-color:color-mix(in srgb,var(--accent) 24%,var(--line))}@media(prefers-reduced-motion:reduce){.tab-pill-pin{transition:none}}
+
+/* Research collections use the existing compact Studio saved-row pattern. */
+.ordinal-collection-row{align-items:center;gap:6px}.ordinal-collection-row>span{flex:1;min-width:0}.ordinal-collection-row>button{flex:none}.ordinal-collection-row>button:hover{border-color:var(--accent);background:rgba(169,151,220,.1)}
