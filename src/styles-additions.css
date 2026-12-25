@@ -998,3 +998,6 @@
 
 /* Research collections use the existing compact Studio saved-row pattern. */
 .ordinal-collection-row{align-items:center;gap:6px}.ordinal-collection-row>span{flex:1;min-width:0}.ordinal-collection-row>button{flex:none}.ordinal-collection-row>button:hover{border-color:var(--accent);background:rgba(169,151,220,.1)}
+
+/* Explicit source selection for cross-tab research. */
+.ordinal-source-row{display:flex;align-items:center;gap:6px;min-width:0}.ordinal-source-row>input{width:12px;height:12px;flex:none;margin:0 0 0 4px;accent-color:var(--accent);cursor:pointer}.ordinal-source-row>button{flex:1;min-width:0}.ordinal-source-row>input:disabled{opacity:.35;cursor:not-allowed}
