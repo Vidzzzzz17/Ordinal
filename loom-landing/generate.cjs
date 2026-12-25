@@ -812,22 +812,30 @@ doc("help", "Help", [
   ],
 ]);
 function platformCard(key) {
-  const name = platforms[key];
+  const name = key === "android" ? "Android" : platforms[key];
   const downloadUrl =
     key === "windows"
       ? repo + "/releases/download/desktop-preview/Ordinal-0.2.0-win-x64-setup.exe"
-      : repo + "/releases";
+      : key === "android"
+        ? repo + "/releases/download/android-preview-19/Ordinal-Android-preview.apk"
+        : repo + "/releases";
   return (
     '<article><span data-icon="' +
-    "monitor" +
+    (key === "android" ? "smartphone" : "monitor") +
     '"></span><h2>' +
     name +
     "</h2><p>" +
     (key === "windows"
       ? "Windows installer · Unsigned preview"
-      : "Universal macOS installer · See release assets") +
+      : key === "android"
+        ? "Android APK · Preview build"
+        : "Universal macOS installer · See release assets") +
     '</p><a class="button" href="' + downloadUrl + '">' +
-    (key === "windows" ? "Download for Windows" : "View " + name + " release assets") +
+    (key === "windows"
+      ? "Download for Windows"
+      : key === "android"
+        ? "Download APK for Android"
+        : "View " + name + " release assets") +
     "</a>" +
     link("/" + key + "/", "See " + name + " details →") +
     "</article>"
@@ -839,6 +847,7 @@ page(
   '<div class="fade"></div><section class="lead"><h1>Get Ordinal</h1><p>Choose a platform to view its published installer.</p></section><section class="choices wrap">' +
     platformCard("windows") +
     platformCard("macos") +
+    platformCard("android") +
     "</section>" +
     '<section class="article"><h2>Before you install</h2><p>Check the GitHub Releases page for any published installers and their release notes. Ask requires a separate Ollama server and model. Review the ' +
     link("/trust/", "release details") +
