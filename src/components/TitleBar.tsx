@@ -114,6 +114,15 @@ export function TitleBar({
     try { localStorage.setItem("ordinal.pinned-tabs.v1", JSON.stringify(pinnedTabIds)); } catch {}
   }, [pinnedTabIds, privateMode]);
 
+  useEffect(() => {
+    const syncPins = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      if (Array.isArray(detail)) setPinnedTabIds(detail.filter((id): id is string => typeof id === "string"));
+    };
+    window.addEventListener("ordinal:pinned-tabs-updated", syncPins);
+    return () => window.removeEventListener("ordinal:pinned-tabs-updated", syncPins);
+  }, []);
+
   const togglePinnedTab = (id: string) => setPinnedTabIds(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
 
   useEffect(() => {
