@@ -28,7 +28,9 @@ for (const route of routes) {
     assert.match(html, /href="https:\/\/github\.com\/Vidzzzzz17\/Ordinal\/releases"/);
     assert.match(html, /macOS/);
     assert.match(html, /Windows/);
-    assert.doesNotMatch(html, /Android|0\.6\.0/);
+    assert.match(html, /href="https:\/\/github\.com\/Vidzzzzz17\/Ordinal\/releases\/download\/android-preview-19\/Ordinal-Android-preview\.apk"/);
+    assert.match(html, /Download APK for Android/);
+    assert.doesNotMatch(html, /0\.6\.0/);
   }
   assert.doesNotMatch(html, /github\.com\/vidit5791\/loom|workspace-preview|Workspace Preview/);
   for (const [, href] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
