@@ -1255,3 +1255,13 @@ select:focus-visible {
 .canvas {
   background: var(--bg);
 }
+
+
+/* Keep blank browser surfaces on the website's warm paper background. */
+.surface,
+.canvas,
+.canvas-blank,
+.rail,
+.rail-inner {
+  background: var(--bg);
+}
