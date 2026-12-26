@@ -34,6 +34,7 @@ import { Markdown } from "../lib/markdown";
 import { classifyInput, hostOf, searchUrl } from "../lib/util";
 import { Composer } from "./Composer";
 import { LoomGlyph } from "./ui";
+import "./task-home.css";
 
 interface TaskViewProps {
   tab: Tab;
