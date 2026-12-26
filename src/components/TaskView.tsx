@@ -3,6 +3,11 @@ import { motion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowUp,
+  ArrowUpRight,
+  BookOpen,
+  FileText,
+  GitCompareArrows,
+  Search,
   Check,
   Compass,
   FileText,
@@ -29,6 +34,7 @@ import { Markdown } from "../lib/markdown";
 import { classifyInput, hostOf, searchUrl } from "../lib/util";
 import { Composer } from "./Composer";
 import { LoomGlyph } from "./ui";
+import "./task-home.css";
 
 interface TaskViewProps {
   tab: Tab;
@@ -174,10 +180,26 @@ function TaskConversation({
       <div className="task-scroll" ref={scrollRef}>
         <div className="task-col">
           {messages.length === 0 ? (
-            <div className="task-empty">
-              <div className="task-empty-mark" aria-hidden>
-                <LoomGlyph size={54} strokeWidth={1.1} />
+            <div className="task-empty task-home">
+              <div className="task-empty-mark" aria-hidden><LoomGlyph size={46} strokeWidth={1.1} /></div>
+              <span className="task-home-eyebrow">YOUR AI WORKSPACE</span>
+              <h1 className="task-empty-title">A little more room to think.</h1>
+              <p className="task-empty-sub">Ask across the web, turn open pages into useful context, or pick up where your research left off.</p>
+              <div className="task-quick-grid" aria-label="Quick actions">
+                <button type="button" className="task-quick-card" onClick={() => onAsk(sourceTab ? "Summarize this page into its key ideas, important details, and practical takeaways. Cite the page sections where possible." : "Help me research a topic. Start by asking what I want to understand.")}>
+                  <span className="task-quick-icon"><BookOpen size={16}/></span><span className="task-quick-text"><b>{sourceTab ? "Summarize this page" : "Start researching"}</b><small>{sourceTab ? hostOf(sourceTab.url) : "Build an answer from sources"}</small></span><ArrowUpRight size={14} className="task-quick-arrow"/>
+                </button>
+                <button type="button" className="task-quick-card" disabled={tabs.filter(item => item.kind === "web").length < 2} onClick={() => onAsk("Compare the open browser tabs. Identify their main claims, differences, evidence quality, and what each source contributes. Cite the relevant pages.")}>
+                  <span className="task-quick-icon"><GitCompareArrows size={16}/></span><span className="task-quick-text"><b>Compare open pages</b><small>{tabs.filter(item => item.kind === "web").length} web tabs available</small></span><ArrowUpRight size={14} className="task-quick-arrow"/>
+                </button>
+                <button type="button" className="task-quick-card" onClick={() => onAsk("Help me understand this topic step by step. Explain the core idea, then give me a concise example and useful follow-up questions.")}>
+                  <span className="task-quick-icon"><Search size={16}/></span><span className="task-quick-text"><b>Understand a topic</b><small>Clear explanations, with context</small></span><ArrowUpRight size={14} className="task-quick-arrow"/>
+                </button>
+                <button type="button" className="task-quick-card" onClick={() => onAsk("Help me turn my current research into a concise, well-structured brief with headings, key findings, and source links.")}>
+                  <span className="task-quick-icon"><FileText size={16}/></span><span className="task-quick-text"><b>Create a research brief</b><small>Organize findings into a document</small></span><ArrowUpRight size={14} className="task-quick-arrow"/>
+                </button>
               </div>
+              <div className="task-home-hint"><span>TIP</span> Type <kbd>@</kbd> in the composer to bring another open tab into the conversation.</div>
             </div>
           ) : (
             <div className="msg-list">

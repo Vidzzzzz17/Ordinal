@@ -1017,6 +1017,21 @@ async function runSmoke(win) {
       "application shell and initial task view",
       30_000,
     );
+    const fontProbe = await js(`(async () => {
+      await document.fonts.ready;
+      const faces = [...document.fonts].filter((face) => face.family.replace(/[\\\"']/g, '') === 'Geist');
+      await document.fonts.load('16px Geist');
+      return {
+        faceFound: faces.length > 0,
+        faceLoaded: faces.some((face) => face.status === 'loaded'),
+        fontAvailable: document.fonts.check('16px Geist'),
+        source: faces[0]?.source ?? null,
+      };
+    })()`);
+    if (!fontProbe.faceFound || !fontProbe.faceLoaded || !fontProbe.fontAvailable) {
+      throw new Error("Geist font did not load in the renderer: " + JSON.stringify(fontProbe));
+    }
+    console.log("SMOKE GEIST FONT " + JSON.stringify(fontProbe));
     const probe = await js(
       `({ root: !!document.querySelector('#root'), shell: !!document.querySelector('.loom-shell'), rail: !!document.querySelector('.rail'), task: !!document.querySelector('.task-view'), title: document.title, text: document.body.innerText.slice(0, 160) })`,
     );

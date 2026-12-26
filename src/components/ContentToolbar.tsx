@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
-  Home,
   Bookmark,
-  Ellipsis,
   Download,
+  Ellipsis,
+  Home,
   Globe,
   Lock,
   RotateCw,
@@ -30,22 +30,22 @@ interface ContentToolbarProps {
   focusToken: number;
   siteProtection: SiteProtectionState | null;
   onToggleSiteProtection: () => void;
+  onHome: () => void;
+  homepageAvailable: boolean;
+  onOpenDownloads: () => void;
+  onOpenWhatsNew: () => void;
+  isBookmarked: boolean;
+  onToggleBookmark: () => void;
+  onToggleMute: () => void;
   onBack: () => void;
   onForward: () => void;
   onReload: () => void;
-  onHome: () => void;
-  homepageAvailable: boolean;
   onStop: () => void;
   onNavigate: (url: string) => void;
   onAsk: (text: string) => void;
   onAskPage: () => void;
   onOpenSettings: () => void;
   onNewPrivate: () => void;
-  onOpenDownloads: () => void;
-  onOpenWhatsNew: () => void;
-  isBookmarked: boolean;
-  onToggleBookmark: () => void;
-  onToggleMute: () => void;
 }
 
 export function ContentToolbar({
@@ -56,22 +56,22 @@ export function ContentToolbar({
   focusToken,
   siteProtection,
   onToggleSiteProtection,
+  onHome,
+  homepageAvailable,
+  onOpenDownloads,
+  onOpenWhatsNew,
+  isBookmarked,
+  onToggleBookmark,
+  onToggleMute,
   onBack,
   onForward,
   onReload,
-  onHome,
-  homepageAvailable,
   onStop,
   onNavigate,
   onAsk,
   onAskPage,
   onOpenSettings,
   onNewPrivate,
-  onOpenDownloads,
-  onOpenWhatsNew,
-  isBookmarked,
-  onToggleBookmark,
-  onToggleMute,
 }: ContentToolbarProps) {
   const menuRef = useRef<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -86,7 +86,6 @@ export function ContentToolbar({
         <IconButton label="Forward" onClick={onForward} disabled={!tab.canForward}>
           <ArrowRight size={15} />
         </IconButton>
-        <IconButton label="Home" onClick={onHome} disabled={!homepageAvailable}><Home size={14} /></IconButton>
         <IconButton label={tab.loading ? "Stop" : "Reload"} onClick={tab.loading ? onStop : onReload}>
           {tab.loading ? <X size={14} /> : <RotateCw size={13} />}
         </IconButton>
@@ -103,59 +102,49 @@ export function ContentToolbar({
       />
 
       <div className="ct-actions">
-        {tab.kind === "web" && (
-          <button
-            type="button"
-            className={`ask-btn ${tab.audioMuted ? "is-on" : ""}`}
-            aria-label={tab.audioMuted ? "Unmute this tab" : "Mute this tab"}
-            title={tab.audioMuted ? "Unmute this tab" : tab.audioPlaying ? "Mute this tab" : "Mute tab audio"}
-            onClick={onToggleMute}
-          >
-            {tab.audioMuted ? <VolumeX size={12} /> : <Volume2 size={12} />}
-            <span>{tab.audioMuted ? "Muted" : "Mute"}</span>
-          </button>
-        )}
-        {!privateMode && tab.kind === "web" && /^https?:\/\//i.test(tab.url) && (
-          <button
-            type="button"
-            className={`ask-btn ${isBookmarked ? "is-on" : ""}`}
-            aria-label={isBookmarked ? "Remove bookmark" : "Bookmark this page"}
-            title={isBookmarked ? "Remove bookmark" : "Bookmark this page"}
-            onClick={onToggleBookmark}
-          >
-            <Bookmark size={12} fill={isBookmarked ? "currentColor" : "none"} />
-            <span>{isBookmarked ? "Saved" : "Save"}</span>
-          </button>
-        )}
-        {siteProtection && (
-          <button
-            type="button"
-            className="ask-btn"
-            disabled={!siteProtection.enabled}
-            title={siteProtection.enabled
-              ? siteProtection.allowed
-                ? `Restore ad and tracker protection on ${siteProtection.host}`
-                : `Allow ads and trackers on ${siteProtection.host}`
-              : "Turn on global protection in Settings"}
-            onClick={onToggleSiteProtection}
-          >
-            {siteProtection.allowed ? <ShieldOff size={12} /> : <ShieldCheck size={12} />}
-            <span>{siteProtection.allowed ? "Shields off" : "Shields on"}</span>
-          </button>
-        )}
         {!privateMode && (
           <button type="button" className="ask-btn" onClick={onAskPage} title={`Ask about this page (${modKey()}B)`}>
             <Sparkles size={12} />
             <span>Ask</span>
           </button>
         )}
-        {!privateMode && (
-          <div className="pop-wrap" ref={menuRef}>
-            <IconButton label="Menu" onClick={() => setMenuOpen((value) => !value)}>
-              <Ellipsis size={15} />
-            </IconButton>
-            {menuOpen && (
-              <div className="popover menu-pop">
+        <div className="pop-wrap" ref={menuRef}>
+          <IconButton label="Menu" onClick={() => setMenuOpen((value) => !value)}>
+            <Ellipsis size={15} />
+          </IconButton>
+          {menuOpen && (
+            <div className="popover menu-pop">
+              {tab.kind === "web" && homepageAvailable && (
+                <button type="button" className="menu-row" onClick={() => { setMenuOpen(false); onHome(); }}>
+                  <Home size={14} /> Home
+                </button>
+              )}
+              {!privateMode && tab.kind === "web" && (tab.url.startsWith("https://") || tab.url.startsWith("http://")) && (
+                <button type="button" className="menu-row" onClick={() => { setMenuOpen(false); onToggleBookmark(); }}>
+                  <Bookmark size={14} /> {isBookmarked ? "Remove bookmark" : "Bookmark this page"}
+                </button>
+              )}
+              {tab.kind === "web" && (
+                <button type="button" className="menu-row" onClick={() => { setMenuOpen(false); onToggleMute(); }}>
+                  {tab.audioMuted ? <VolumeX size={14} /> : <Volume2 size={14} />} {tab.audioMuted ? "Unmute tab" : "Mute tab"}
+                </button>
+              )}
+              {siteProtection && (
+                <button type="button" className="menu-row" disabled={!siteProtection.enabled} onClick={() => { setMenuOpen(false); onToggleSiteProtection(); }}>
+                  {siteProtection.allowed ? <ShieldOff size={14} /> : <ShieldCheck size={14} />} {siteProtection.allowed ? "Allow ads and trackers" : "Restore site protection"}
+                </button>
+              )}
+              {!privateMode && (
+                <>
+                  <button type="button" className="menu-row" onClick={() => { setMenuOpen(false); onOpenDownloads(); }}>
+                    <Download size={14} /> Downloads <Kbd>{modKey()}J</Kbd>
+                  </button>
+                  <button type="button" className="menu-row" onClick={() => { setMenuOpen(false); onOpenWhatsNew(); }}>
+                    <Sparkles size={14} /> What’s new
+                  </button>
+                </>
+              )}
+              {!privateMode && (
                 <button
                   type="button"
                   className="menu-row"
@@ -167,42 +156,21 @@ export function ContentToolbar({
                   <ShieldCheck size={14} /> New private window
                   <Kbd>{modKey()}⇧N</Kbd>
                 </button>
-                <button
-                  type="button"
-                  className="menu-row"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenDownloads();
-                  }}
-                >
-                  <Download size={14} /> Downloads
-                  <Kbd>Ctrl J</Kbd>
-                </button>
-                <button
-                  type="button"
-                  className="menu-row"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenWhatsNew();
-                  }}
-                >
-                  <Sparkles size={14} /> What’s new
-                </button>
-                <button
-                  type="button"
-                  className="menu-row"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenSettings();
-                  }}
-                >
-                  <Settings2 size={14} /> Settings
-                  <Kbd>{modKey()},</Kbd>
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+              )}
+              <button
+                type="button"
+                className="menu-row"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenSettings();
+                }}
+              >
+                <Settings2 size={14} /> Settings
+                <Kbd>{modKey()},</Kbd>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

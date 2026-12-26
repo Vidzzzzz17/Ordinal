@@ -1,8 +1,9 @@
+import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Folder, SquarePen, Trash2 } from "lucide-react";
+import { AppWindow, Folder, SquarePen, Trash2 } from "lucide-react";
 import type { Project, Tab, ThreadSummary } from "../types";
 import { timeAgo } from "../lib/util";
-import { trackSpotlight, LoomGlyph, Favicon } from "./ui";
+import { trackSpotlight, Favicon } from "./ui";
 
 interface TaskRailProps {
   open: boolean;
@@ -38,6 +39,7 @@ export function TaskRail({
   onDeleteThread,
   onOpenApp,
 }: TaskRailProps) {
+  const [appsOpen, setAppsOpen] = useState(false);
   const summaries = new Map(threads.map((thread) => [thread.id, thread]));
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
   const order: string[] = [];
@@ -88,7 +90,7 @@ export function TaskRail({
     <aside className={`rail ${open ? "is-open" : ""}`} aria-hidden={!open}>
       <div className="rail-inner">
         <div className="rail-head">
-          <div className="rail-brand"><LoomGlyph size={19} /><span className="rail-brand-name">Ordinal</span><span className="rail-label">Tasks</span></div>
+          <div className="rail-head-actions"><div className="rail-label">Tasks</div><button type="button" className="icon-btn" aria-label="Toggle quick launch apps" title="Apps" aria-expanded={appsOpen} onClick={() => setAppsOpen((value) => !value)}><AppWindow size={14} /></button></div>
         </div>
 
         <button type="button" className="new-task-btn" onClick={onNewTask}>
@@ -96,7 +98,7 @@ export function TaskRail({
           New task
         </button>
 
-        <section className="rail-apps" aria-label="Quick launch apps">
+        {appsOpen && <section className="rail-apps" aria-label="Quick launch apps">
           <div className="rail-section-label">Apps</div>
           <div className="rail-app-grid">
             {apps.map((app) => (
@@ -113,7 +115,7 @@ export function TaskRail({
               </button>
             ))}
           </div>
-        </section>
+        </section>}
 
         <div className="rail-list">
           {list.length === 0 && <p className="rail-empty">Tasks you start will gather here.</p>}
