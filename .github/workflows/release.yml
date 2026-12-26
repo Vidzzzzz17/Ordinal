@@ -9,7 +9,7 @@ on:
         default: false
         type: boolean
   push:
-    branches: [feat/passport-profile-backend]
+    branches: [feat/passport-profile-backend, fix/restore-original-browser-ui]
     tags:
       - "v*"
 
@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/feat/passport-profile-backend'
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/feat/passport-profile-backend' || github.ref == 'refs/heads/fix/restore-original-browser-ui'
     name: Package ${{ matrix.platform }}
     strategy:
       fail-fast: false
@@ -296,7 +296,7 @@ jobs:
   # Publish stable direct-download assets only after both platform packages pass.
   publish-preview:
     name: Publish unsigned desktop preview downloads
-    if: github.ref == 'refs/heads/feat/passport-profile-backend'
+    if: github.ref == 'refs/heads/feat/passport-profile-backend' || github.ref == 'refs/heads/fix/restore-original-browser-ui'
     needs: package
     runs-on: ubuntu-latest
     permissions:
