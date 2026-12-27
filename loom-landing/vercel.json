@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "node generate.cjs && node check.cjs",
+  "buildCommand": "node generate.cjs && node prepare-downloads.cjs && node check.cjs",
   "installCommand": "",
   "outputDirectory": "dist"
 }
