@@ -90,7 +90,7 @@ export function TaskRail({
     <aside className={`rail ${open ? "is-open" : ""}`} aria-hidden={!open}>
       <div className="rail-inner">
         <div className="rail-head">
-          <div className="rail-head-actions"><div className="rail-label">Tasks</div><button type="button" className="icon-btn" aria-label="Toggle quick launch apps" title="Apps" aria-expanded={appsOpen} onClick={() => setAppsOpen((value) => !value)}><AppWindow size={14} /></button></div>
+          <div className="rail-brand"><span className="rail-brand-name">Ordinal</span><span className="rail-label">Tasks</span><button type="button" className="icon-btn" aria-label="Toggle quick launch apps" title="Apps" aria-expanded={appsOpen} onClick={() => setAppsOpen((value) => !value)}><AppWindow size={14} /></button></div>
         </div>
 
         <button type="button" className="new-task-btn" onClick={onNewTask}>
