@@ -576,7 +576,7 @@ for (const [i, [v, title, desc, sub, copy, pic, body]] of releases.entries()) {
   page(issueUrl(v).slice(1, -1), title, issue, "journal");
   if (!i) page("release-notes/latest", title, issue, "journal");
 }
-const platforms = { windows: "Windows", android: "Android" };
+const platforms = { windows: "Windows", macos: "macOS", android: "Android" };
 function logEntry(row, os) {
   const [v, title, desc, sub, copy, , body] = row;
   return (
@@ -756,7 +756,7 @@ doc("trust", "Trust center", [
   ],
   [
     "Check a download",
-    "The download page compares the assembled file against the size and SHA-256 in its release manifest. The digest checks file consistency. The preview has no verified publisher signature. " +
+    "Downloads are hosted on GitHub Releases. Compare the published SHA-256 checksums before installing. These preview installers are unsigned. " +
       link("/downloads/manifest.json", "View checksums →"),
   ],
   [
@@ -818,13 +818,15 @@ function platformCard(key) {
   const name = platforms[key];
   return (
     '<article><span data-icon="' +
-    (key === "windows" ? "monitor" : "smartphone") +
+    (key === "windows" ? "monitor" : key === "macos" ? "laptop" : "smartphone") +
     '"></span><h2>' +
     name +
     "</h2><p>" +
     (key === "windows"
-      ? "64-bit Windows · Portable EXE<br>Unsigned preview"
-      : "Android 9 or later · APK<br>Debug-signed preview") +
+      ? "64-bit Windows · EXE installer<br>Unsigned preview"
+      : key === "macos"
+        ? "Universal macOS · DMG installer<br>Unsigned preview"
+        : "Android 9 or later · APK<br>Debug-signed preview") +
     '</p><button data-icon="download" class="button" data-download="' +
     key +
     '">Download for ' +
@@ -837,7 +839,7 @@ function platformCard(key) {
 page(
   "download",
   "Download",
-  '<div class="fade"></div><section class="lead"><h1>Get Ordinal</h1><p>Free preview · Version 0.6.0</p></section><section class="choices wrap">' +
+  '<div class="fade"></div><section class="lead"><h1>Get Ordinal</h1><p>Free desktop preview · Windows and macOS</p></section><section class="choices wrap">' +
     platformCard("windows") +
     platformCard("android") +
     "</section>" +
@@ -846,7 +848,7 @@ page(
       ? '<section class="article"><h2>Try Workspace Preview 0.6.1</h2><p>Try Spaces and tab comparison without replacing your existing Ordinal preview.</p>' +
         link("/workspace-preview/", "See the test builds →") + '</section>'
       : "") +
-    '<section class="article"><h2>Before you install</h2><p>These are early builds. Updates are manual. Ask requires a separate Ollama server and model. Check the ' +
+    '<section class="article"><h2>Before you install</h2><p>These are unsigned preview installers. Windows and macOS may show operating-system security warnings. Updates are manual. Check the ' +
     link("/trust/", "release details") +
     " before installing.</p></section>",
 );
@@ -875,8 +877,8 @@ for (const [key, name] of Object.entries(platforms))
       name +
       "</h1><p>" +
       (key === "windows"
-        ? "64-bit portable app · Unsigned EXE"
-        : "Android 9 or later · Debug-signed APK") +
+        ? "64-bit Windows installer · Unsigned EXE"
+        : "Universal macOS installer · Unsigned DMG") +
       '</p><button data-icon="download" class="button" data-download="' +
       key +
       '">Download for ' +
@@ -887,8 +889,8 @@ for (const [key, name] of Object.entries(platforms))
       picture(key === "windows" ? "ordinal" : "phone", name) +
       "<p>" +
       (key === "windows"
-        ? "Launch the portable file to open the browser. Updates are manual."
-        : "Use the bottom bar to open tabs and the More menu to stack two pages. This preview does not download files from websites.") +
+        ? "Run the Windows installer to install Ordinal. Updates are manual."
+        : "Open the DMG and move Ordinal to Applications. Updates are manual.") +
       "</p>" +
       link("/help/", "Installation help →") +
       "</section>",
@@ -979,7 +981,7 @@ page(
   "Download status",
   '<section class="lead">' +
     bird +
-    '<h1>Download status</h1><p id="health" role="status">Checking release files…</p><button class="button" id="check">Check again</button></section><section class="article"><p>This checks that your browser can reach the release manifest and all download parts. The download itself also verifies the full file digest. This check does not test your Ollama service.</p>' +
+    '<h1>Download status</h1><p id="health" role="status">Checking release files…</p><button class="button" id="check">Check again</button></section><section class="article"><p>This checks that each Windows, macOS, and Android installer link is reachable on GitHub Releases. It does not test your Ollama service.</p>' +
     link("/download/", "Go to downloads →") +
     "</section>",
 );
