@@ -10,7 +10,6 @@ import {
   Search,
   Check,
   Compass,
-  FileText,
   Globe,
   Lock,
   Play,
