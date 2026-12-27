@@ -9,7 +9,7 @@ on:
         default: false
         type: boolean
   push:
-    branches: [feat/passport-profile-backend]
+    branches: [feat/passport-profile-backend, fix/restore-original-browser-ui]
     tags:
       - "v*"
 
@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/feat/passport-profile-backend'
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/feat/passport-profile-backend' || github.ref == 'refs/heads/fix/restore-original-browser-ui'
     name: Package ${{ matrix.platform }}
     strategy:
       fail-fast: false
@@ -195,6 +195,72 @@ jobs:
             grep -qw x86_64 <<< "$archs"
           fi
 
+      - name: Install Windows package and verify packaged Geist font
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-ChildItem release -Filter '*setup.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'Windows NSIS installer was not produced.' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'ordinal-installed'
+          Start-Process -FilePath $installer.FullName -ArgumentList @('/S', "/D=$installDir") -Wait
+          $app = Join-Path $installDir 'Ordinal.exe'
+          if (-not (Test-Path $app)) { throw "Installed app not found at $app" }
+          $env:LOOM_SMOKE = '1'
+          $env:LOOM_SMOKE_NO_SCREENSHOTS = '1'
+          $env:LOOM_USER_DATA = Join-Path $env:RUNNER_TEMP 'ordinal-packaged-smoke-data'
+          $stdout = Join-Path $env:RUNNER_TEMP 'ordinal-packaged-smoke.out.log'
+          $stderr = Join-Path $env:RUNNER_TEMP 'ordinal-packaged-smoke.err.log'
+          $process = Start-Process -FilePath $app -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if (-not $process.WaitForExit(90000)) {
+            Stop-Process -Id $process.Id -Force
+            throw 'Packaged Windows app did not finish its smoke test within 90 seconds.'
+          }
+          Get-Content $stdout, $stderr -ErrorAction SilentlyContinue
+          if ($process.ExitCode -ne 0) { throw "Packaged Windows app exited with code $($process.ExitCode)." }
+          $log = Get-Content $stdout -Raw
+          if ($log -notmatch 'SMOKE GEIST FONT .*"faceLoaded":true.*"fontAvailable":true' -or $log -notmatch 'SMOKE OK') {
+            throw 'Packaged Windows app did not confirm that Geist loaded successfully.'
+          }
+
+      - name: Mount macOS package and verify packaged Geist font
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          dmg="$(find release -maxdepth 1 -type f -name '*.dmg' -print -quit)"
+          test -n "$dmg"
+          mount="$RUNNER_TEMP/ordinal-dmg"
+          mkdir -p "$mount"
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount"
+          cleanup() { hdiutil detach "$mount" -quiet || true; }
+          trap cleanup EXIT
+          app="$mount/Ordinal.app"
+          test -x "$app/Contents/MacOS/Ordinal"
+          export LOOM_SMOKE=1
+          export LOOM_SMOKE_NO_SCREENSHOTS=1
+          export LOOM_USER_DATA="$RUNNER_TEMP/ordinal-packaged-smoke-data"
+          log="$RUNNER_TEMP/ordinal-packaged-smoke.log"
+          "$app/Contents/MacOS/Ordinal" >"$log" 2>&1 &
+          pid=$!
+          for _ in $(seq 1 90); do
+            if ! kill -0 "$pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if kill -0 "$pid" 2>/dev/null; then
+            kill "$pid" || true
+            wait "$pid" || true
+            cat "$log"
+            echo '::error::Packaged macOS app did not finish its smoke test within 90 seconds.'
+            exit 1
+          fi
+          status=0
+          wait "$pid" || status=$?
+          cat "$log"
+          test "$status" -eq 0
+          grep -Eq 'SMOKE GEIST FONT .*"faceLoaded":true.*"fontAvailable":true' "$log"
+          grep -q 'SMOKE OK' "$log"
+
       - name: Verify platform auto-update metadata
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
@@ -296,7 +362,7 @@ jobs:
   # Publish stable direct-download assets only after both platform packages pass.
   publish-preview:
     name: Publish unsigned desktop preview downloads
-    if: github.ref == 'refs/heads/feat/passport-profile-backend'
+    if: github.ref == 'refs/heads/feat/passport-profile-backend' || github.ref == 'refs/heads/fix/restore-original-browser-ui'
     needs: package
     runs-on: ubuntu-latest
     permissions:

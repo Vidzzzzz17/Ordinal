@@ -1,0 +1,5 @@
+{
+  "windows": {"name":"Ordinal-Windows-x64-setup.exe","size":250922496,"sha256":"9b1901f0bfc70f8c871eeb3f516be5668504fced8a40d646824c362f0daf738f","url":"https://github.com/Vidzzzzz17/Ordinal/releases/download/desktop-preview/Ordinal-Windows-x64-setup.exe"},
+  "macos": {"name":"Ordinal-macOS-universal.dmg","size":234303792,"sha256":"a6d59d42f2d5837ba04586e94764a40485857dab93dc581cef875eeef4449635","url":"https://github.com/Vidzzzzz17/Ordinal/releases/download/desktop-preview/Ordinal-macOS-universal.dmg","alternate":{"name":"Ordinal-macOS-universal.zip","size":227209148,"sha256":"7883c8b7468e71f17c5c2b4f2bb8648b4f936de8b3a6e5e2d69e3172a93dc4c4","url":"https://github.com/Vidzzzzz17/Ordinal/releases/download/desktop-preview/Ordinal-macOS-universal.zip"}},
+  "android": {"name":"Ordinal-Android-preview.apk","size":3203645,"sha256":"749ae2536981e163a5dbb9c2a4d708bb2efdb74d38f818b2a9a9861785c80dd8","url":"https://github.com/Vidzzzzz17/Ordinal/releases/download/android-preview-19/Ordinal-Android-preview.apk"}
+}
