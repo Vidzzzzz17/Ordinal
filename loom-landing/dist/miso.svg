@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 126" fill="#21231f" stroke="#21231f" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.2">
+<title>Miso reading</title>
+<path d="M12 115q75 3 155-1" fill="none" stroke-width="2.2"/>
+<path d="M117 104c30-5 28-28 21-44-6-13-2-26 10-25 11 1 12 11 7 13-4 1-7-5-8 2-1 12 20 36-3 56-4 4-13 8-25 8Z"/>
+<path d="M57 58Q46 45 54 12q2-6 19 10 15-5 31 0 16-19 18-12l3 29q4 14-6 23 14 14 14 41 0 13-16 11H52Q30 112 44 80q4-12 13-22Z"/>
+<path d="M65 62q-8-3-7-11m57 10q8-6 5-14M58 61 39 56m19 11-16 4m76-11 16-7m-18 14 15 3" fill="none" stroke-width="2.8"/>
+<g fill="#fffdf5" stroke="none"><ellipse cx="74" cy="43" rx="8.1" ry="10.5"/><ellipse cx="101" cy="42" rx="8" ry="10.5"/></g>
+<path d="M75 42v6m24-7v6" stroke-width="5"/>
+<path fill="#fffdf5" stroke="#fffdf5" stroke-width="2" d="m85 52 5-.3-2.6 2.4Z"/>
+<path d="M87 54q0 7-6 4m6-4q0 7 6 4" stroke="#fffdf5" fill="none" stroke-width="2"/>
+<path d="M88 84q-16-17-48-13l9 35 40 9 43-10 8-36q-30-3-52 15Z" fill="#fffdf5"/>
+<path d="M87 86Q61 76 30 77l9 33q24-1 49 6 23-7 46-7l10-36q-31 1-57 13Z" fill="#f5683b"/>
+<path d="m87 87 1 27M116 84l-3 11 6-3 3 3 3-13" fill="#ffda82" stroke-width="2.3"/>
+<path d="M44 88C48 80 59 83 56 92s-5 12-14 12-11-18 2-16Zm93-3C126 78 120 90 125 97c2 4 7 5 12 5 12-1 12-19 0-17Z" fill="#fffdf5"/>
+<path d="M43 88q4 1 4 6m89-9q-4 3-4 7" fill="none" stroke-width="2"/>
+<path d="m31 39-9-6m14-2-3-12m-5 30H17" fill="none"/>
+</svg>

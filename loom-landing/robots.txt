@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://ordinal-browser.vercel.app/sitemap.xml
