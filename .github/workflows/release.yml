@@ -1,0 +1,338 @@
+name: Release installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      signing:
+        description: "Build and verify signed installers (requires all signing secrets)"
+        required: false
+        default: false
+        type: boolean
+  push:
+    branches: [feat/passport-profile-backend]
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ordinal-release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  package:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/feat/passport-profile-backend'
+    name: Package ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - platform: Windows x64
+            artifact_name: Windows-X64
+            os: windows-latest
+            args: --win nsis --x64
+          - platform: macOS universal
+            artifact_name: macOS-Universal
+            os: macos-latest
+            args: --mac dmg zip --universal
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+      actions: read
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Sync npm lockfile for declared runtime dependencies
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Audit production dependency tree
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Build renderer
+        run: npm run build
+
+      - name: Require signing credentials for signed builds
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.signing)
+        shell: bash
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          case "${{ matrix.platform }}" in
+            "Windows x64")
+              test -n "$WIN_CSC_LINK" || { echo "::error::Missing WIN_CSC_LINK"; exit 1; }
+              test -n "$WIN_CSC_KEY_PASSWORD" || { echo "::error::Missing WIN_CSC_KEY_PASSWORD"; exit 1; }
+              ;;
+            "macOS universal")
+              for key in MAC_CSC_LINK MAC_CSC_KEY_PASSWORD APPLE_API_KEY_P8_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_TEAM_ID; do
+                test -n "${!key}" || { echo "::error::Missing $key"; exit 1; }
+              done
+              ;;
+          esac
+
+      - name: Build signed Windows installer
+        if: runner.os == 'Windows' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.signing))
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_MODE: ${{ startsWith(github.ref, 'refs/tags/v') && 'always' || 'never' }}
+        run: npx --yes electron-builder@26.0.12 --config electron-builder.yml --win nsis --x64 --config.forceCodeSigning=true --publish "$PUBLISH_MODE"
+
+      - name: Build unsigned Windows validation installer
+        if: runner.os == 'Windows' && !(startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.signing))
+        run: npx --yes electron-builder@26.0.12 --config electron-builder.yml --win nsis --x64 --publish never
+
+      - name: Build signed macOS installer and notarize
+        if: runner.os == 'macOS' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.signing))
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_MODE: ${{ startsWith(github.ref, 'refs/tags/v') && 'always' || 'never' }}
+        run: |
+          set -euo pipefail
+          key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+          printf '%s' "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$key_path"
+          chmod 600 "$key_path"
+          openssl pkey -in "$key_path" -noout
+          export APPLE_API_KEY="$key_path"
+          npx --yes electron-builder@26.0.12 --config electron-builder.yml --mac dmg zip --universal --config.forceCodeSigning=true --publish "$PUBLISH_MODE"
+
+      - name: Build unsigned macOS validation installer
+        if: runner.os == 'macOS' && !(startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.signing))
+        run: npx --yes electron-builder@26.0.12 --config electron-builder.yml --mac dmg zip --universal --config.mac.notarize=false --publish never
+
+      - name: Verify Windows Authenticode signatures
+        if: runner.os == 'Windows' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.signing))
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-ChildItem release -File -Filter '*-setup.exe' | Select-Object -First 1
+          $application = Get-ChildItem release -Recurse -File -Filter 'Ordinal.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'NSIS installer was not produced.' }
+          if (-not $application) { throw 'Ordinal.exe application binary was not produced.' }
+          foreach ($file in @($installer, $application)) {
+            $signature = Get-AuthenticodeSignature -FilePath $file.FullName
+            if ($signature.Status -ne 'Valid' -or -not $signature.SignerCertificate) {
+              throw "Authenticode verification failed for $($file.Name): $($signature.Status)"
+            }
+            $codeSigningOid = '1.3.6.1.5.5.7.3.3'
+            $hasCodeSigningEku = $signature.SignerCertificate.EnhancedKeyUsageList |
+              Where-Object { $_.ObjectId.Value -eq $codeSigningOid }
+            if (-not $hasCodeSigningEku) { throw "Signer certificate lacks Code Signing EKU: $($file.Name)" }
+            Write-Host "VALID Authenticode: $($file.Name) — $($signature.SignerCertificate.Subject)"
+          }
+
+      - name: Verify macOS Developer ID signature and notarization
+        if: runner.os == 'macOS' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.signing))
+        shell: bash
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          app="$(find release -type d -name 'Ordinal.app' -print -quit)"
+          dmg="$(find release -maxdepth 1 -type f -name '*.dmg' -print -quit)"
+          zip_file="$(find release -maxdepth 1 -type f -name '*.zip' -print -quit)"
+          test -n "$app" && test -n "$dmg" && test -n "$zip_file"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          details="$(codesign -dv --verbose=4 "$app" 2>&1)"
+          grep -q 'Authority=Developer ID Application:' <<< "$details"
+          grep -q "TeamIdentifier=$APPLE_TEAM_ID" <<< "$details"
+          spctl --assess --type execute --verbose=4 "$app"
+          xcrun stapler validate "$app"
+          hdiutil verify "$dmg"
+          unzip -t "$zip_file"
+          echo "Developer ID signature, expected Apple Team ID, Gatekeeper assessment, and stapled app notarization ticket verified."
+
+      - name: Verify unsigned installer outputs
+        if: (runner.os == 'Windows' || runner.os == 'macOS') && !(startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.signing))
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            find release -maxdepth 1 -type f -name '*-setup.exe' -size +1M | grep .
+          else
+            dmg="$(find release -maxdepth 1 -type f -name '*.dmg' -print -quit)"
+            zip_file="$(find release -maxdepth 1 -type f -name '*.zip' -print -quit)"
+            test -n "$dmg" && test -n "$zip_file"
+            hdiutil verify "$dmg"
+            unzip -t "$zip_file"
+            app="$(find release -type d -name 'Ordinal.app' -print -quit)"
+            test -n "$app"
+            archs="$(lipo -archs "$app/Contents/MacOS/Ordinal")"
+            grep -qw arm64 <<< "$archs"
+            grep -qw x86_64 <<< "$archs"
+          fi
+
+      - name: Verify platform auto-update metadata
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            metadata="release/latest.yml"
+          else
+            metadata="release/latest-mac.yml"
+          fi
+          test -s "$metadata" || { echo "::error::Missing $metadata; electron-builder did not produce updater metadata."; exit 1; }
+          node --input-type=module - "$metadata" <<'NODE'
+            import assert from "node:assert/strict";
+            import { readFileSync } from "node:fs";
+            const path = process.argv[2];
+            const metadata = readFileSync(path, "utf8");
+            assert.match(metadata, /^version:\s*\S+/m, "Updater metadata must declare a version");
+            assert.match(metadata, /^files:\s*$/m, "Updater metadata must include downloadable files");
+            assert.match(metadata, /sha512:\s*\S+/, "Updater metadata must include SHA-512 integrity data");
+            assert.match(metadata, /\.(?:exe|zip)/, "Updater metadata must reference an installable update package");
+            console.log(`Validated ${path} for versioned automatic updates.`);
+          NODE
+
+      - name: Generate installer SHA-256 manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module -e '
+            import { createHash } from "node:crypto";
+            import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+            import path from "node:path";
+            const dir = "release";
+            const files = readdirSync(dir, { withFileTypes: true })
+              .filter((entry) => entry.isFile() && entry.name !== "SHA256SUMS.txt")
+              .map((entry) => entry.name)
+              .sort();
+            if (files.length === 0) throw new Error("No installer files found to checksum.");
+            const lines = files.map((name) => createHash("sha256").update(readFileSync(path.join(dir, name))).digest("hex") + "  " + name);
+            writeFileSync(path.join(dir, "SHA256SUMS.txt"), lines.join("\n") + "\n");
+          '
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ordinal-${{ matrix.artifact_name }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
+
+
+  publish:
+    name: Publish versioned GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Check out the tagged release metadata
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Download platform installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir release-artifacts
+
+      - name: Build aggregate checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          find release-artifacts -type f -name 'SHA256SUMS.txt' -delete
+          (cd release-artifacts && find . -type f ! -name 'SHA256SUMS.txt' -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS.txt)
+          test -s release-artifacts/SHA256SUMS.txt
+
+      - name: Verify release tag and notes match application version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          test "$GITHUB_REF_NAME" = "v$version" || { echo "::error::Tag $GITHUB_REF_NAME does not match package.json version v$version"; exit 1; }
+          notes="docs/releases/${GITHUB_REF_NAME}.md"
+          test -s "$notes" || { echo "::error::Missing release notes: $notes"; exit 1; }
+
+      - name: Publish installers and checksums with reviewed release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          notes="docs/releases/${GITHUB_REF_NAME}.md"
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null
+          gh release upload "$GITHUB_REF_NAME" release-artifacts/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Ordinal $GITHUB_REF_NAME" --notes-file "$notes" --draft=false
+
+  # Publish stable direct-download assets only after both platform packages pass.
+  publish-preview:
+    name: Publish unsigned desktop preview downloads
+    if: github.ref == 'refs/heads/feat/passport-profile-backend'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download Windows and macOS build artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir release-artifacts
+
+      - name: Prepare stable platform download names
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-publish
+          windows="$(find release-artifacts/ordinal-Windows-X64 -type f -iname '*.exe' -size +1M -print -quit)"
+          dmg="$(find release-artifacts/ordinal-macOS-Universal -type f -iname '*.dmg' -print -quit)"
+          zip_file="$(find release-artifacts/ordinal-macOS-Universal -type f -iname '*.zip' -print -quit)"
+          test -n "$windows" && test -n "$dmg" && test -n "$zip_file"
+          cp "$windows" release-publish/Ordinal-Windows-x64-setup.exe
+          cp "$dmg" release-publish/Ordinal-macOS-universal.dmg
+          cp "$zip_file" release-publish/Ordinal-macOS-universal.zip
+          (cd release-publish && sha256sum Ordinal-* > SHA256SUMS.txt)
+
+      - name: Publish or refresh desktop preview release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="desktop-preview"
+          notes="Unsigned Windows x64 and universal macOS preview installers for Ordinal. These are validation builds, not signed public releases. SHA-256 checksums are included. Built from commit ${GITHUB_SHA}."
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" release-publish/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --title "Ordinal Desktop Preview" --notes "$notes" --prerelease
+          else
+            gh release create "$tag" release-publish/* --repo "$GITHUB_REPOSITORY" --title "Ordinal Desktop Preview" --notes "$notes" --prerelease
+          fi

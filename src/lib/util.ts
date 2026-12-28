@@ -28,6 +28,7 @@ export function searchUrl(engine: string, query: string): string {
   const q = encodeURIComponent(query);
   if (engine === "google") return `https://www.google.com/search?q=${q}`;
   if (engine === "brave") return `https://search.brave.com/search?q=${q}`;
+  if (engine === "bing") return `https://www.bing.com/search?q=${q}`;
   return `https://duckduckgo.com/?q=${q}`;
 }
 

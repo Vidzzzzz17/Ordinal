@@ -97,7 +97,7 @@ function PrivateHome({ searchEngine, onNavigate }: { searchEngine: string; onNav
             <Lock size={10} /> Private window
           </span>
           <h1 className="task-empty-title shimmer">Your space. Your business.</h1>
-          <p className="task-empty-sub">Pages stay out of history and Loom&apos;s mind stays quiet.</p>
+          <p className="task-empty-sub">Pages stay out of history and Ordinal&apos;s mind stays quiet.</p>
           <div className="private-input">
             <Compass size={15} />
             <input
@@ -261,7 +261,7 @@ function MessageItem({
     return (
       <motion.div className="msg msg-error" {...reveal}>
         <div className="msg-error-title">
-          <AlertTriangle size={13} /> Loom couldn’t answer
+          <AlertTriangle size={13} /> Ordinal couldn’t answer
         </div>
         <p>{message.content}</p>
         <button type="button" className="msg-error-link" onClick={onOpenSettings}>

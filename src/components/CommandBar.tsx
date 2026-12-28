@@ -33,6 +33,16 @@ interface CommandBarProps {
   onNavigate: (url: string) => void;
   onAsk: (text: string) => void;
   onRunSkill: (skill: Skill) => void;
+  recentlyClosedTabs: string[];
+  onRestoreClosed: (url: string) => void;
+  ambientLight: boolean;
+  onToggleAmbientLight: () => void;
+  onToggleSplit: () => void;
+  onToggleReadingMode: () => void;
+  onToggleFocusMode: () => void;
+  onOpenPrivacy: () => void;
+  onAskPage: (prompt: string) => void;
+  onOpenImport: () => void;
 }
 
 interface Item {
@@ -63,6 +73,16 @@ export function CommandBar(props: CommandBarProps) {
     onNavigate,
     onAsk,
     onRunSkill,
+    recentlyClosedTabs,
+    onRestoreClosed,
+    ambientLight,
+    onToggleAmbientLight,
+    onToggleSplit,
+    onToggleReadingMode,
+    onToggleFocusMode,
+    onOpenPrivacy,
+    onAskPage,
+    onOpenImport,
   } = props;
 
   const [query, setQuery] = useState("");
@@ -81,8 +101,8 @@ export function CommandBar(props: CommandBarProps) {
     if (q && !privateMode) {
       list.push({
         key: "ask",
-        category: "Ask Loom",
-        label: `Ask Loom — “${query.trim().slice(0, 70)}”`,
+        category: "Ask Ordinal",
+        label: `Ask Ordinal — “${query.trim().slice(0, 70)}”`,
         sub: "with the page you're on",
         icon: <Sparkles size={14} />,
         run: () => onAsk(query.trim()),
@@ -119,16 +139,34 @@ export function CommandBar(props: CommandBarProps) {
             {
               key: "profile",
               category: "Actions",
-              label: "Your Loom",
+              label: "Your Ordinal",
               sub: "activity, memory, projects",
               icon: <UserRound size={14} />,
               run: onOpenProfile,
             },
             { key: "private", category: "Actions", label: "New private window", icon: <ShieldCheck size={14} />, run: onNewPrivate },
+            { key: "split", category: "Actions", label: "Toggle Split View", sub: "view two pages side by side", icon: <PanelLeft size={14} />, run: onToggleSplit },
+            { key: "focus", category: "Actions", label: "Toggle Focus Mode", sub: "hide or show the task rail", icon: <Sparkles size={14} />, run: onToggleFocusMode },
+            { key: "reading", category: "Actions", label: "Toggle Reading Mode", sub: "simplify the current page", icon: <Globe size={14} />, run: onToggleReadingMode },
+            { key: "ambient", category: "Appearance", label: ambientLight ? "Turn ambient light off" : "Turn ambient light on", sub: "subtle browser-chrome illumination", icon: <Sparkles size={14} />, run: onToggleAmbientLight },
+            { key: "privacy", category: "Privacy", label: "Open Privacy Dashboard", icon: <ShieldCheck size={14} />, run: onOpenPrivacy },
+            { key: "import", category: "Import", label: "Import browser data", sub: "Chrome, Edge, Brave, Firefox and Arc", icon: <Globe size={14} />, run: onOpenImport },
+            { key: "summarize", category: "Page intelligence", label: "Summarize this page", sub: "send the active page to Ordinal AI", icon: <Sparkles size={14} />, run: () => onAskPage("Summarize this page. Give me the main idea, key points, and any important caveats.") },
+            { key: "key-points", category: "Page intelligence", label: "Extract key points", sub: "turn this page into concise notes", icon: <History size={14} />, run: () => onAskPage("Extract the key points from this page as concise, well-organized notes.") },
+            { key: "explain", category: "Page intelligence", label: "Explain this page simply", sub: "plain-language explanation", icon: <Sparkles size={14} />, run: () => onAskPage("Explain this page in clear, simple language, defining any important terms.") },
           ]
         : []),
     ];
     for (const action of actions) if (match(action.label)) list.push(action);
+
+    if (!privateMode) {
+      for (const [position, url] of recentlyClosedTabs.slice(-5).reverse().entries()) {
+        if (!match(url)) continue;
+        let label = url;
+        try { label = new URL(url).hostname; } catch {}
+        list.push({ key: `restore-${position}-${url}`, category: "Recently closed", label: `Restore ${label}`, sub: url, icon: <History size={14} />, run: () => onRestoreClosed(url) });
+      }
+    }
 
     for (const skill of skills) {
       if (!match(`skill ${skill.name}`)) continue;
@@ -167,7 +205,7 @@ export function CommandBar(props: CommandBarProps) {
       });
     }
 
-    const ordered = ["Ask Loom", "Switch tab", "Actions", "Skills", "Saved threads", "History"];
+    const ordered = ["Ask Ordinal", "Switch tab", "Actions", "Appearance", "Privacy", "Import", "Page intelligence", "Recently closed", "Skills", "Saved threads", "History"];
     return list.sort((a, b) => ordered.indexOf(a.category) - ordered.indexOf(b.category));
   }, [
     query,
@@ -187,6 +225,16 @@ export function CommandBar(props: CommandBarProps) {
     onOpenThread,
     onNavigate,
     onRunSkill,
+    recentlyClosedTabs,
+    onRestoreClosed,
+    ambientLight,
+    onToggleAmbientLight,
+    onToggleSplit,
+    onToggleReadingMode,
+    onToggleFocusMode,
+    onOpenPrivacy,
+    onAskPage,
+    onOpenImport,
   ]);
 
   useEffect(() => {
@@ -210,7 +258,7 @@ export function CommandBar(props: CommandBarProps) {
           <input
             ref={inputRef}
             value={query}
-            placeholder="Search tabs, tasks, actions… or ask Loom"
+            placeholder="Search tabs, tasks, actions… or ask Ordinal"
             spellCheck={false}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -232,7 +280,7 @@ export function CommandBar(props: CommandBarProps) {
           <Kbd>esc</Kbd>
         </div>
         <div className="cmdk-list">
-          {items.length === 0 && <div className="cmdk-empty">Nothing matches that — try “new task” or “ask Loom”.</div>}
+          {items.length === 0 && <div className="cmdk-empty">Nothing matches that — try “new task” or “ask Ordinal”.</div>}
           {items.map((item, position) => {
             const header = item.category !== lastCategory ? item.category : null;
             lastCategory = item.category;

@@ -3,15 +3,22 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, feat/passport-profile-backend]
+
+# Keep push and pull_request runs in separate groups. They share the same
+# branch name, but cancelling one event can leave the other matrix incomplete.
+concurrency:
+  group: ordinal-ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  verify:
+  verify-linux:
+    name: Linux security and Electron smoke tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,7 +39,7 @@ jobs:
 
       - name: Validate product metadata and repository docs
         run: |
-          node --input-type=module -e '
+          node --input-type=module <<'NODE'
             import assert from "node:assert/strict";
             import { existsSync, readFileSync } from "node:fs";
             const pkg = JSON.parse(readFileSync("package.json", "utf8"));
@@ -40,20 +47,48 @@ jobs:
             assert.equal(pkg.productName, "Ordinal");
             assert.equal(pkg.license, "MIT");
             assert.ok(readFileSync("index.html", "utf8").includes("<title>Ordinal</title>"));
+            const landing = readFileSync("loom-landing/index.html", "utf8");
+            for (const marker of ['rel="canonical"', 'property="og:title"', '"SoftwareApplication"', '"FAQPage"', 'id="faq"']) {
+              assert.ok(landing.includes(marker), `Missing website SEO element: ${marker}`);
+            }
+            for (const file of ["loom-landing/robots.txt", "loom-landing/sitemap.xml", "loom-landing/favicon.svg"]) {
+              assert.ok(existsSync(file), `Missing website SEO asset: ${file}`);
+            }
+            const sectionIds = new Set([...landing.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]));
+            for (const [, target] of landing.matchAll(/href="#([^"]+)"/g)) {
+              assert.ok(sectionIds.has(target), `Broken website section link: #${target}`);
+            }
+            for (const [, asset] of landing.matchAll(/(?:src|href)="(\.\/assets\/[^"]+)"/g)) {
+              assert.ok(existsSync(`loom-landing/${asset.slice(2)}`), `Missing website asset: ${asset}`);
+            }
             for (const file of ["LICENSE", "SECURITY.md", "CONTRIBUTING.md", "docs/architecture.md", "docs/security-model.md", ".github/PULL_REQUEST_TEMPLATE.md", ".github/ISSUE_TEMPLATE/bug_report.yml", ".github/ISSUE_TEMPLATE/feature_request.yml"]) {
               assert.ok(existsSync(file), `Missing repository standard: ${file}`);
             }
-          '
+          NODE
 
-      - name: Check JavaScript syntax
+      - name: Check JavaScript syntax and migration tests
         run: |
           node --check electron/main.mjs
           node --check electron/preload.cjs
           node --check electron/services/ai.mjs
           node --check electron/services/settings.mjs
           node --check electron/services/store.mjs
+          node --check electron/services/bookmarks.mjs
+          node --check electron/services/site-permissions.mjs
+          node --check electron/services/update-controller.mjs
           node --check electron/services/secure-json.mjs
+          node --check electron/services/passport.mjs
+          node --check electron/services/browser-discovery.mjs
+          node --check electron/services/migration.mjs
+          node --check scripts/test-migration.mjs
+          node --check scripts/test-browser-managers.mjs
+          node --check scripts/test-updates.mjs
+          node --check scripts/test-studio-features.mjs
           node --check scripts/smoke.mjs
+          npm run test:migration
+          npm run test:browser-managers
+          npm run test:updates
+          npm run test:studio
 
       - name: Type-check renderer
         run: npm run typecheck
@@ -78,3 +113,68 @@ jobs:
             eval "$(printf "\\n" | gnome-keyring-daemon --unlock --components=secrets)"
             LOOM_SMOKE_NO_SCREENSHOTS=1 LOOM_SMOKE_REQUIRE_ADBLOCK=1 xvfb-run -a npm run smoke
           '
+
+  cross-platform:
+    name: Build and test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
+      - name: Check JavaScript syntax and regression tests
+        run: |
+          node --check electron/main.mjs
+          node --check electron/preload.cjs
+          node --check electron/services/ai.mjs
+          node --check electron/services/settings.mjs
+          node --check electron/services/store.mjs
+          node --check electron/services/bookmarks.mjs
+          node --check electron/services/site-permissions.mjs
+          node --check electron/services/update-controller.mjs
+          node --check electron/services/secure-json.mjs
+          node --check electron/services/passport.mjs
+          node --check electron/services/browser-discovery.mjs
+          node --check electron/services/migration.mjs
+          node --check scripts/test-migration.mjs
+          node --check scripts/test-browser-managers.mjs
+          node --check scripts/test-updates.mjs
+          node --check scripts/test-studio-features.mjs
+          node --check scripts/smoke.mjs
+          npm run test:migration
+          npm run test:browser-managers
+          npm run test:updates
+          npm run test:studio
+
+      - name: Type-check renderer
+        run: npm run typecheck
+
+      - name: Build renderer
+        run: npm run build
+
+      - name: Download Electron binary
+        run: node -e "require('electron')"
+
+      - name: Run Electron runtime smoke test
+        env:
+          LOOM_SMOKE_NO_SCREENSHOTS: "1"
+          LOOM_SMOKE_REQUIRE_ADBLOCK: "1"
+        run: npm run smoke

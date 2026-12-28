@@ -14,11 +14,14 @@ export interface ChatAction {
 
 export interface Tab {
   id: string;
+  workspaceId?: string;
   kind: TabKind;
   src?: string;
   url: string;
   title: string;
   favicon?: string;
+  audioMuted?: boolean;
+  audioPlaying?: boolean;
   loading: boolean;
   canBack: boolean;
   canForward: boolean;
@@ -135,7 +138,9 @@ export interface SettingsData {
   provider: "ollama" | "openrouter" | "gateway";
   model: string;
   theme: "light" | "dark" | "system";
-  searchEngine: "duckduckgo" | "google" | "brave";
+  searchEngine: "duckduckgo" | "google" | "brave" | "bing";
+  homepage: string;
+  startupUrls: string[];
   ollamaUrl: string;
   sidebarOpen: boolean;
   sidebarWidth: number;
@@ -165,6 +170,7 @@ export interface ChatEvent {
 }
 
 export interface WebviewElement extends HTMLElement {
+  capturePage?: () => Promise<{ toDataURL: () => string }>;
   loadURL: (url: string) => Promise<void>;
   goBack: () => void;
   goForward: () => void;
@@ -176,4 +182,7 @@ export interface WebviewElement extends HTMLElement {
   executeJavaScript: (code: string, userGesture?: boolean) => Promise<unknown>;
   setZoomFactor: (factor: number) => void;
   findInPage: (text: string) => number;
+  print: () => void;
+  isAudioMuted: () => boolean;
+  setAudioMuted: (muted: boolean) => void;
 }
