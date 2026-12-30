@@ -38,7 +38,7 @@ function showTabLibrary(initial) {
     filter();
   }, "side-link");
   duplicateFilter.setAttribute("aria-pressed", "false");
-  body.append(search, duplicateFilter, element("p", "Use ↑ and ↓ to move between matches; Enter switches tabs."), status, results);
+  body.append(search, duplicateFilter, button("Review duplicate tabs",()=>reviewTabs("duplicates"),"side-link","copy"), button("Tab switcher",()=>showRecent(),"side-link","clock-3"), element("p", "Use ↑ and ↓ to move between matches; Enter switches tabs."), status, results);
 
   function filter() {
     const groups = tabLibraryGroups(state.tabs, search.value, duplicatesOnly);

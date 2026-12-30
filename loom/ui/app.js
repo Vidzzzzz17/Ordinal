@@ -21,12 +21,12 @@ function toast(text) {
 }
 async function call(action, payload) {
   if ((action === "new" || action === "navigate") && typeof payload === "string" && searchLocal(payload)) return;
-  if (action === "closeTab") rememberClosed(payload);
   if (action === "clear") closedTabs.length = 0;
   if (window.loom) {
     const result = await window.loom.call(action, payload);
     // Session previews contain a list of pages, not the current window state.
     if (result?.tabs && typeof result.active === "string" && Array.isArray(result.bookmarks)) render(result);
+    if (result?.error && action === "maintain-tabs") toast(result.error);
     if (result?.error && ["navigate","new"].includes(action)) {
       const body = modal("Couldn’t open this address");
       body.append(element("p", result.error));
@@ -88,7 +88,81 @@ function updateIcon(el, name) {
   el.dataset.icon = name;
   el.replaceChildren(icon(name));
 }
+function renderSidebar(s,t,changed) {
+  const seenGroups = new Set();
+  const counts=new Map();
+  for (const tab of s.tabs) if (tab.group) counts.set(tab.group,(counts.get(tab.group)||0)+1);
+  const focusedId = document.activeElement?.closest(".tab")?.dataset.tabId;
+  $("tabs").replaceChildren();
+  for (const tab of s.tabs) {
+    if (!renderSection(s,tab,seenGroups,counts,t?.group)) continue;
+    const row = element(
+      "div",
+      null,
+      "tab" + (tab.id === s.active ? " active" : ""),
+    );
+    tabDrag(row,tab);
+    row.setAttribute("role", "button");
+    row.tabIndex = 0;
+    row.title = [tab.alias,tab.title, tab.audible && "Playing audio", tab.pinned && "Pinned", tab.muted && "Muted", tab.sleeping && "Loads when selected"].filter(Boolean).join(" · ");
+    row.classList.toggle("sleeping", !!tab.sleeping);
+    row.setAttribute("aria-label", row.title || "New tab");
+    row.oncontextmenu = e => { e.preventDefault(); tabActions(tab.id); };
+    row.onauxclick = e => { if (e.button === 1 && e.target.closest("button") === null) call("closeTab", tab.id); };
+    if (s.panes?.includes(tab.id)) row.classList.add("paired");
+    row.setAttribute("aria-current", String(tab.id === s.active));
+    const glyph = tab.loading
+      ? icon("loader-circle")
+      : tab.url || tab.pinned
+        ? icon(tab.pinned ? "pin" : tab.sleeping ? "moon" : "globe")
+        : element("img");
+    if (tab.loading) glyph.classList.add("spin");
+    else if (!tab.url && !tab.pinned) {
+      glyph.src = "mark.svg";
+      glyph.alt = "";
+    }
+    const close = button(
+      "",
+      (e) => {
+        e.stopPropagation();
+        call("closeTab", tab.id);
+      },
+      "",
+      "x",
+    );
+    close.setAttribute("aria-label", "Close " + tab.title);
+    const options = button("", (e) => {
+      e.stopPropagation();
+      tabActions(tab.id);
+    }, "tab-options", "ellipsis");
+    options.setAttribute("aria-haspopup", "dialog");
+    options.setAttribute("aria-label", "Options for " + tab.title);
+    row.append(
+      glyph,
+      element("span", tab.alias || tab.title || tab.url, "tab-title"),
+      ...(tab.muted ? [icon("muted")] : tab.audible ? [icon("volume")] : []),
+      close,
+      options,
+    );
+    row.onclick = () => {
+      drawer(false);
+      call("select", tab.id);
+    };
+    row.onkeydown = (e) => {
+      if (e.target === row && ["Enter", " "].includes(e.key)) {
+        e.preventDefault();
+        row.click();
+      }
+    };
+    $("tabs").append(row);
+  }
+  if (focusedId && !changed && $("modal-backdrop").hidden) Array.from($("tabs").querySelectorAll(".tab")).find(row=>row.dataset.tabId===focusedId)?.focus({preventScroll:true});
+  if (changed)
+    $("tabs").querySelector(".active")?.scrollIntoView({ block: "nearest" });
+}
+let lastSidebarKey="";
 function render(s) {
+  tabTrail.update(state,s);
   state = s;
   paintShortcuts(!!s.privateMode);
   if (typeof bookmarkRefresh === "function") bookmarkRefresh();
@@ -125,74 +199,12 @@ function render(s) {
     $("search-form").classList.remove("has-text");
   }
   if (changed) folded.delete(t?.group);
-  const seenGroups = new Set();
-  const focusedId = document.activeElement?.closest(".tab")?.dataset.tabId;
-  $("tabs").replaceChildren();
-  for (const tab of s.tabs) {
-    if (!renderSection(s,tab,seenGroups)) continue;
-    const row = element(
-      "div",
-      null,
-      "tab" + (tab.id === s.active ? " active" : ""),
-    );
-    tabDrag(row,tab);
-    row.setAttribute("role", "button");
-    row.tabIndex = 0;
-    row.title = [tab.alias,tab.title, tab.pinned && "Pinned", tab.muted && "Muted", tab.sleeping && "Loads when selected"].filter(Boolean).join(" · ");
-    row.classList.toggle("sleeping", !!tab.sleeping);
-    row.setAttribute("aria-label", row.title || "New tab");
-    row.oncontextmenu = e => { e.preventDefault(); tabActions(tab.id); };
-    row.onauxclick = e => { if (e.button === 1 && e.target.closest("button") === null) call("closeTab", tab.id); };
-    if (s.panes?.includes(tab.id)) row.classList.add("paired");
-    row.setAttribute("aria-current", String(tab.id === s.active));
-    const glyph = tab.loading
-      ? icon("loader-circle")
-      : tab.url || tab.pinned
-        ? icon(tab.pinned ? "pin" : tab.sleeping ? "moon" : "globe")
-        : element("img");
-    if (tab.loading) glyph.classList.add("spin");
-    else if (!tab.url && !tab.pinned) {
-      glyph.src = "mark.svg";
-      glyph.alt = "";
-    }
-    const close = button(
-      "",
-      (e) => {
-        e.stopPropagation();
-        call("closeTab", tab.id);
-      },
-      "",
-      "x",
-    );
-    close.setAttribute("aria-label", "Close " + tab.title);
-    const options = button("", (e) => {
-      e.stopPropagation();
-      tabActions(tab.id);
-    }, "tab-options", "ellipsis");
-    options.setAttribute("aria-haspopup", "dialog");
-    options.setAttribute("aria-label", "Options for " + tab.title);
-    row.append(
-      glyph,
-      element("span", tab.alias || tab.title || tab.url, "tab-title"),
-      ...(tab.muted ? [icon("muted")] : []),
-      close,
-      options,
-    );
-    row.onclick = () => {
-      drawer(false);
-      call("select", tab.id);
-    };
-    row.onkeydown = (e) => {
-      if (e.target === row && ["Enter", " "].includes(e.key)) {
-        e.preventDefault();
-        row.click();
-      }
-    };
-    $("tabs").append(row);
+  // Filter counters and native layout events must not reset focus, drag or scroll.
+  const key=TabTools.sidebarKey(s,folded);
+  if (lastSidebarKey!==key) {
+    renderSidebar(s,t,changed);
+    lastSidebarKey=key;
   }
-  if (focusedId && !changed && $("modal-backdrop").hidden) Array.from($("tabs").querySelectorAll(".tab")).find(row=>row.dataset.tabId===focusedId)?.focus({preventScroll:true});
-  if (changed)
-    $("tabs").querySelector(".active")?.scrollIntoView({ block: "nearest" });
   if (changed || document.activeElement !== $("address"))
     $("address").value = t?.url || "";
   updateIcon(
@@ -267,7 +279,7 @@ function closeModal() {
   bookmarkRefresh = null;
   if (isAndroid) window.ordinalLinkReady = () => {};
   $("modal-backdrop").hidden = true;
-  if ($("modal-body").closest(".modal").classList.contains("reader-panel")) $("modal-body").replaceChildren();
+  if ($("modal-body").querySelector(".switch-results") || $("modal-body").closest(".modal").classList.contains("reader-panel")) $("modal-body").replaceChildren();
   call("overlay", false);
   returnTo?.focus();
 }
@@ -700,6 +712,7 @@ $("mobile-tools").onclick = () => {
   const m = modal("Ordinal");
   m.append(
     button("Find or run", palette, "side-link", "search"),
+    button("Tab switcher", () => showRecent(), "side-link", "clock-3"),
     button("Vertical tabs", () => organizeTabs(), "side-link", "panels-top-left"),
     button("Tab Library", showTabLibrary, "side-link", "globe"),
     ...(activeTab()?.url && (window.loom || isAndroid) ? [button("Find in page", openFind, "side-link", "search")] : []),
@@ -813,6 +826,8 @@ function shortcut(key) {
     }
     if (key === "l") closeFind();
   }
+  if (key === "recent") return showRecent();
+  if (key === "jump") return jumpBack();
   if (key === "k") palette();
   if (key === "tab-library") showTabLibrary();
   if (key === "reopen") reopen();
@@ -835,6 +850,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (window.loom && (e.ctrlKey || e.metaKey) && !e.altKey) {
     const key = e.key.toLowerCase();
+    if(e.shiftKey && (key==="e" || key===" ")) { e.preventDefault();shortcut(key==="e"?"recent":"jump");return; }
     if (/^[1-9md]$/.test(key) || (key === "r" && e.shiftKey)) {
       e.preventDefault();
       shortcut(key === "r" ? "reader" : key === "d" && e.shiftKey ? "read-later" : key);

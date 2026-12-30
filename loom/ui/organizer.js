@@ -89,7 +89,7 @@ function tabDrag(row,tab) {
     row.ondragend();
   };
 }
-function renderSection(s,tab,seen) {
+function renderSection(s,tab,seen,counts,activeGroup) {
   const name=tab.group;
   if (tab.pinned && !seen.has(null)) {
     seen.add(null);
@@ -102,16 +102,15 @@ function renderSection(s,tab,seen) {
   if (!name) return true;
   if (!seen.has(name)) {
     seen.add(name);
-    const members=s.tabs.filter(t=>t.group===name);
     const header=element("div","","group-heading");
     const toggle=button("",()=>{
       if (folded.has(name)) folded.delete(name); else folded.add(name);
       render(state);
     },"group-toggle",folded.has(name)?"chevron-right":"chevron-down");
-    toggle.append(element("span",name),element("small",String(members.length)));
+    toggle.append(element("span",name),element("small",String(counts.get(name))));
     toggle.setAttribute("aria-expanded",String(!folded.has(name)));
     toggle.title=name;
-    if (members.some(t=>t.id===s.active)) header.classList.add("current");
+    if (activeGroup===name) header.classList.add("current");
     const options=button("",()=>organizeTabs(null,name),"group-options","ellipsis");
     options.setAttribute("aria-label","Manage "+name);
     header.append(toggle,options);
@@ -186,6 +185,7 @@ function organizeTabs(id=null,group="") {
   body.append(button(tab ? "Save tab" : "Save group",()=>save(false),"secondary"));
   if (group || tab?.group) body.append(button("Ungroup selected tabs",()=>save(true),"side-link","minus"));
   if (!tab && !group) {
+    body.append(button("Tab switcher",()=>showRecent(),"side-link","clock-3"),button("Memory saver",()=>reviewTabs("sleep"),"side-link","moon"));
     body.append(button("Group tabs by website",()=>{
       const sites=new Map();
       for (const t of state.tabs) {

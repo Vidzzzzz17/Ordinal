@@ -11,6 +11,7 @@ function tabActions(id = state.active) {
   body.append(button("Rename, group or move", () => organizeTabs(id), "side-link", "panels-top-left"));
   if (tab.url) {
     if (window.loom) body.append(command(tab.muted ? "Unmute tab" : "Mute tab", "mute", tab.muted ? "volume" : "muted"));
+    if (TabTools.candidates(state,"sleep").some(t=>t.id===id)) body.append(button("Sleep tab",()=>reviewTabs("sleep",id),"side-link","moon"));
     body.append(button("Duplicate tab", () => { closeModal(); call("new", tab.url); }, "side-link", "copy"));
     if (!state.privateMode) body.append(button("Page note", () => editNote(tab), "side-link", "book"));
     if (!state.privateMode) body.append(button("Research this page", () => researchDesk([id]), "side-link", "reader"));

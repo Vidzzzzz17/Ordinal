@@ -20,7 +20,7 @@ const SidebarTools = (() => {
     return data.slice(0, 6).map(entry => shortcut(entry?.label, entry?.url));
   }
   function localQuery(text) {
-    const match = /^@(tabs|saved|read|notes)(?:\s+([\s\S]*))?$/i.exec(text.trim());
+    const match = /^@(tabs|saved|read|notes|recent|closed|find)(?:\s+([\s\S]*))?$/i.exec(text.trim());
     return match ? { kind: match[1].toLowerCase(), query: (match[2] || "").trim() } : null;
   }
   return { key, shortcut, load, localQuery };
@@ -137,7 +137,10 @@ function searchLocal(raw) {
   const parsed = SidebarTools.localQuery(raw);
   if (!parsed) return false;
   if (parsed.kind === "tabs") showTabLibrary(parsed.query);
-  else if (state.privateMode) modal("Private window").append(element("p", "Bookmarks and the reading list are unavailable here. Your search stayed on this device."));
+  else if (parsed.kind === "find") findAcross(parsed.query);
+  else if (parsed.kind === "recent") showRecent("recent",parsed.query);
+  else if (state.privateMode) modal("Private window").append(element("p", "That collection is unavailable here. Your search stayed on this device."));
+  else if (parsed.kind === "closed") showRecent("closed",parsed.query);
   else if (parsed.kind === "notes") pageNotes(parsed.query);
   else if (parsed.kind === "saved") showBookmarks(parsed.query);
   else showReadingList(null, parsed.query);
@@ -148,7 +151,10 @@ function localSearchHelp() {
   const body = modal("Search on this device");
   body.append(element("p", "Type a shortcut followed by keywords in the address bar or the new tab search box. These searches stay in Ordinal."));
   body.append(button("@tabs   Open tabs", () => showTabLibrary(), "side-link", "globe"));
+  body.append(button("@find   Text in open pages", () => findAcross(), "side-link", "search"));
+  body.append(button("@recent   Recently used tabs", () => showRecent(), "side-link", "clock-3"));
   if (!state.privateMode) body.append(
+    button("@closed   Recently closed", () => showRecent("closed"), "side-link", "clock-3"),
     button("@notes   Page notes", () => pageNotes(), "side-link", "book"),
     button("@saved   Bookmarks", () => showBookmarks(), "side-link", "bookmark"),
     button("@read   Reading list", () => showReadingList(), "side-link", "book"));

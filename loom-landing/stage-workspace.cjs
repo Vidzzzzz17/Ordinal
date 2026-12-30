@@ -8,8 +8,8 @@ const dist = path.join(site, "dist");
 const newFiles = path.join(dist, "workspace-preview/files");
 const oldFiles = require("./release-manifest.json");
 const exactNames = {
-  windows: "Ordinal-Workspace-Preview-Windows-0.6.5.exe",
-  android: "Ordinal-Workspace-Preview-Android-0.6.5.apk",
+  windows: "Ordinal-Workspace-Preview-Windows-0.6.6.exe",
+  android: "Ordinal-Workspace-Preview-Android-0.6.6.apk",
 };
 const limit = 8 * 1024 * 1024;
 const child = (script, env) =>
@@ -60,7 +60,7 @@ async function verify(parts) {
     const response = await fetch(base + "/workspace-preview/");
     assert.equal(response.status, 200);
     const html = await response.text();
-    for (const term of ["0.6.5", 'data-release="workspace"', "Debug-signed", "not signed", "does not copy its data"])
+    for (const term of ["0.6.6", 'data-release="workspace"', "Debug-signed", "not signed", "does not copy its data"])
       assert.ok(html.includes(term), "Missing release note: " + term);
     assert.match(await (await fetch(base + "/download/")).text(), /\/workspace-preview\//);
     const { assembleDownload } = await import("./dist/download-integrity.js");

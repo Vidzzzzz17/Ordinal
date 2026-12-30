@@ -12,7 +12,7 @@ function updateAIContext() {
   $("ai-context").checked = !!aiCurrentPage;
   if(window.LoomAndroid){ $("ai-attachments").hidden=true; $("compare-tabs").hidden=true; return []; }
   window.loomContextTabs = (window.loomContextTabs || []).filter((id) =>
-    state.tabs.some((tab) => tab.id === id && aiAttachmentUrls.get(id) === tab.url)
+    state.tabs.some((tab) => tab.id === id && !tab.sleeping && aiAttachmentUrls.get(id) === tab.url)
   );
   $("context-count").textContent = window.loomContextTabs.length || "";
   const ids = [...new Set([...window.loomContextTabs, ...(aiCurrentPage ? [aiCurrentPage.id] : [])])];

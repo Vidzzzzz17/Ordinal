@@ -51,7 +51,7 @@ jobs:
         shell: pwsh
         run: |
           $preview = 'Ordinal Workspace Preview'
-          $package = (Resolve-Path -LiteralPath 'release-workspace-preview/Ordinal-Workspace-Preview-Windows-0.6.5.exe').Path
+          $package = (Resolve-Path -LiteralPath 'release-workspace-preview/Ordinal-Workspace-Preview-Windows-0.6.6.exe').Path
           Get-FileHash -Algorithm SHA256 -LiteralPath $package
           $start = Get-Date
           $launcher = Start-Process -FilePath $package -PassThru
@@ -76,8 +76,8 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: ordinal-workspace-preview-windows-0.6.5-${{ github.run_id }}
-          path: loom/release-workspace-preview/Ordinal-Workspace-Preview-Windows-0.6.5.exe
+          name: ordinal-workspace-preview-windows-0.6.6-${{ github.run_id }}
+          path: loom/release-workspace-preview/Ordinal-Workspace-Preview-Windows-0.6.6.exe
           if-no-files-found: error
   android:
     runs-on: ubuntu-24.04
@@ -102,14 +102,14 @@ jobs:
         working-directory: loom/android
         run: |
           gradle --no-daemon -PordinalWorkspacePreview=true assembleDebug assembleDebugAndroidTest
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/Ordinal-Workspace-Preview-Android-0.6.5.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/Ordinal-Workspace-Preview-Android-0.6.6.apk"
       - name: Launch the exact separate Android preview APK
         shell: bash
-        run: bash loom/tests/verify-workspace-preview-android.sh "$RUNNER_TEMP/Ordinal-Workspace-Preview-Android-0.6.5.apk" loom/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+        run: bash loom/tests/verify-workspace-preview-android.sh "$RUNNER_TEMP/Ordinal-Workspace-Preview-Android-0.6.6.apk" loom/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ordinal-workspace-preview-android-0.6.5-${{ github.run_id }}
-          path: ${{ runner.temp }}/Ordinal-Workspace-Preview-Android-0.6.5.apk
+          name: ordinal-workspace-preview-android-0.6.6-${{ github.run_id }}
+          path: ${{ runner.temp }}/Ordinal-Workspace-Preview-Android-0.6.6.apk
           if-no-files-found: error
   website-candidate:
     needs: [windows, android]
@@ -124,7 +124,7 @@ jobs:
           node-version: '22'
       - uses: actions/download-artifact@v4
         with:
-          pattern: ordinal-workspace-preview-*-0.6.5-*
+          pattern: ordinal-workspace-preview-*-0.6.6-*
           path: verified-packages
           merge-multiple: true
       - name: Test the public download verification and cancellation
@@ -133,7 +133,7 @@ jobs:
         run: node loom-landing/stage-workspace.cjs verified-packages website-candidate
       - uses: actions/upload-artifact@v4
         with:
-          name: ordinal-website-candidate-0.6.5
+          name: ordinal-website-candidate-0.6.6
           path: website-candidate/
           include-hidden-files: true
           if-no-files-found: error

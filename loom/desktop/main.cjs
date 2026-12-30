@@ -113,7 +113,7 @@ function createWindow(privateMode = false) {
     collapsed = false;
   const recovery = privateMode || process.platform !== "win32" ? null :
     new Recovery(path.join(app.getPath("userData"), "window-session.bin"), safeStorage);
-  let panes = [];
+  let panes = [], splitSize = 50;
   let closing = false;
   let spacesDialogOpen = false;
   const prefs = new Preferences(
@@ -214,6 +214,7 @@ function createWindow(privateMode = false) {
       count,
       active,
       panes,
+      splitSize,
       bookmarks: privateMode ? [] : bookmarks,
       tabs: tabs.map((t) => ({
         id: t.id,
@@ -223,6 +224,7 @@ function createWindow(privateMode = false) {
         pinned: !!t.pinned,
         muted: !!t.muted,
         sleeping: !!t.sleeping,
+        audible: !!t.view?.webContents.isCurrentlyAudible(),
         loading: t.loading,
         error: t.error,
         canBack: t.view?.webContents.navigationHistory.canGoBack() || false,
@@ -244,7 +246,7 @@ function createWindow(privateMode = false) {
     const available =
       width - x - 8 - (aiPanel ? (width <= 1080 ? 420 : 360) : 0);
     const paired = panes.length === 2;
-    const leftWidth = Math.floor((available - 6) / 2);
+    const leftWidth = Math.floor((available - 6) * splitSize / 100);
     const top = paired ? 94 : 56;
     for (const t of tabs)
       if (t.view) {
@@ -278,9 +280,9 @@ function createWindow(privateMode = false) {
       previous.view.webContents.stopFindInPage("clearSelection");
       previous.findRequest = null;
     }
-    if (!panes.includes(id)) panes = [];
     const target = tabs.find(t => t.id === id);
     if (!target) return;
+    if (!panes.includes(id)) panes = [];
     active = id;
     wake(target);
     overlay = false;
@@ -320,6 +322,7 @@ function createWindow(privateMode = false) {
       win.contentView.addChildView(t.view);
       const wc = t.view.webContents;
       wc.setAudioMuted(!!t.muted);
+      wc.on("audio-state-changed", () => { if (tabs.includes(t) && !wc.isDestroyed()) push(); });
       wc.on("focus", () => {
         if (!overlay && panes.includes(t.id) && active !== t.id) {
           active = t.id;
@@ -398,15 +401,18 @@ function createWindow(privateMode = false) {
       wc.on("before-input-event", (e, input) => {
         const key = input.key.toLowerCase();
         const library = key === "a" && input.shift && !input.alt;
+        const recent = key === "e" && input.shift;
+        const jump = key === " " && input.shift;
         if (
           input.type === "keyDown" &&
           (input.control || input.meta) &&
-          !input.alt && (library || (key === "n" && input.shift) || ["t", "l", "j", "w", "s", "k", "f", "r", "=", "+", "-", "0", "tab", "m", "d", "1", "2", "3", "4", "5", "6", "7", "8", "9"].includes(key))
+          !input.alt && (library || recent || jump || (key === "n" && input.shift) || ["t", "l", "j", "w", "s", "k", "f", "r", "=", "+", "-", "0", "tab", "m", "d", "1", "2", "3", "4", "5", "6", "7", "8", "9"].includes(key))
         ) {
           e.preventDefault();
           win.webContents.focus();
           win.webContents.send(
             "focus-address",
+            recent ? "recent" : jump ? "jump" :
             library ? "tab-library" : key === "t" && input.shift ? "reopen" :
               key === "tab" && input.shift ? "previous" :
               key === "d" && input.shift ? "read-later" :
@@ -461,6 +467,55 @@ function createWindow(privateMode = false) {
       case "search-stop":
         if(privateMode)return {error:"Local Search is unavailable in private windows."};
         search.stop();push();return {ok:true};
+      case "maintain-tabs": {
+        const {mode,items}=payload || {};
+        if (!Array.isArray(items) || !items.length || items.length>tabs.length) break;
+        const eligible=new Map(require("../ui/tab-tools.js").candidates(state(),mode).map(tab=>[tab.id,tab.url]));
+        if (!items.every(item=>eligible.has(item?.id) && eligible.get(item.id)===item.url))
+          return {error:"Tabs changed. Review your selection again."};
+        const ids=new Set(items.map(item=>item.id));
+        const release=tabs.filter(tab=>ids.has(tab.id));
+        tabs=tabs.flatMap(tab=>{
+          if (!ids.has(tab.id)) return [tab];
+          if (mode==="duplicates") return [];
+          const sleeping={...tab,view:null,sleeping:true,findRequest:null};
+          resetPage(sleeping,tab.url);
+          return [sleeping];
+        });
+        for (const tab of release) {
+          if (!tab.view) continue;
+          win.contentView.removeChildView(tab.view);
+          if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
+        }
+        layout();
+        push();
+        break;
+      }
+      case "restore-tabs": {
+        if (privateMode || !Array.isArray(payload) || payload.length>25) break;
+        const {label}=require("../ui/spaces-data.js");
+        const restored=[];
+        for (const row of payload) {
+          if (typeof row?.url!=="string" || !webURL(row.url)) continue;
+          const tab={id:require("node:crypto").randomUUID(),url:webURL(row.url),title:label(row.title,180),
+            alias:label(row.alias,80),group:row.pinned?"":label(row.group,40),pinned:!!row.pinned,
+            muted:!!row.muted,sleeping:true,loading:false};
+          resetPage(tab,tab.url);
+          restored.push(tab);
+        }
+        if (!restored.length) break;
+        tabs=require("../ui/organizer.js").cluster(tabs.concat(restored));
+        tabs.sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned));
+        select(restored[0].id);
+        break;
+      }
+      case "split-size":
+        if (panes.length===2 && [35,50,65].includes(payload)) {
+          splitSize=payload;
+          layout();
+          push();
+        }
+        break;
       case "organize": {
         const ordered = require("../ui/organizer.js").apply(tabs,payload);
         if (!ordered) return {error:"Tabs changed. Open the organizer again."};
@@ -484,6 +539,20 @@ function createWindow(privateMode = false) {
         target.view?.webContents.setAudioMuted(target.muted);
         push();
         break;
+      }
+      case "tab-text": {
+        const page=tabs.find(tab=>tab.id===payload?.id);
+        const wc=page?.view?.webContents;
+        const url=page?.url;
+        if (!wc || wc.isDestroyed() || page.loading || page.error || !webURL(url) ||
+            url!==payload.url || wc.getURL()!==url) return {};
+        try {
+          const text=await wc.executeJavaScriptInIsolatedWorld(913,[{
+            code:"document.body ? document.body.innerText.slice(0,100000) : ''"
+          }]);
+          if (wc.isDestroyed() || !tabs.includes(page) || page.loading || page.url!==url || wc.getURL()!==url) return {};
+          return {text};
+        } catch { return {}; }
       }
       case "selected-text": {
         const wc=t?.view?.webContents;

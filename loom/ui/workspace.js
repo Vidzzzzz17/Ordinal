@@ -1,22 +1,12 @@
-// Only the current window can restore its last ten closed URLs.
-const closedTabs = [];
-function rememberClosed(id) {
-  const tab = state.tabs.find((t) => t.id === id);
-  if (!state.privateMode && tab?.url && /^https?:\/\//i.test(tab.url)) {
-    closedTabs.unshift(tab.url);
-    closedTabs.length = Math.min(closedTabs.length, 10);
-  }
-}
-function reopen() {
-  if (state.privateMode || !closedTabs.length)
-    return toast("No recently closed pages.");
-  call("new", closedTabs.shift());
-}
 function renderPanes(s) {
   const ids = s.panes || [];
   $("pane-bar").hidden = ids.length !== 2;
   $("split").setAttribute("aria-pressed", String(ids.length === 2));
   if (ids.length !== 2) return;
+  const fraction=s.splitSize || 50;
+  $("split-size").textContent=fraction+"/"+(100-fraction);
+  $("pane-first").style.flexGrow=String(fraction);
+  $("pane-second").style.flexGrow=String(100-fraction);
   ids.forEach((id, i) => {
     const tab = s.tabs.find((t) => t.id === id),
       btn = $(i ? "pane-second" : "pane-first");
@@ -36,6 +26,13 @@ function renderPanes(s) {
 function splitPicker() {
   const body = modal("Split view");
   if (state.panes?.length) {
+    const ratios=element("div","","list-filters");
+    for(const size of [35,50,65]) {
+      const b=button(size+" / "+(100-size),()=>{closeModal();call("split-size",size);},"list-filter");
+      b.setAttribute("aria-pressed", String(size===(state.splitSize||50)));
+      ratios.append(b);
+    }
+    body.append(ratios);
     body.append(
       button(
         "Swap panes",
@@ -129,6 +126,11 @@ function palette() {
     ]),
     ["New tab", newTab, "plus", "Ctrl T"],
     ["Search on this device", localSearchHelp, "search"],
+    ["Find across tabs",()=>findAcross(),"search"],
+    ["Tab switcher", () => showRecent(), "clock-3", isAndroid?"":"Ctrl Shift E"],
+    ["Last used tab", jumpBack, "arrow-left", isAndroid?"":"Ctrl Shift Space"],
+    ["Memory saver", () => reviewTabs("sleep"), "moon"],
+    ["Review duplicate tabs", () => reviewTabs("duplicates"), "copy"],
     ["Organize vertical tabs", () => organizeTabs(), "panels-top-left"],
     ["Tab Library", showTabLibrary, "globe"],
     ["Tab options", () => tabActions(), "ellipsis"],
@@ -160,6 +162,7 @@ function palette() {
           ["Reading list", () => showReadingList(), "book"],
           ...(activeTab()?.url ? [["Read later", () => showReadingList(activeTab()), "book", "Ctrl Shift D"]] : []),
           ...(state.recovery ? [["Session recovery", sessionSettings, "clock-3"]] : []),
+          ["Recently closed", () => showRecent("closed"), "clock-3"],
           ["Reopen closed tab", reopen, "clock-3", "Ctrl Shift T"],
           ["Private window", openPrivate, "glasses"],
           ["Wallpaper", appearance, "image"],
@@ -344,6 +347,7 @@ function setupWorkspace() {
   $("spaces").onclick = showSpaces;
   $("split").onclick = splitPicker;
   $("swap").onclick = () => call("swap");
+  $("split-size").onclick=()=>call("split-size",state.splitSize===65?35:state.splitSize===35?50:65);
   $("unsplit").onclick = () => call("split", "");
   $("skills").onclick = prompts;
 }

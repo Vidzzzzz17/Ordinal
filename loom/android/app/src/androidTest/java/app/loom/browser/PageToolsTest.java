@@ -46,6 +46,7 @@ public final class PageToolsTest extends InstrumentationTestCase {
             getInstrumentation().runOnMainSync(() -> {
                 try {
                     WebView page = new WebView(activity);
+                    page.getSettings().setJavaScriptEnabled(true);
                     field(tab,"web").set(tab,page);
                     field(tab,"url").set(tab,url);
                     ((FrameLayout)field(activity,"root").get(activity)).addView(page);
@@ -86,6 +87,23 @@ public final class PageToolsTest extends InstrumentationTestCase {
             waitFor("document.querySelectorAll('#tabs .tab').length===0");
             js("document.querySelector('.group-toggle').click();editNote(activeTab());document.querySelector('.note-editor').value='Garden detail';document.querySelector('#modal-body .secondary').click()");
             waitFor("$('modal-title').textContent==='Page notes' && $('modal-body').innerText.includes('Garden detail')");
+            js("closeModal();call('navigate','@find Orchid')");
+            waitFor("document.querySelector('.text-matches mark')?.textContent==='Orchid'");
+            js("document.querySelector('.text-matches .bookmark-link').click()");
+            waitFor("!$('find-form').hidden && $('find-count').textContent==='1 / 2'");
+            js("closeFind();call('new')");
+            waitFor("state.tabs.length===2 && !activeTab().url");
+            js("showRecent();document.querySelector('.switch-results .bookmark-link').click()");
+            waitFor("activeTab().alias==='Flowers'");
+            js("jumpBack()");
+            waitFor("!activeTab().url");
+            js("reviewTabs('sleep');document.querySelector('.transfer-rows input').click();document.querySelector('#modal-body .secondary').click()");
+            waitFor("state.tabs.some(t=>t.sleeping && t.alias==='Flowers') && $('modal-backdrop').hidden");
+            assertNull(field(tab,"web").get(tab));
+            js("call('closeTab',state.tabs.find(t=>t.sleeping).id)");
+            waitFor("state.tabs.length===1 && closedTabs.length===1");
+            js("call('navigate','@closed Flowers')");
+            waitFor("document.querySelector('.switch-results .bookmark-link')?.textContent.includes('Flowers')");
         } finally {
             getInstrumentation().runOnMainSync(activity::finish);
         }

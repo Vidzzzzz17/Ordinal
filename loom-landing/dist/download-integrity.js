@@ -12,7 +12,7 @@ function validateReleaseFile(manifest, platform, base) {
   if (!release || !type || !Object.hasOwn(manifest || {}, platform))
     throw Error("Download information is unavailable. Please try again.");
   const file = manifest[platform];
-  const version = base === "/workspace-preview/files/" ? "0.6.5" : "0.6.0";
+  const version = base === "/workspace-preview/files/" ? "0.6.6" : "0.6.0";
   const expectedName = release + type[0] + "-" + version + "." + type[1];
   if (!file || typeof file.name !== "string" || file.name !== expectedName ||
       !Number.isSafeInteger(file.size) || file.size < 1024 || file.size > DOWNLOAD_MAX_SIZE ||

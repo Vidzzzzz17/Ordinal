@@ -2,7 +2,23 @@
 
 A native browser for Windows and Android, with painted new tabs, an optional Ollama panel and private windows.
 
-## Workspace Preview 0.6.5
+## Workspace Preview 0.6.6
+
+### Switch and recover tabs
+
+Use **Tab switcher** in Find or run or the phone’s More menu. Type **@recent** and keywords in the address bar to switch by recency. On Windows use **Ctrl Shift E** for the switcher or **Ctrl Shift Space** to return to the last tab. Arrow keys and Enter select matches. Ctrl Tab still follows the vertical sidebar.
+
+Use **@closed** to search up to 25 closed web pages from this regular window. Reopen one page or all matches. Only the first loads immediately. Names, groups, pins and Windows mute settings are restored, without forms or navigation history. Clear individual entries or the entire list. This list stays in memory, is cleared with website data and is unavailable in private windows.
+
+### Keep busy windows manageable
+
+Open **Tab switcher → Memory saver** to review and unload background pages. They reload when selected. **Review duplicate tabs** compares full addresses and retains a copy. Both tools exclude active, pinned, loading and split tabs. Windows also excludes audible tabs. Save your work first, as unloading or closing a page stops media and discards form data and page history.
+
+In split view, press the ratio button to cycle through 50/50, 65/35 and 35/65, or choose proportions in the Split view menu. The size applies to this window. On narrow screens the first percentage controls the top pane.
+
+### Search inside open pages
+
+Type **@find** followed by a phrase in the address bar. This searches up to 30 recently used loaded pages in the current window. It examines up to 100,000 characters of main-document text per page, without building an index, sending the query to a website or waking sleeping tabs. Select an excerpt to switch to the page and start Find in page. Text in frames, PDFs, images and unloaded content may be absent. Page content can change between searching and switching.
 
 ### Move your bookmarks
 
@@ -22,7 +38,7 @@ With one to three sources, prepare an editable research brief, decision table, a
 
 Use **Settings → Sidebar shortcuts** to change the six existing shortcuts or restore their original icons. **Tab options → Add to sidebar** pre-fills the page. Custom shortcuts use local initials and never fetch a favicon. Private windows show only the default shortcuts.
 
-Type **@tabs budget**, **@saved budget** or **@read budget** in the web search box or address bar to search this window, bookmarks or the reading list locally. Private windows allow only @tabs. In Bookmarks, use the options button to rename or remove a bookmark without loading it.
+Type **@tabs budget**, **@saved budget** or **@read budget** in the web search box or address bar to search this window, bookmarks or the reading list locally. Private windows allow @tabs, @recent and @find within the current window. In Bookmarks, use the options button to rename or remove a bookmark without loading it.
 
 On Android open **More → Find in page** to search within the current tab. **Copy clean link** and **Share clean link** show the address before copying or opening the system share sheet. These commands preserve the current page. Check the address for sensitive data, especially signed links. Clipboard and share destinations are outside Ordinal, including in private mode.
 
@@ -48,7 +64,7 @@ Android: install `release/Ordinal-Android-0.6.0.apk` when available. This is a d
 - Pip opens About Ordinal. Miso reads in empty Bookmarks and Fig appears in Ask. The illustrations are original SVG artwork bundled for offline use.
 
 - Open two websites and select Split view in the toolbar or the phone's More menu. The headers switch focus. Swap the panes or exit without closing either tab.
-- Find or run (Ctrl K) filters tabs, bookmarks and actions. Ctrl Shift T reopens one of the last ten closed website addresses in a regular window. This list stays in memory and clears with website data.
+- Find or run (Ctrl K) filters tabs, bookmarks and actions. Ctrl Shift T reopens the most recently closed website address in a regular window. This list stays in memory and clears with website data.
 - Ask → Saved prompts inserts an editable draft. Custom prompts persist locally until removed. Private windows cannot use Ask.
 
 - Actual website browsing through Chromium on Windows and Android System WebView on Android; no iframe proxy.

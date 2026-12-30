@@ -21,6 +21,7 @@ public class MainActivity extends Activity {
  private final Map<String,String> siteModes = new java.util.concurrent.ConcurrentHashMap<>();
  private volatile String defaultMode = "standard";
  private Tab active,left,right;
+ private int splitSize=50;
  private boolean overlay=false, ready=false, pendingStats=false;
  private int blockedCount=0;
  private boolean pendingWidgetSearch=false;
@@ -81,7 +82,7 @@ public class MainActivity extends Activity {
  }
  private JSONArray bookmarks=new JSONArray(); private boolean collapsed=false, aiPanel=false; private String aiEndpoint="http://127.0.0.1:11434",aiModel="";
  protected boolean isPrivate(){return false;}
- private class Tab { volatile Page page=new Page(""); String id=UUID.randomUUID().toString(),title="New tab",url="",error="",group="",alias=""; boolean loading,pinned; WebView web; }
+ private class Tab { volatile Page page=new Page(""); String id=UUID.randomUUID().toString(),title="New tab",url="",error="",group="",alias=""; boolean loading,pinned,sleeping; WebView web; }
  @Override public void onCreate(Bundle saved){
   super.onCreate(saved);
   pendingWidgetSearch=widgetIntent(getIntent());
@@ -149,17 +150,17 @@ public class MainActivity extends Activity {
    if(left!=null){
     p.topMargin+=dp(38);
     if(narrow){
-     int half=Math.max(1,(root.getHeight()-p.topMargin-p.bottomMargin-dp(6))/2);
+     int half=Math.max(1,(root.getHeight()-p.topMargin-p.bottomMargin-dp(6))*splitSize/100);
      if(t==right)p.topMargin+=half+dp(6);else p.height=half;
     }else{
-     int half=Math.max(1,(root.getWidth()-p.leftMargin-p.rightMargin-dp(6))/2);
+     int half=Math.max(1,(root.getWidth()-p.leftMargin-p.rightMargin-dp(6))*splitSize/100);
      if(t==right)p.leftMargin+=half+dp(6);else p.width=half;
     }
    }
    t.web.setLayoutParams(p);t.web.setVisibility((left!=null||t.error.isEmpty())&&(t==active||t==left||t==right)&&!overlay&&!(aiPanel&&narrow)?View.VISIBLE:View.GONE);
   }
  }
- private JSONObject state()throws JSONException{JSONObject s=new JSONObject();s.put("platform","android");s.put("appLabel",getApplicationInfo().loadLabel(getPackageManager()).toString());s.put("appVersion",BuildConfig.VERSION_NAME);s.put("workspacePreview",BuildConfig.APPLICATION_ID.equals("app.loom.browser.workspacepreview"));JSONArray panes=new JSONArray();if(left!=null){panes.put(left.id);panes.put(right.id);}s.put("panes",panes);s.put("privateMode",isPrivate());JSONObject p=protectionState();s.put("protection",p);s.put("blockEnabled",!"off".equals(p.getString("mode")));s.put("count",blockedCount);s.put("active",active==null?"":active.id);s.put("bookmarks",bookmarks);JSONArray list=new JSONArray();for(Tab t:tabs){JSONObject j=new JSONObject();j.put("id",t.id);j.put("title",t.title);j.put("url",t.url);j.put("error",t.error);j.put("loading",t.loading);j.put("pinned",t.pinned);j.put("group",t.group);j.put("alias",t.alias);j.put("canBack",t.web!=null&&t.web.canGoBack());j.put("canForward",t.web!=null&&t.web.canGoForward());list.put(j);}s.put("tabs",list);return s;}
+ private JSONObject state()throws JSONException{JSONObject s=new JSONObject();s.put("platform","android");s.put("appLabel",getApplicationInfo().loadLabel(getPackageManager()).toString());s.put("appVersion",BuildConfig.VERSION_NAME);s.put("workspacePreview",BuildConfig.APPLICATION_ID.equals("app.loom.browser.workspacepreview"));JSONArray panes=new JSONArray();if(left!=null){panes.put(left.id);panes.put(right.id);}s.put("panes",panes);s.put("splitSize",splitSize);s.put("privateMode",isPrivate());JSONObject p=protectionState();s.put("protection",p);s.put("blockEnabled",!"off".equals(p.getString("mode")));s.put("count",blockedCount);s.put("active",active==null?"":active.id);s.put("bookmarks",bookmarks);JSONArray list=new JSONArray();for(Tab t:tabs){JSONObject j=new JSONObject();j.put("id",t.id);j.put("title",t.title);j.put("url",t.url);j.put("error",t.error);j.put("loading",t.loading);j.put("pinned",t.pinned);j.put("sleeping",t.sleeping);j.put("group",t.group);j.put("alias",t.alias);j.put("canBack",t.web!=null&&t.web.canGoBack());j.put("canForward",t.web!=null&&t.web.canGoForward());list.put(j);}s.put("tabs",list);return s;}
  private void push(){if(!ready)return;try{shell.evaluateJavascript("window.loomReceive("+state()+")",null);}catch(Exception ignored){}}
  private void aiReply(int id,JSONObject result){try{result.put("requestId",id);runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())shell.evaluateJavascript("window.loomAIReceive("+result+")",null);});}catch(Exception ignored){}}
  private void aiAction(String action,JSONObject payload){int id=payload.optInt("requestId");if(action.equals("ai-config")){try{aiEndpoint=LoomAI.endpoint(payload.optString("endpoint"));aiModel=payload.optString("model");if(!isPrivate())getPreferences(0).edit().putString("aiEndpoint",aiEndpoint).putString("aiModel",aiModel).apply();aiReply(id,new JSONObject().put("ok",true));}catch(Exception e){try{aiReply(id,new JSONObject().put("error",e.getMessage()));}catch(Exception ignored){}}return;}
@@ -378,6 +379,102 @@ public class MainActivity extends Activity {
    Toast.makeText(this,"Couldn't send the link.",Toast.LENGTH_SHORT).show();
   }
  }
+ private void readTabText(JSONObject request){
+  int requestId=request.optInt("requestId");
+  for(Tab tab:tabs)if(tab.id.equals(request.optString("id"))){
+   WebView web=tab.web;
+   String url=tab.url;
+   if(web==null || tab.loading || !tab.error.isEmpty() || !url.equals(request.optString("url")) ||
+      !url.equals(web.getUrl()) || Navigation.webURL(url).isEmpty())break;
+   // A constant expression only. The page receives no user search terms.
+   web.evaluateJavascript("document.body ? document.body.innerText.slice(0,100000) : ''",encoded->{
+    if(isDestroyed()||isFinishing())return;
+    String literal="null";
+    if(tab.web==web && tabs.contains(tab) && !tab.loading && url.equals(tab.url) && url.equals(web.getUrl())
+       && encoded!=null && encoded.length()<=600002){
+     try{
+      Object value=new JSONTokener(encoded).nextValue();
+      if(value instanceof String && ((String)value).length()<=100000)literal=JSONObject.quote((String)value);
+     }catch(JSONException ignored){}
+    }
+    shell.evaluateJavascript("receiveTabText("+requestId+","+literal+")",null);
+   });
+   return;
+  }
+  shell.evaluateJavascript("receiveTabText("+requestId+",null)",null);
+ }
+ private void wake(Tab tab){
+  if(tab==null||!tab.sleeping)return;
+  tab.sleeping=false;
+  navigate(tab,tab.url);
+ }
+ private boolean protectedTab(Tab tab){
+  return tab==active||tab==left||tab==right||tab.pinned||tab.loading||tab.url.isEmpty();
+ }
+ private void maintainTabs(JSONObject request)throws JSONException{
+  boolean sleep="sleep".equals(request.optString("mode"));
+  if(!sleep&&!"duplicates".equals(request.optString("mode")))return;
+  JSONArray items=request.optJSONArray("items");
+  if(items==null||items.length()==0||items.length()>tabs.size())return;
+  Map<String,String> chosen=new HashMap<>();
+  for(int i=0;i<items.length();i++){
+   JSONObject row=items.getJSONObject(i);
+   chosen.put(row.getString("id"),row.getString("url"));
+  }
+  Set<String> staying=new HashSet<>();
+  ArrayList<Tab> release=new ArrayList<>();
+  for(Tab tab:tabs){
+   if(!chosen.containsKey(tab.id)){staying.add(tab.url);continue;}
+   if(protectedTab(tab)||!tab.url.equals(chosen.get(tab.id))||
+     (sleep&&(tab.web==null||!tab.error.isEmpty()||Navigation.webURL(tab.url).isEmpty())))return;
+   release.add(tab);
+  }
+  if(release.size()!=items.length())return;
+  if(!sleep)for(Tab tab:release)if(!staying.contains(tab.url))return;
+  for(Tab tab:release){
+   if(tab==findTarget)clearFind();
+   if(tab.web!=null){
+    WebView old=tab.web;
+    tab.web=null;
+    old.setWebViewClient(new WebViewClient());
+    old.setWebChromeClient(null);
+    root.removeView(old);
+    old.destroy();
+   }
+   if(sleep){tab.sleeping=true;tab.page=new Page(tab.url);}
+   else tabs.remove(tab);
+  }
+  layout();
+  push();
+ }
+ private void restoreTabs(JSONArray pages)throws JSONException{
+  if(isPrivate()||pages.length()>25)return;
+  Tab first=null;
+  for(int i=0;i<pages.length();i++){
+   JSONObject row=pages.getJSONObject(i);
+   String url=Navigation.webURL(row.optString("url"));
+   if(url.isEmpty())continue;
+   Tab tab=new Tab();
+   tab.url=url;
+   tab.title=row.optString("title","Page");
+   tab.alias=row.optString("alias");
+   tab.pinned=row.optBoolean("pinned");
+   tab.group=tab.pinned?"":row.optString("group");
+   tab.sleeping=true;
+   tab.page=new Page(url);
+   if(first==null)first=tab;
+   int index=tabs.size();
+   if(!tab.group.isEmpty()){
+    for(int j=tabs.size()-1;j>=0;j--)if(tabs.get(j).group.equals(tab.group)){index=j+1;break;}
+   }
+   tabs.add(index,tab);
+  }
+  if(first==null)return;
+  tabs.sort((a,b)->Boolean.compare(b.pinned,a.pinned));
+  active=first;
+  left=right=null;
+  wake(active);
+ }
  private void organizeTabs(Object value) throws JSONException {
   if(!(value instanceof JSONArray))return;
   JSONArray plan=(JSONArray)value;
@@ -440,6 +537,14 @@ public class MainActivity extends Activity {
   case "copy-clean":
    if(value instanceof JSONObject)sendLink((JSONObject)value,action.equals("share-clean"));
    break;
+  case "tab-text":if(value instanceof JSONObject)readTabText((JSONObject)value);break;
+  case "maintain-tabs":if(value instanceof JSONObject)maintainTabs((JSONObject)value);break;
+  case "restore-tabs":if(value instanceof JSONArray)restoreTabs((JSONArray)value);break;
+  case "split-size":
+   if(left!=null&&(arg.equals("35")||arg.equals("50")||arg.equals("65"))){
+    splitSize=Integer.parseInt(arg);layout();push();
+   }
+   break;
   case "organize":organizeTabs(value);break;
   case "pin":
    for(Tab tab:tabs)if(tab.id.equals(arg)){tab.pinned=!tab.pinned;tab.group="";break;}
@@ -448,11 +553,12 @@ public class MainActivity extends Activity {
   case "navigate":if(active!=null)navigate(active,arg);break;
   case "split":
    left=right=null;
+   for(Tab t:tabs)if(t.id.equals(arg)&&t.sleeping&&active!=null&&active.web!=null)wake(t);
    for(Tab t:tabs)if(t.id.equals(arg)&&t.web!=null&&active!=null&&active.web!=null&&t!=active){left=active;right=t;}
    layout();push();break;
   case "swap":Tab temp=right;right=left;left=temp;layout();push();break;
-  case "select":for(Tab t:tabs)if(t.id.equals(arg)){active=t;if(t!=left&&t!=right)left=right=null;overlay=false;}layout();push();break;
-  case "closeTab":for(int i=0;i<tabs.size();i++)if(tabs.get(i).id.equals(arg)){Tab t=tabs.remove(i);if(t==findTarget)clearFind();if(t==left||t==right){active=t==left?right:left;left=right=null;}if(t.web!=null){root.removeView(t.web);t.web.destroy();}if(t==active)active=tabs.isEmpty()?null:tabs.get(Math.min(i,tabs.size()-1));break;}if(tabs.isEmpty())add("");layout();push();break;
+  case "select":for(Tab t:tabs)if(t.id.equals(arg)){active=t;if(t!=left&&t!=right)left=right=null;overlay=false;wake(t);}layout();push();break;
+  case "closeTab":for(int i=0;i<tabs.size();i++)if(tabs.get(i).id.equals(arg)){Tab t=tabs.remove(i);if(t==findTarget)clearFind();if(t==left||t==right){active=t==left?right:left;left=right=null;}if(t.web!=null){root.removeView(t.web);t.web.destroy();}if(t==active)active=tabs.isEmpty()?null:tabs.get(Math.min(i,tabs.size()-1));break;}if(tabs.isEmpty())add("");else wake(active);layout();push();break;
   case "back":if(active!=null&&active.web!=null&&active.web.canGoBack())active.web.goBack();break;
   case "forward":if(active!=null&&active.web!=null&&active.web.canGoForward())active.web.goForward();break;
   case "reload":if(active!=null&&active.web!=null){if(active.error.isEmpty())active.web.reload();else navigate(active,active.url);}break;

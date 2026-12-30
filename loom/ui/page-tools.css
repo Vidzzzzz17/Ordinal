@@ -106,3 +106,12 @@
 @media(max-width:900px){
   #organize, .group-heading button { min-height: 38px; min-width: 38px; }
 }
+
+.switch-results { max-height: min(38vh,390px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; margin: 12px 0; }
+.switch-results .chosen { background: var(--bg); border-radius: 11px; border-color: transparent; }
+.switch-results .bookmark-link { overflow-wrap: anywhere; }
+.switch-results small { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+#split-size { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--sub); padding-inline: 7px; min-width: 51px; }
+.text-matches .bookmark-link { border-bottom: 1px solid var(--line); }
+.text-matches .bookmark-link small { white-space: normal; line-height: 1.5; }
+.text-matches mark { color: var(--ink); background: #efb78577; border-radius: 3px; }

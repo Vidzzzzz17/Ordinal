@@ -438,6 +438,14 @@ module.exports = async ({ app, win, createWindow }) => {
   await shell("$('swap').click()");
   await until(() => content.getBounds().x === 232);
   assert.ok(content.getBounds().width < win.getContentSize()[0] / 2);
+  const balancedWidth=content.getBounds().width;
+  await shell("$('split-size').click()");
+  await until(()=>content.getBounds().width>balancedWidth);
+  await shell("$('split-size').click()");
+  await until(()=>content.getBounds().width<balancedWidth);
+  await shell("$('split-size').click()");
+  await until(()=>content.getBounds().width===balancedWidth);
+  report.push("All split sizes change the widths of the actual native panes.");
   await shell("$('pane-first').click()");
   await until(async () => (await win.loomAction("init")).active === originalId);
   await shell("$('unsplit').click()");
@@ -476,6 +484,7 @@ module.exports = async ({ app, win, createWindow }) => {
     "closeAI(); localStorage.removeItem('ordinal-prompts');document.querySelector('.tab.active button').click()",
   );
   await until(async () => (await win.loomAction("init")).tabs.length === 1);
+  await until(()=>shell("closedTabs[0]?.url.endsWith('/compare')"));
   await shell("shortcut('reopen')");
   await until(async () =>
     (await win.loomAction("init")).tabs.some(
@@ -512,6 +521,8 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(pv.webContents.session.isPersistent(), false);
   await priv.loomAction("bookmark");
   assert.equal((await priv.loomAction("init")).bookmarks.length, 0);
+  assert.equal(await priv.webContents.executeJavaScript("closedTabs.length"),0);
+  assert.equal((await priv.loomAction("restore-tabs",[{url:fixture}])).tabs.length,1);
   assert.equal(await priv.webContents.executeJavaScript("document.querySelector('.pins button').dataset.url"),"https://mail.google.com");
   await priv.webContents.executeJavaScript("call('navigate','@saved field notes')");
   assert.equal(await priv.webContents.executeJavaScript("$('modal-title').textContent"),"Private window");
@@ -618,7 +629,37 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(await next.webContents.executeJavaScript("ReadingList.open(localStorage,false).list()[0].read"), true);
   await next.loomAction("select", lazy.id);
   await until(() => backgroundVisits > before);
-  await next.loomAction("clear");
+  await until(()=>nextShell("state.tabs.length===3 && state.tabs.every(t=>!t.loading && !t.sleeping)"));
+  assert.equal(await nextShell("(()=>{const original=$('tabs').firstChild;render({...state,count:state.count+1});return original===$('tabs').firstChild;})()"),true);
+  await nextShell("shortcut('jump')");
+  await until(()=>nextShell("activeTab().url.endsWith('/article')"));
+  await nextShell("shortcut('recent');document.querySelector('.switch-results .bookmark-link').click()");
+  await until(()=>nextShell("activeTab().url.endsWith('/background')"));
+  await nextShell("reviewTabs('sleep');document.querySelector('.transfer-rows input').click();document.querySelector('#modal-body .secondary').click()");
+  await until(()=>nextShell("state.tabs.some(t=>t.sleeping && t.url.endsWith('/article')) && $('modal-backdrop').hidden"));
+  assert.ok(!next.contentView.children.some(v=>v.webContents?.getURL().endsWith("/article")));
+  const afterSleep = backgroundVisits;
+  await nextShell("call('navigate','@find First paragraph')");
+  await until(()=>nextShell("document.querySelectorAll('.text-matches mark').length===2"));
+  assert.equal(backgroundVisits,afterSleep);
+  await nextShell("document.querySelector('.text-matches .bookmark-link').click()");
+  await until(()=>nextShell("!$('find-form').hidden && $('find-count').textContent==='1 / 1'"));
+  await nextShell("closeFind();showRecent('sleeping');document.querySelector('.switch-results .bookmark-link').click()");
+  await until(()=>nextShell("activeTab().url.endsWith('/article') && !activeTab().loading && !activeTab().sleeping && activeTab().muted"));
+  await until(()=>next.contentView.children.some(v=>v.webContents?.getURL().endsWith("/article") && !v.webContents.isLoading()));
+  const articleUrl = (await next.loomAction("init")).tabs.find(t=>t.url.endsWith("/article")).url;
+  const extraId=(await next.loomAction("new",articleUrl)).active;
+  await until(()=>nextShell("state.tabs.length===4 && activeTab().title==='Field notes' && !activeTab().loading"));
+  await nextShell("reviewTabs('duplicates');document.querySelector('.transfer-rows input').click();document.querySelector('#modal-body .secondary').click()");
+  await until(()=>nextShell("state.tabs.length===3 && closedTabs.length===1 && $('modal-backdrop').hidden"));
+  assert.equal((await next.loomAction("init")).active,extraId);
+  await nextShell("call('navigate','@closed article');document.querySelector('.switch-results .bookmark-link').click()");
+  await until(()=>nextShell("state.tabs.length===4 && activeTab().muted && closedTabs.length===0"));
+  await next.loomAction("closeTab",extraId);
+  await until(()=>nextShell("closedTabs.length===1"));
+  await nextShell("call('clear')");
+  assert.equal(await nextShell("closedTabs.length"),0);
+  report.push("Stable sidebar, recent switcher, native sleep and wake, cross-tab results, duplicate review and closed-tab restoration passed.");
   assert.equal((await next.loomAction("init")).recovery.enabled, false);
   assert.equal(fs.existsSync(path.join(app.getPath("userData"), "window-session.bin")), false);
   report.push("Windows session recovery restores split panes, pin and audio settings and loads background pages on demand.");
