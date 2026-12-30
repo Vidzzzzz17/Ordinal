@@ -519,7 +519,9 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(await priv.webContents.executeJavaScript("showReadingList(activeTab());localStorage.getItem('ordinal-reading-v1')"), null);
   report.push("Reader displays text only, font controls work, and reading list stays out of private windows.");
   const partner = await openPage("/partner");
-  await win.loomAction("pin", partner);
+  await until(() => shell("state.active === " + JSON.stringify(partner)));
+  await shell("document.querySelector('.tab.active .tab-options').click();document.querySelector('#modal-body .side-link').click()");
+  await until(async () => (await win.loomAction("init")).tabs[0].id === partner);
   await win.loomAction("mute", article);
   const background = await openPage("/background");
   await win.loomAction("select", article);
@@ -538,7 +540,14 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(saved.tabs[0].pinned, true);
   assert.equal(saved.tabs[saved.active].muted, true);
   assert.equal(saved.panes.length, 2);
-  await next.loomAction("session-restore");
+  const nextShell = expression => next.webContents.executeJavaScript(expression);
+  await until(() => nextShell("!$('restore-window').hidden"));
+  await nextShell("$('restore-window').click()");
+  await until(() => nextShell("document.querySelectorAll('.session-review .page-identity').length === 3"));
+  assert.equal(await nextShell("state.tabs.length"), 1);
+  assert.equal(backgroundVisits, before);
+  await nextShell("document.querySelector('#modal-body .secondary').click()");
+  await until(async () => (await next.loomAction("init")).panes.length === 2);
   const recoveredState = await next.loomAction("init");
   assert.equal(recoveredState.panes.length, 2);
   const lazy = recoveredState.tabs.find(tab => tab.url.endsWith("/background"));

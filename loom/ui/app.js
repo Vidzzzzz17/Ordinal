@@ -24,7 +24,8 @@ async function call(action, payload) {
   if (action === "clear") closedTabs.length = 0;
   if (window.loom) {
     const result = await window.loom.call(action, payload);
-    if (result?.tabs) render(result);
+    // Session previews contain a list of pages, not the current window state.
+    if (result?.tabs && typeof result.active === "string" && Array.isArray(result.bookmarks)) render(result);
     if (result?.error && ["navigate","new"].includes(action)) {
       const body = modal("Couldn’t open this address");
       body.append(element("p", result.error));
@@ -50,6 +51,11 @@ async function call(action, payload) {
     state.active = state.tabs.at(-1).id;
   }
   if (action === "select") state.active = payload;
+  if (action === "pin") {
+    const target = state.tabs.find(tab => tab.id === payload);
+    if (target) target.pinned = !target.pinned;
+    state.tabs.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+  }
   if (action === "closeTab") {
     state.tabs = state.tabs.filter((t) => t.id !== payload);
     if (state.active === payload) state.active = state.tabs.at(-1)?.id;
@@ -125,7 +131,7 @@ function render(s) {
     row.tabIndex = 0;
     row.title = [tab.title, tab.pinned && "Pinned", tab.muted && "Muted", tab.sleeping && "Loads when selected"].filter(Boolean).join(" · ");
     row.classList.toggle("sleeping", !!tab.sleeping);
-    row.setAttribute("aria-haspopup", "dialog");
+    row.setAttribute("aria-label", row.title || "New tab");
     row.oncontextmenu = e => { e.preventDefault(); tabActions(tab.id); };
     row.onauxclick = e => { if (e.button === 1 && e.target.closest("button") === null) call("closeTab", tab.id); };
     if (s.panes?.includes(tab.id)) row.classList.add("paired");
@@ -154,6 +160,7 @@ function render(s) {
       e.stopPropagation();
       tabActions(tab.id);
     }, "tab-options", "ellipsis");
+    options.setAttribute("aria-haspopup", "dialog");
     options.setAttribute("aria-label", "Options for " + tab.title);
     row.append(
       glyph,

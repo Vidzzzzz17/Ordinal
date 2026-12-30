@@ -3,7 +3,7 @@ function tabActions(id = state.active) {
   if (!tab) return;
   const body = modal("Tab options");
   const name = element("div", tab.title || "New tab", "page-identity");
-  if (tab.url) name.append(element("small", new URL(tab.url).hostname));
+  if (ReadingList.page(tab)) name.append(element("small", new URL(tab.url).hostname));
   body.append(name);
   const command = (label, action, iconName) =>
     button(label, () => { closeModal(); call(action, id); }, "side-link", iconName);
@@ -108,7 +108,7 @@ async function sessionSettings() {
     toggle.disabled = true;
     try {
       const result = await call(enabled ? "session-disable" : "session-enable", true);
-      if (!toggle.isConnected) return;
+      if (!toggle.isConnected || $("modal-backdrop").hidden) return;
       if (result?.error) { note.textContent = result.error; toggle.disabled = false; return; }
       sessionSettings();
     } catch { note.textContent = "Couldn’t change recovery settings."; toggle.disabled = false; }
@@ -127,7 +127,7 @@ async function sessionSettings() {
     });
     body.append(review,
       button("Restore previous window", () => { closeModal(); call("session-restore"); }, "secondary"),
-      button("Discard previous window", async () => { await call("session-discard"); if (toggle.isConnected) sessionSettings(); }, "side-link", "x"));
+      button("Discard previous window", async () => { await call("session-discard"); if (toggle.isConnected && !$("modal-backdrop").hidden) sessionSettings(); }, "side-link", "x"));
   }
 }
 
