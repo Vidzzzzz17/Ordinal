@@ -2,7 +2,13 @@
 
 A native browser for Windows and Android, with painted new tabs, an optional Ollama panel and private windows.
 
-## Workspace Preview 0.6.3
+## Workspace Preview 0.6.4
+
+Use **Settings → Sidebar shortcuts** to change the six existing shortcuts or restore their original icons. **Tab options → Add to sidebar** pre-fills the page. Custom shortcuts use local initials and never fetch a favicon. Private windows show only the default shortcuts.
+
+Type **@tabs budget**, **@saved budget** or **@read budget** in the web search box or address bar to search this window, bookmarks or the reading list locally. Private windows allow only @tabs. In Bookmarks, use the options button to rename or remove a bookmark without loading it.
+
+On Android open **More → Find in page** to search within the current tab. **Copy clean link** and **Share clean link** show the address before copying or opening the system share sheet. These commands preserve the current page. Check the address for sensitive data, especially signed links. Clipboard and share destinations are outside Ordinal, including in private mode.
 
 Open the tab options menu on Windows or Android to pin or duplicate a tab. Use **Bookmarks → Reading list** to save, search, mark or remove links. Only titles, links and read status are stored in regular shell storage on this device. This is not an offline copy. Clearing WebView data on Android may erase saved items. Private windows have no reading list.
 

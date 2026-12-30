@@ -21,10 +21,11 @@ function tabLibraryGroups(tabs, query, duplicatesOnly = false) {
   return groups;
 }
 
-function showTabLibrary() {
+function showTabLibrary(initial) {
   const body = modal("Tab Library");
   const search = element("input", null, "config-input");
   search.type = "search";
+  if (typeof initial === "string") search.value = initial;
   search.placeholder = "Search open tabs by title or address";
   search.setAttribute("aria-label", search.placeholder);
   const status = element("p");

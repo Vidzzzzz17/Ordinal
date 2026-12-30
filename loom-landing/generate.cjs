@@ -843,7 +843,7 @@ page(
     platformCard("android") +
     "</section>" +
     (workspace
-      ? '<section class="article"><h2>Try Workspace Preview 0.6.3</h2><p>Try Spaces and tab comparison without replacing your existing Ordinal preview.</p>' +
+      ? '<section class="article"><h2>Try Workspace Preview 0.6.4</h2><p>Try Spaces and tab comparison without replacing your existing Ordinal preview.</p>' +
         link("/workspace-preview/", "See the test builds →") + '</section>'
       : "") +
     '<section class="article"><h2>Before you install</h2><p>These are unsigned preview installers. Windows and macOS may show operating-system security warnings. Updates are manual. Check the ' +
@@ -853,15 +853,15 @@ page(
 if (workspace)
   page(
     "workspace-preview",
-    "Workspace Preview 0.6.3",
+    "Workspace Preview 0.6.4",
     '<div class="fade"></div><section class="lead"><h1>Ordinal Workspace Preview</h1>' +
-      '<p>0.6.3 · Optional test build for Windows and Android</p></section>' +
+      '<p>0.6.4 · Optional test build for Windows and Android</p></section>' +
       '<section class="choices wrap"><article><h2>Windows</h2><p>64-bit portable EXE. The publisher is not signed; Windows may warn you. Uses a separate browsing profile.</p>' +
       '<button class="button" data-download="windows">Download Windows preview</button></article>' +
       '<article><h2>Android</h2><p>Android 9 or later. Debug-signed APK with a separate app ID. It can sit alongside Ordinal 0.6.0 and does not copy its data.</p>' +
       '<button class="button" data-download="android">Download Android preview</button></article></section>' +
       progress.replace('id="download-progress"', 'id="download-progress" data-release="workspace"') +
-      '<section class="article"><h2>What to try</h2><p>Pin tabs and save links to your reading list. On Windows, press Ctrl Shift R for Reader view or turn on session recovery in Settings. Use Ctrl K to find commands. The shield menu shows the filter update status. Standard and Aggressive filter cross-site cookie headers. Regular windows check easylist.to for updates. Save pages in Spaces and export or restore a Markdown backup. Ask Ordinal lets you choose tabs for a comparison, then review the question before sending it to your configured Ollama server.</p>' +
+      '<section class="article"><h2>What to try</h2><p>Edit sidebar shortcuts in Settings. Type @tabs, @saved or @read followed by a keyword to search this device. On Android, open More to find text or review a clean link before sharing. On Windows, press Ctrl Shift R for Reader view or turn on session recovery in Settings. Use Ctrl K to find commands. The shield menu shows the filter update status. Standard and Aggressive filter cross-site cookie headers. Regular windows check easylist.to for updates. Save pages in Spaces and export or restore a Markdown backup. Ask Ordinal lets you choose tabs for a comparison, then review the question before sending it to your configured Ollama server.</p>' +
       '<p>Spaces store links and titles, not logins or browsing profiles. Imports do not open links or upload the file. Backups may contain private URLs; choose where you save them.</p>' +
       '<h2>Before installing</h2><p>These are test packages, not a stable release or an in-place update. Check the build results before installing. Device testing is still in progress. Updates are manual.</p>' +
       link("/workspace-preview/files/manifest.json", "File sizes and SHA-256 checksums →") + " · " +

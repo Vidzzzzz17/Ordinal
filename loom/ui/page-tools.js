@@ -11,6 +11,7 @@ function tabActions(id = state.active) {
   if (tab.url) {
     if (window.loom) body.append(command(tab.muted ? "Unmute tab" : "Mute tab", "mute", tab.muted ? "volume" : "muted"));
     body.append(button("Duplicate tab", () => { closeModal(); call("new", tab.url); }, "side-link", "copy"));
+    if (!state.privateMode) body.append(button("Add to sidebar", () => shortcutSettings(tab), "side-link", "panels-top-left"));
     if (!state.privateMode) body.append(button("Read later", () => showReadingList(tab), "side-link", "book"));
     if (window.loom && id === state.active) body.append(button("Reader view", showReader, "side-link", "reader"));
     if (id !== state.active && activeTab()?.url) body.append(command("Split with current tab", "split", "panel-left"));
@@ -18,7 +19,7 @@ function tabActions(id = state.active) {
   body.append(command("Close tab", "closeTab", "x"));
 }
 
-function showReadingList(saveTab) {
+function showReadingList(saveTab, initial = "") {
   if (state.privateMode) return;
   const body = modal("Reading list");
   const status = element("small", "", "list-note");
@@ -27,6 +28,7 @@ function showReadingList(saveTab) {
   query.placeholder = "Search saved titles and addresses";
   query.setAttribute("aria-label", query.placeholder);
   query.type = "search";
+  query.value = initial;
   const controls = element("div", "", "list-filters");
   const rows = element("div", "", "reading-rows");
   const current = ReadingList.page(activeTab());

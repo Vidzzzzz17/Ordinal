@@ -18,7 +18,7 @@ export PATH="$tools:$sdk/platform-tools:$PATH"
 "$tools/sdkmanager" --install 'emulator' 'platform-tools' "$image" 'build-tools;35.0.0'
 "$sdk/build-tools/35.0.0/apksigner" verify --verbose "$apk"
 "$sdk/build-tools/35.0.0/aapt" dump badging "$apk" >"$RUNNER_TEMP/ordinal-preview-badging.txt"
-grep -F "package: name='$package' versionCode='9' versionName='0.6.3-preview'" "$RUNNER_TEMP/ordinal-preview-badging.txt"
+grep -F "package: name='$package' versionCode='10' versionName='0.6.4-preview'" "$RUNNER_TEMP/ordinal-preview-badging.txt"
 grep -Fx "application-label:'Ordinal Workspace Preview'" "$RUNNER_TEMP/ordinal-preview-badging.txt"
 sha256sum "$apk"
 
@@ -62,5 +62,5 @@ adb install "$2"
 if [ -n "${3:-}" ]; then adb install "$3"; fi
 adb shell am force-stop "$package"
 adb shell appwidget grantbind --package "$package"
-adb shell am instrument -w -r "$package.test/android.test.InstrumentationTestRunner" | tee "$RUNNER_TEMP/ordinal-widget-test.txt"
+adb shell am instrument -w -r -e class app.loom.browser.LocalAskTest,app.loom.browser.SearchWidgetTest "$package.test/android.test.InstrumentationTestRunner" | tee "$RUNNER_TEMP/ordinal-widget-test.txt"
 grep -Eq 'OK \(2 tests\)' "$RUNNER_TEMP/ordinal-widget-test.txt"

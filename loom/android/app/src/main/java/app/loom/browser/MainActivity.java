@@ -288,11 +288,102 @@ public class MainActivity extends Activity {
   }
   Toast.makeText(this,"Open Android Settings and search for VPN.",Toast.LENGTH_LONG).show();
  }
+ private Tab findTarget;
+ private String findText="";
+ private void clearFind(){
+  if(findTarget!=null&&findTarget.web!=null){
+   findTarget.web.setFindListener(null);
+   findTarget.web.clearMatches();
+  }
+  findTarget=null; findText="";
+ }
+ private void find(JSONObject request){
+  final Tab tab=findTarget;
+  if(tab==null||!tab.id.equals(request.optString("id")))return;
+  String text=request.optString("text");
+  if(text.isEmpty()){
+   tab.web.setFindListener(null);
+   tab.web.clearMatches();
+   findText="";
+   if(request.optBoolean("close"))findTarget=null;
+   return;
+  }
+  if(active!=tab||text.length()>512)return;
+  if(request.optBoolean("next")&&text.equals(findText)){
+   tab.web.findNext(!request.optBoolean("reverse"));
+   return;
+  }
+  findText=text;
+  tab.web.setFindListener((index,total,done)->{
+   if(!done||findTarget!=tab||tab!=active||!text.equals(findText)||isDestroyed())return;
+   shell.evaluateJavascript("updateFind({id:"+JSONObject.quote(tab.id)+",nth:"+(index+1)+",total:"+total+"})",null);
+  });
+  tab.web.findAllAsync(text);
+ }
+ private String reviewedAddress(String id){
+  if(active==null||active.web==null||!active.id.equals(id)||active.loading||!active.error.isEmpty())return "";
+  String url=active.web.getUrl();
+  if(url==null||url.length()>16384)return "";
+  return Navigation.cleanLink(url);
+ }
+ private void sendLink(JSONObject value,boolean share){
+  String url=reviewedAddress(value.optString("id"));
+  if(url.isEmpty()||!url.equals(value.optString("url"))){
+   Toast.makeText(this,"Page changed. Review the address again.",Toast.LENGTH_SHORT).show();
+   return;
+  }
+  try{
+   if(share){
+    Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,url);
+    startActivity(Intent.createChooser(send,"Share link"));
+   }else{
+    ClipData clip=ClipData.newPlainText("Link",url);
+    PersistableBundle extras=new PersistableBundle();
+    extras.putBoolean("android.content.extra.IS_SENSITIVE",true);
+    clip.getDescription().setExtras(extras);
+    getSystemService(android.content.ClipboardManager.class).setPrimaryClip(clip);
+    if(Build.VERSION.SDK_INT<33)Toast.makeText(this,"Link copied",Toast.LENGTH_SHORT).show();
+   }
+  }catch(RuntimeException unavailable){
+   Toast.makeText(this,"Couldn't send the link.",Toast.LENGTH_SHORT).show();
+  }
+ }
+ private void editBookmark(JSONObject data)throws JSONException{
+  if(isPrivate())return;
+  String url=data.optString("url"),title=data.optString("title").trim();
+  for(int i=0;i<bookmarks.length();i++){
+   JSONObject entry=bookmarks.getJSONObject(i);
+   if(!entry.optString("url").equals(url))continue;
+   if(data.optBoolean("remove"))bookmarks.remove(i);
+   else if(!title.isEmpty()&&title.length()<=180)entry.put("title",title);
+   else return;
+   getPreferences(0).edit().putString("bookmarks",bookmarks.toString()).apply();
+   push();
+   return;
+  }
+ }
  private void act(String action,Object value)throws JSONException{if(action.equals("spaces-save")||action.equals("spaces-open")){pickSpaces(action,value);return;}String arg=value==null?"":value.toString();if(action.equals("ai-local-prompt")){localAsk(value instanceof JSONObject?(JSONObject)value:new JSONObject());return;}if(action.equals("ai-status")||action.equals("ai-config")||action.equals("ask")){localResult(value instanceof JSONObject?((JSONObject)value).optInt("requestId"):0,"error","Android Ask uses the local model companion only.");return;}switch(action){
   case "collapse":collapsed=Boolean.TRUE.equals(value);layout();break;
   case "ai-panel":aiPanel=Boolean.TRUE.equals(value);layout();break;
   case "init":push();break;
   case "vpn-settings":if(value==null)openVpnSettings();break;
+  case "find-open":
+   clearFind();
+   if(active!=null&&active.web!=null&&active.id.equals(arg))findTarget=active;
+   break;
+  case "find":if(value instanceof JSONObject)find((JSONObject)value);break;
+  case "edit-bookmark":if(value instanceof JSONObject)editBookmark((JSONObject)value);break;
+  case "review-link":{
+   String link=reviewedAddress(arg);
+   JSONObject result=new JSONObject().put("url",link).put("id",arg)
+     .put("changed",!link.isEmpty()&&!link.equals(active.web.getUrl()));
+   shell.evaluateJavascript("window.ordinalLinkReady("+result+")",null);
+   break;
+  }
+  case "share-clean":
+  case "copy-clean":
+   if(value instanceof JSONObject)sendLink((JSONObject)value,action.equals("share-clean"));
+   break;
   case "pin":
    for(Tab tab:tabs)if(tab.id.equals(arg)){tab.pinned=!tab.pinned;break;}
    tabs.sort((a,b)->Boolean.compare(b.pinned,a.pinned));push();break;
@@ -304,7 +395,7 @@ public class MainActivity extends Activity {
    layout();push();break;
   case "swap":Tab temp=right;right=left;left=temp;layout();push();break;
   case "select":for(Tab t:tabs)if(t.id.equals(arg)){active=t;if(t!=left&&t!=right)left=right=null;overlay=false;}layout();push();break;
-  case "closeTab":for(int i=0;i<tabs.size();i++)if(tabs.get(i).id.equals(arg)){Tab t=tabs.remove(i);if(t==left||t==right){active=t==left?right:left;left=right=null;}if(t.web!=null){root.removeView(t.web);t.web.destroy();}if(t==active)active=tabs.isEmpty()?null:tabs.get(Math.min(i,tabs.size()-1));break;}if(tabs.isEmpty())add("");layout();push();break;
+  case "closeTab":for(int i=0;i<tabs.size();i++)if(tabs.get(i).id.equals(arg)){Tab t=tabs.remove(i);if(t==findTarget)clearFind();if(t==left||t==right){active=t==left?right:left;left=right=null;}if(t.web!=null){root.removeView(t.web);t.web.destroy();}if(t==active)active=tabs.isEmpty()?null:tabs.get(Math.min(i,tabs.size()-1));break;}if(tabs.isEmpty())add("");layout();push();break;
   case "back":if(active!=null&&active.web!=null&&active.web.canGoBack())active.web.goBack();break;
   case "forward":if(active!=null&&active.web!=null&&active.web.canGoForward())active.web.goForward();break;
   case "reload":if(active!=null&&active.web!=null){if(active.error.isEmpty())active.web.reload();else navigate(active,active.url);}break;
@@ -323,6 +414,6 @@ public class MainActivity extends Activity {
   case "close":finish();break;
  }}
  @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);layout();}
- @Override public void onBackPressed(){if(overlay){overlay=false;shell.evaluateJavascript("document.getElementById('modal-close').click()",null);layout();}else if(aiPanel){shell.evaluateJavascript("closeAI()",null);}else if(active!=null&&active.web!=null&&active.web.canGoBack())active.web.goBack();else if(active!=null&&!active.url.isEmpty())add("");else super.onBackPressed();}
+ @Override public void onBackPressed(){if(findTarget!=null){clearFind();shell.evaluateJavascript("closeFind()",null);}else if(overlay){overlay=false;shell.evaluateJavascript("document.getElementById('modal-close').click()",null);layout();}else if(aiPanel){shell.evaluateJavascript("closeAI()",null);}else if(active!=null&&active.web!=null&&active.web.canGoBack())active.web.goBack();else if(active!=null&&!active.url.isEmpty())add("");else super.onBackPressed();}
  @Override protected void onDestroy(){for(Tab t:tabs)if(t.web!=null){root.removeView(t.web);t.web.destroy();}if(isPrivate()){CookieManager.getInstance().removeAllCookies(null);WebStorage.getInstance().deleteAllData();shell.clearCache(true);}shell.removeJavascriptInterface("LoomAndroid");shell.destroy();super.onDestroy();if(isPrivate())android.os.Process.killProcess(android.os.Process.myPid());}
 }

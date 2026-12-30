@@ -73,3 +73,12 @@
 @media (max-width: 900px) {
   .reading-row .list-action { min-width: 40px; min-height: 40px; }
 }
+
+.shortcut-letter { font-weight: 600; font-size: 18px; color: var(--accent); }
+.pins button::after { max-width: 135px; text-overflow: ellipsis; overflow: hidden; }
+.modal .config-input + .config-input { margin-top: 8px; }
+@media (max-width: 600px) {
+  .finding .toolbar > button, .finding #find-form > span { display: none; }
+  .finding #find-form { margin: 0; }
+  .finding #find-form button { min-width: 36px; height: 38px; }
+}

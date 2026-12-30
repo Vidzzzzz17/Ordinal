@@ -227,6 +227,18 @@ module.exports = async ({ app, win, createWindow }) => {
     (await win.loomAction("init")).bookmarks.length,
     baseBookmarks + 1,
   );
+  await until(() => shell("state.bookmarks.length > 0"));
+  await shell("call('navigate','@saved');document.querySelector('.bookmark-results .list-action').click()");
+  await shell("document.querySelector('#modal-body input').value='Ordinal field notes';document.querySelector('#modal-body .secondary').click()");
+  await until(() => shell("state.bookmarks.some(b=>b.title==='Ordinal field notes') && $('modal-title').textContent==='Bookmarks'"));
+  await shell("call('navigate','@saved field notes')");
+  assert.equal(await shell("document.querySelectorAll('.bookmark-results .bookmark-link').length"), 1);
+  await shell("editShortcut(0);document.querySelector('#modal-body input').value='Notes';document.querySelector('#modal-body input[type=url]').value='example.org/notes';document.querySelector('#modal-body .secondary').click()");
+  assert.equal(await shell("document.querySelector('.pins button').dataset.url"), "https://example.org/notes");
+  await shell("closeModal();call('navigate','@tabs 127.0.0.1')");
+  assert.equal(await shell("document.querySelector('#modal-body input').value"), "127.0.0.1");
+  await shell("closeModal()");
+  report.push("Local address commands, bookmark renaming and shortcut editing passed.");
   await win.loomAction("ai-config", {
     endpoint: `http://127.0.0.1:${server.address().port}`,
     model: "fixture-model",
@@ -469,6 +481,10 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(pv.webContents.session.isPersistent(), false);
   await priv.loomAction("bookmark");
   assert.equal((await priv.loomAction("init")).bookmarks.length, 0);
+  assert.equal(await priv.webContents.executeJavaScript("document.querySelector('.pins button').dataset.url"),"https://mail.google.com");
+  await priv.webContents.executeJavaScript("call('navigate','@saved field notes')");
+  assert.equal(await priv.webContents.executeJavaScript("$('modal-title').textContent"),"Private window");
+  await priv.webContents.executeJavaScript("closeModal()");
   assert.match(
     (await priv.loomAction("ask", { messages: [] })).error,
     /disabled/,
@@ -542,6 +558,10 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(saved.panes.length, 2);
   const nextShell = expression => next.webContents.executeJavaScript(expression);
   await until(() => nextShell("!$('restore-window').hidden"));
+  assert.equal(await nextShell("document.querySelector('.pins button').dataset.url"),"https://example.org/notes");
+  await nextShell("call('navigate','@read Field notes')");
+  assert.equal(await nextShell("document.querySelectorAll('.reading-row').length"),1);
+  await nextShell("closeModal()");
   await nextShell("$('restore-window').click()");
   await until(() => nextShell("document.querySelectorAll('.session-review .page-identity').length === 3"));
   assert.equal(await nextShell("state.tabs.length"), 1);

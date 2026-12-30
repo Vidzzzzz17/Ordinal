@@ -20,6 +20,7 @@ function toast(text) {
   toastTimer = setTimeout(() => ($("toast").hidden = true), 3000);
 }
 async function call(action, payload) {
+  if ((action === "new" || action === "navigate") && typeof payload === "string" && searchLocal(payload)) return;
   if (action === "closeTab") rememberClosed(payload);
   if (action === "clear") closedTabs.length = 0;
   if (window.loom) {
@@ -88,6 +89,8 @@ function updateIcon(el, name) {
 }
 function render(s) {
   state = s;
+  paintShortcuts(!!s.privateMode);
+  if (typeof bookmarkRefresh === "function") bookmarkRefresh();
   document.title = s.appLabel || "Ordinal";
   if (s.privateMode) document.body.dataset.art = "meadow";
   document.body.dataset.platform = s.platform || "preview";
@@ -254,12 +257,15 @@ function closeModal() {
     if (!$("shade").hidden) drawer(false);
     return;
   }
+  bookmarkRefresh = null;
+  if (isAndroid) window.ordinalLinkReady = () => {};
   $("modal-backdrop").hidden = true;
   if ($("modal-body").closest(".modal").classList.contains("reader-panel")) $("modal-body").replaceChildren();
   call("overlay", false);
   returnTo?.focus();
 }
 function modal(title) {
+  bookmarkRefresh = null;
   closeFind();
   if ($("modal-backdrop").hidden) returnTo = document.activeElement;
   $("modal-backdrop").hidden = false;
@@ -407,7 +413,7 @@ function privacy() {
   }
   body.append(sources);
   updateProtectionStats();
-  if (window.loom && site) body.append(button("Copy clean link", copyCleanLink, "side-link", "globe"));
+  if ((isAndroid || window.loom) && site) body.append(button("Copy clean link", copyCleanLink, "side-link", "globe"));
   if (!state.privateMode)
     body.append(
       button("Open private window", openPrivate, "side-link", "glasses"),
@@ -480,6 +486,7 @@ function settings() {
   const body = modal("Settings");
   if (!state.privateMode)
     body.append(
+      button("Sidebar shortcuts", () => shortcutSettings(), "side-link", "panels-top-left"),
       button("Wallpaper", appearance, "side-link", "image"),
       ...(state.recovery ? [button("Session recovery", sessionSettings, "side-link", "clock-3")] : []),
       button("Model connection", aiSettings, "side-link", "settings-2"),
@@ -488,6 +495,7 @@ function settings() {
   body.append(
     button("Privacy and blocking", privacy, "side-link", "shield-check"),
     button("VPN setup", vpnSetup, "side-link", "shield-check"),
+    button("Search on this device", localSearchHelp, "side-link", "search"),
     button("About Ordinal", about, "side-link", "circle-help"),
     element(
       "p",
@@ -560,29 +568,100 @@ try {
 } catch {
   document.body.dataset.art = "reef";
 }
-function showBookmarks() {
+let bookmarkRefresh = null;
+function showBookmarks(initial) {
+  if (state.privateMode) return;
   const body = modal("Bookmarks");
-  if (!state.privateMode) body.append(button("Reading list", () => showReadingList(), "side-link", "book"));
-  if (!state.bookmarks.length)
-    body.append(
-      companion("miso", "Miso reading"),
-      element(
-        "p",
-        "Select the bookmark icon in the address bar to save a page here.",
-      ),
-    );
-  for (const b of state.bookmarks) {
-    const btn = button(
-      b.title,
-      () => {
+  const search = element("input", "", "config-input");
+  search.type = "search";
+  search.placeholder = "Search bookmark titles and addresses";
+  search.setAttribute("aria-label", search.placeholder);
+  if (typeof initial === "string") search.value = initial;
+  const rows = element("div", "", "bookmark-results");
+  body.append(search, button("Reading list", () => showReadingList(), "side-link", "book"), rows);
+  let last;
+  function draw() {
+    rows.replaceChildren();
+    last = JSON.stringify(state.bookmarks);
+    if (!state.bookmarks.length) {
+      rows.append(companion("miso", "Miso reading"), element("p", "Select the bookmark icon in the address bar to save a page here."));
+      return;
+    }
+    for (const item of ReadingList.matches(state.bookmarks, search.value, "all")) {
+      const row = element("div", "", "reading-row");
+      const open = button(item.title || item.url, () => {
         closeModal();
-        call("new", b.url);
-      },
-      "bookmark-link",
-    );
-    btn.append(element("small", b.url));
-    body.append(btn);
+        const tab = state.tabs.find(t => t.url === item.url);
+        if (tab) call("select", tab.id);
+        else call("new", item.url);
+      }, "bookmark-link");
+      open.append(element("small", item.url));
+      const edit = button("", () => editBookmark(item, search.value), "list-action", "ellipsis");
+      edit.setAttribute("aria-label", "Edit bookmark " + item.title);
+      row.append(open, edit);
+      rows.append(row);
+    }
+    if (!rows.children.length) rows.append(element("p", "No matching bookmarks."));
   }
+  bookmarkRefresh = () => { if (last !== JSON.stringify(state.bookmarks)) draw(); };
+  search.oninput = draw;
+  search.onkeydown = e => {
+    if (e.key === "Enter" && !e.isComposing && rows.querySelectorAll(".bookmark-link").length === 1)
+      rows.querySelector(".bookmark-link").click();
+  };
+  draw();
+  search.focus();
+}
+
+function editBookmark(item, query) {
+  if (state.privateMode) return;
+  const body = modal("Edit bookmark");
+  const input = element("input", "", "config-input");
+  input.setAttribute("aria-label", "Bookmark name");
+  input.maxLength = 180;
+  input.value = item.title;
+  const note = element("p", item.url);
+  const save = async remove => {
+    const title = input.value.trim();
+    if (!remove && !title) { note.textContent = "Enter a bookmark name."; return; }
+    try {
+      await call("edit-bookmark", { url: item.url, title, remove });
+      if (input.isConnected && !$("modal-backdrop").hidden) showBookmarks(remove ? query : "");
+    } catch { note.textContent = "Couldn't save the change. Check device storage."; }
+  };
+  const remove = button("Remove bookmark", () => {
+    remove.textContent = "Confirm removal";
+    remove.onclick = () => save(true);
+  }, "side-link", "x");
+  input.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) save(false); };
+  body.append(input, note, button("Save name", () => save(false), "secondary"),
+    button("Add to sidebar", () => shortcutSettings(item), "side-link", "panels-top-left"),
+    remove, button("Cancel", () => showBookmarks(query), "side-link", "arrow-left"));
+  input.focus();
+  input.select();
+}
+
+function reviewLink(share) {
+  const tab = activeTab();
+  if (!isAndroid || !tab?.url) return;
+  const body = modal(share ? "Share clean link" : "Copy clean link");
+  const preview = element("p", "Checking address…");
+  body.append(preview);
+  window.ordinalLinkReady = result => {
+    if (!preview.isConnected || $("modal-backdrop").hidden) return;
+    if (!result.url || result.id !== state.active || tab.id !== result.id) {
+      preview.textContent = "This page changed. Try again.";
+      return;
+    }
+    preview.textContent = result.url;
+    body.append(element("small", (result.changed ? "Removed known tracking tags. " : "Original address. ") +
+      "Check for private information before continuing."),
+      button(share ? "Choose an app" : "Copy to clipboard", () => {
+        closeModal();
+        call(share ? "share-clean" : "copy-clean", { id: tab.id, url: result.url });
+      }, "secondary"));
+  };
+  call("review-link", tab.id);
 }
 function newTab() {
   if (aiOpen && phone.matches) closeAI();
@@ -600,6 +679,8 @@ $("mobile-tools").onclick = () => {
   m.append(
     button("Find or run", palette, "side-link", "search"),
     button("Tab Library", showTabLibrary, "side-link", "globe"),
+    ...(activeTab()?.url && (window.loom || isAndroid) ? [button("Find in page", openFind, "side-link", "search")] : []),
+    ...(isAndroid && activeTab()?.url ? [button("Share clean link", () => reviewLink(true), "side-link", "arrow-right"), button("Copy clean link", copyCleanLink, "side-link", "copy")] : []),
     button("Tab options", () => tabActions(), "side-link", "ellipsis"),
     button("Split view", splitPicker, "side-link", "panel-left"),
   );
@@ -638,14 +719,8 @@ $("modal-close").onclick = closeModal;
 $("modal-backdrop").onclick = (e) => {
   if (e.target === $("modal-backdrop")) closeModal();
 };
-document.querySelectorAll("[data-url]").forEach((b) => {
-  b.removeAttribute("title");
-  b.onclick = () => {
-    drawer(false);
-    call("new", b.dataset.url);
-  };
-});
 async function copyCleanLink() {
+  if (isAndroid) return reviewLink(false);
   const result = await call("copy-clean", state.active);
   const body = modal(result?.copied ? "Link copied" : "Couldn’t copy link");
   body.append(element("p", result?.changed ? "Removed known tracking parameters from your copy." :
@@ -653,8 +728,12 @@ async function copyCleanLink() {
 }
 let findTab = "";
 function openFind() {
-  if (!window.loom || !activeTab()?.url) return;
+  if ((!window.loom && !isAndroid) || !activeTab()?.url) return;
+  if (activeTab().loading || activeTab().error) return toast("Wait for the page to finish loading.");
+  closeModal();
   findTab = state.active;
+  document.body.classList.add("finding");
+  if (isAndroid) call("find-open", findTab);
   $("address-form").hidden = true;
   $("find-form").hidden = false;
   $("find-text").focus();
@@ -662,8 +741,9 @@ function openFind() {
 }
 function closeFind() {
   if (!findTab) return;
-  call("find", { id: findTab, text: "" });
+  call("find", { id: findTab, text: "", close: true });
   findTab = "";
+  document.body.classList.remove("finding");
   $("find-form").hidden = true;
   $("address-form").hidden = false;
   $("find-text").value = $("find-count").textContent = "";
@@ -680,9 +760,10 @@ $("find-text").onkeydown = e => {
 };
 $("find-prev").onclick = () => findMatch(true, true);
 $("find-close").onclick = closeFind;
-window.loom?.onFind(result => {
+function updateFind(result) {
   if (result.id === findTab) $("find-count").textContent = result.total ? result.nth + " / " + result.total : "No matches";
-});
+}
+window.loom?.onFind(updateFind);
 function shortcut(key) {
   if (!$("modal-backdrop").hidden) return;
   if (window.loom) {

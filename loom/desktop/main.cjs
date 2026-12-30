@@ -732,6 +732,21 @@ function createWindow(privateMode = false) {
         overlay = !!payload;
         layout();
         break;
+      case "edit-bookmark": {
+        if (privateMode || typeof payload?.url !== "string") break;
+        const index = bookmarks.findIndex(b => b.url === payload.url);
+        if (index < 0) break;
+        const updated = bookmarks.slice();
+        if (payload.remove === true) updated.splice(index, 1);
+        else {
+          if (typeof payload.title !== "string" || !payload.title.trim()) break;
+          updated[index] = { ...updated[index], title: payload.title.trim().slice(0,180) };
+        }
+        fs.writeFileSync(bookmarkPath(), JSON.stringify(updated));
+        bookmarks = updated;
+        push();
+        break;
+      }
       case "bookmark":
         if (!privateMode && t?.url) {
           const i = bookmarks.findIndex((b) => b.url === t.url);

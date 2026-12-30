@@ -13,6 +13,12 @@ public class ProtectionTest {
         assert Navigation.destination("example.org:99999").isEmpty();
         assert Navigation.destination("https://a:b@site.example").isEmpty();
         assert Navigation.destination("file:///private").isEmpty();
+        assert Navigation.cleanLink("https://example.org/a?utm_source=m&ref=1%2B2&gclid=9#go").equals("https://example.org/a?ref=1%2B2#go");
+        assert Navigation.cleanLink("https://example.org/?fbclid=1#part").equals("https://example.org/#part");
+        assert Navigation.cleanLink("https://example.org/?sig=42&utm_source=s").endsWith("sig=42&utm_source=s");
+        assert Navigation.cleanLink("https://example.org/?%73ig=42&utm_source=s").endsWith("utm_source=s");
+        assert Navigation.cleanLink("https://user:pass@example.org/").isEmpty();
+        assert Navigation.cleanLink("file:///private").isEmpty();
         assert Navigation.destination("test query").endsWith("test+query");
         assert rules.blocks("cdn.example.org", "/ads/banner.js", "news.example.com", "standard");
         assert !rules.blocks("cdn.example.org", "/ads/banner.js", "news.example.org", "standard");

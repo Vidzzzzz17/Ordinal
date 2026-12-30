@@ -18,7 +18,7 @@ export PATH="$tools:$sdk/platform-tools:$PATH"
 "$tools/sdkmanager" --install 'emulator' 'platform-tools' "$image" 'build-tools;35.0.0'
 "$sdk/build-tools/35.0.0/apksigner" verify --verbose "$apk"
 "$sdk/build-tools/35.0.0/aapt" dump badging "$apk" >"$RUNNER_TEMP/ordinal-preview-badging.txt"
-grep -F "package: name='$package' versionCode='9' versionName='0.6.3-preview'" "$RUNNER_TEMP/ordinal-preview-badging.txt"
+grep -F "package: name='$package' versionCode='10' versionName='0.6.4-preview'" "$RUNNER_TEMP/ordinal-preview-badging.txt"
 grep -Fx "application-label:'Ordinal Workspace Preview'" "$RUNNER_TEMP/ordinal-preview-badging.txt"
 sha256sum "$apk"
 
@@ -53,3 +53,10 @@ adb shell pidof "$package"
 adb shell dumpsys activity activities >"$RUNNER_TEMP/ordinal-preview-activity.txt"
 grep -E 'ResumedActivity.*app\.loom\.browser\.workspacepreview/app\.loom\.browser\.MainActivity' "$RUNNER_TEMP/ordinal-preview-activity.txt"
 echo 'Exact Ordinal Workspace Preview APK installed and stayed in the Android 15 foreground.'
+
+if [ "$#" -gt 1 ]; then
+  adb install "$2"
+  adb shell am force-stop "$package"
+  adb shell am instrument -w -r -e class app.loom.browser.PageToolsTest "$package.test/android.test.InstrumentationTestRunner" | tee "$RUNNER_TEMP/ordinal-page-tools.txt"
+  grep -F 'OK (1 test)' "$RUNNER_TEMP/ordinal-page-tools.txt"
+fi
