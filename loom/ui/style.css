@@ -299,6 +299,9 @@ kbd {
   width: 16px;
   height: 16px;
 }
+#find-text { flex: 1; min-width: 0; outline: none; font-size: 13px; }
+#find-form { gap: 4px; padding-right: 3px; }
+#find-count { color: var(--sub); font-size: 12px; white-space: nowrap; }
 #address {
   flex: 1;
   font-size: 13px;

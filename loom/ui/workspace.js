@@ -130,6 +130,13 @@ function palette() {
     ["New tab", newTab, "plus", "Ctrl T"],
     ["Tab Library", showTabLibrary, "globe"],
     ["Split view", splitPicker, "panel-left"],
+    ...(window.loom && activeTab()?.url ? [
+      ["Find in page", openFind, "search", "Ctrl F"],
+      ["Copy clean link", copyCleanLink, "globe"],
+      ["Zoom in", () => shortcut("+"), "plus", "Ctrl +"],
+      ["Zoom out", () => shortcut("-"), "search", "Ctrl -"],
+      ["Reset zoom", () => shortcut("0"), "rotate-cw", "Ctrl 0"],
+    ] : []),
     ...(!state.privateMode
       ? [
           ["Ask Ordinal", () => openAI(), "message-circle", "Ctrl J"],

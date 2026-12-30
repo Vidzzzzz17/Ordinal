@@ -112,8 +112,16 @@
             title="Bookmark this page"
           ></button>
         </form>
-        <button
-          id="shield"
+          <form id="find-form" class="address" hidden>
+            <span data-icon="search"></span>
+            <input id="find-text" type="text" maxlength="512" autocomplete="off" placeholder="Find in page" aria-label="Find in page" />
+            <output id="find-count" aria-live="polite"></output>
+            <button type="button" id="find-prev" data-icon="arrow-left" title="Previous match (Shift Enter)"></button>
+            <button type="submit" data-icon="arrow-right" title="Next match (Enter)"></button>
+            <button type="button" id="find-close" data-icon="x" title="Close (Esc)"></button>
+          </form>
+          <button
+            id="shield"
           title="Ad and tracker blocking"
           data-icon="shield-check"
         ></button>

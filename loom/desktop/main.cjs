@@ -7,14 +7,18 @@ const {
   Menu,
   dialog,
   shell,
+  clipboard,
 } = require("electron");
+const { pathToFileURL } = require("node:url");
+const { NetworkFilters } = require("./filter-engine.cjs");
+const { outgoing, incoming } = require("./request-policy.cjs");
 const path = require("node:path");
+const shellPath = path.join(__dirname, "../ui/index.html");
 const fs = require("node:fs");
-const { destination } = require("../shared/browser.cjs");
+const { destination, webURL, cleanLink } = require("../shared/browser.cjs");
 const {
   Preferences,
   host,
-  deniedHost,
   cosmeticStyles,
   ruleCount,
 } = require("../shared/protection.cjs");
@@ -63,9 +67,16 @@ if (workspacePreview) {
   app.setPath("userData", profile);
   app.setPath("sessionData", profile);
 }
-if (process.argv.includes("--smoke-test") || process.argv.includes("--local-model-smoke") || process.argv.includes("--search-smoke"))
-  app.setPath("userData", path.join(__dirname, "../tools/test-profile"));
+const testing = !app.isPackaged && ["--smoke-test","--local-model-smoke","--search-smoke"].some(flag => process.argv.includes(flag));
+if (testing) {
+  const profile = fs.mkdtempSync(path.join(app.getPath("temp"), "ordinal-qa-"));
+  app.setPath("userData", profile);
+  app.setPath("sessionData", profile);
+}
 let windows = new Set();
+const network = new NetworkFilters(app.getPath("userData"), () => {
+  for (const win of windows) win.publishState?.();
+});
 let normalWindows = 0;
 let bookmarks = [];
 const bookmarkPath = () => path.join(app.getPath("userData"), "bookmarks.json");
@@ -104,13 +115,14 @@ function createWindow(privateMode = false) {
   );
   let refresh;
   function resetPage(t, url) {
+    t.pageURL = url;
     t.site = host(url);
     t.hits = 0;
     t.domains = new Map();
   }
-  function intercept(t, url) {
+  function intercept(t, url, type) {
     const site = t?.site || "";
-    const domain = deniedHost(url, site, prefs.get(site));
+    const domain = network.blocked(url, t?.pageURL || "", site, prefs.get(site), type);
     if (!domain) return false;
     count++;
     if (t) {
@@ -132,16 +144,28 @@ function createWindow(privateMode = false) {
   } catch {}
   ses.setPermissionRequestHandler((wc, permission, cb) => cb(false));
   ses.setPermissionCheckHandler(() => false);
-  ses.webRequest.onBeforeRequest((details, cb) => {
+  const requestTab = details => {
     const id = details.webContentsId ?? details.webContents?.id;
-    const tab = tabs.find((t) => t.view && t.view.webContents.id === id);
+    return tabs.find(t => t.view && !t.view.webContents.isDestroyed() && t.view.webContents.id === id);
+  };
+  ses.webRequest.onBeforeSendHeaders((details, cb) => {
+    const site = requestTab(details)?.site || "";
+    cb({ requestHeaders: outgoing(details, site, prefs.get(site)) });
+  });
+  ses.webRequest.onHeadersReceived((details, cb) => {
+    const site = requestTab(details)?.site || "";
+    cb({ responseHeaders: incoming(details, site, prefs.get(site)) });
+  });
+  ses.webRequest.onBeforeRequest((details, cb) => {
+    const tab = requestTab(details);
     if (details.resourceType === "mainFrame") {
+      if (!webURL(details.url)) return cb({ cancel: true });
       if (tab) resetPage(tab, details.url);
       return cb({});
     }
-    cb({ cancel: intercept(tab, details.url) });
+    cb({ cancel: intercept(tab, details.url, details.resourceType) });
   });
-  ses.on("will-download", (event, item) => {
+  const onDownload = (event, item) => {
     if (privateMode) {
       event.preventDefault();
       dialog.showMessageBox(win, {
@@ -151,10 +175,11 @@ function createWindow(privateMode = false) {
       return;
     }
     item.once("done", (_, status) => {
-      if (status !== "completed")
+      if (!win.isDestroyed() && status !== "completed" && status !== "cancelled")
         dialog.showMessageBox(win, { message: "Download " + status });
     });
-  });
+  };
+  ses.on("will-download", onDownload);
   function state() {
     const t = tabs.find((tab) => tab.id === active);
     const site = t?.site || "";
@@ -177,6 +202,7 @@ function createWindow(privateMode = false) {
         hits: t?.hits || 0,
         domains: [...(t?.domains || [])],
         ruleCount,
+        lists: { ...network.status },
       },
       count,
       active,
@@ -197,6 +223,7 @@ function createWindow(privateMode = false) {
   function push() {
     if (!win.isDestroyed()) win.webContents.send("state", state());
   }
+  win.publishState = push;
   function layout() {
     const [width, height] = win.getContentSize();
     const x = collapsed ? 8 : 232;
@@ -227,6 +254,11 @@ function createWindow(privateMode = false) {
       }
   }
   function select(id) {
+    const previous = tabs.find(t => t.id === active);
+    if (previous?.findRequest && id !== active) {
+      previous.view.webContents.stopFindInPage("clearSelection");
+      previous.findRequest = null;
+    }
     if (!panes.includes(id)) panes = [];
     if (tabs.some((t) => t.id === id)) active = id;
     overlay = false;
@@ -272,14 +304,14 @@ function createWindow(privateMode = false) {
         }
       });
       wc.setWindowOpenHandler(({ url }) => {
-        if (destination(url) && !intercept(t, url)) add(url);
+        if (webURL(url) && !intercept(t, url, "popup")) add(url);
         return { action: "deny" };
       });
       wc.on("will-navigate", (e, url) => {
-        if (!/^https?:\/\//i.test(url)) e.preventDefault();
+        if (!webURL(url)) e.preventDefault();
       });
       wc.on("will-redirect", (e, url) => {
-        if (!/^https?:\/\//i.test(url)) e.preventDefault();
+        if (!webURL(url)) e.preventDefault();
       });
       wc.on("page-title-updated", (_, title) => {
         t.title = title;
@@ -287,6 +319,8 @@ function createWindow(privateMode = false) {
       });
       const location = () => {
         t.url = wc.getURL();
+        if (host(t.url) !== t.site) resetPage(t, t.url);
+        t.pageURL = t.url;
         t.error = "";
         push();
       };
@@ -297,7 +331,11 @@ function createWindow(privateMode = false) {
         if (css && t.site)
           wc.insertCSS(css, { cssOrigin: "user" }).catch(() => {});
       });
-      wc.on("did-navigate-in-page", location);
+      wc.on("did-navigate-in-page", (_, url, main) => { if (main) location(); });
+      wc.on("found-in-page", (_, result) => {
+        if (result.requestId === t.findRequest && t.id === active && !win.isDestroyed())
+          win.webContents.send("find-result", { id: t.id, nth: result.activeMatchOrdinal, total: result.matches });
+      });
       wc.on("did-start-loading", () => {
         t.loading = true;
         push();
@@ -319,13 +357,13 @@ function createWindow(privateMode = false) {
         if (
           input.type === "keyDown" &&
           (input.control || input.meta) &&
-          (library || ["t", "l", "j", "w", "s", "k"].includes(key))
+          !input.alt && (library || (key === "n" && input.shift) || ["t", "l", "j", "w", "s", "k", "f", "r", "=", "+", "-", "0", "tab"].includes(key))
         ) {
           e.preventDefault();
           win.webContents.focus();
           win.webContents.send(
             "focus-address",
-            library ? "tab-library" : key === "t" && input.shift ? "reopen" : key,
+            library ? "tab-library" : key === "t" && input.shift ? "reopen" : key === "tab" && input.shift ? "previous" : key,
           );
         }
       });
@@ -341,6 +379,8 @@ function createWindow(privateMode = false) {
   }
   async function action(name, payload) {
     const t = tabs.find((t) => t.id === active);
+    if (["navigate", "new"].includes(name) && payload && !destination(payload))
+      return { error: "Enter a valid web address without a username or password." };
     if (["navigate","new"].includes(name) && typeof payload==="string" && payload.trim() && !privateMode && searchSupported && selectedSearch()==="substrate") {
       const normal=destination(payload);
       // destination's query branch (not an explicitly typed DuckDuckGo URL).
@@ -393,6 +433,35 @@ function createWindow(privateMode = false) {
       case "init":
         push();
         break;
+      case "refresh-filters":
+        if (!privateMode) await network.refresh();
+        break;
+      case "copy-clean": {
+        const url = cleanLink(t?.url);
+        if (!url || payload !== t?.id) return { copied: false };
+        clipboard.writeText(url);
+        return { copied: true, changed: url !== t.url };
+      }
+      case "find": {
+        if (!t?.view || payload?.id !== active || typeof payload.text !== "string") return;
+        const wc = t.view.webContents;
+        if (!payload.text) {
+          t.findRequest = null;
+          wc.stopFindInPage("clearSelection");
+        } else {
+          t.findRequest = wc.findInPage(payload.text.slice(0, 512), {
+            forward: !payload.reverse, findNext: !payload.next,
+          });
+        }
+        return;
+      }
+      case "zoom": {
+        if (!t?.view || ![-1, 0, 1].includes(payload)) return;
+        const wc = t.view.webContents;
+        const percent = payload ? Math.max(30, Math.min(300, Math.round(wc.getZoomFactor() * 100) + payload * 10)) : 100;
+        wc.setZoomFactor(percent / 100);
+        return { percent };
+      }
       case "collapse":
         collapsed = !!payload;
         layout();
@@ -629,6 +698,11 @@ function createWindow(privateMode = false) {
   win.loomAction = action;
   win.on("resize", layout);
   win.on("closed", () => {
+    clearTimeout(refresh);
+    ses.removeListener("will-download", onDownload);
+    ses.webRequest.onBeforeRequest(null);
+    ses.webRequest.onBeforeSendHeaders(null);
+    ses.webRequest.onHeadersReceived(null);
     for (const t of tabs)
       if (t.view && !t.view.webContents.isDestroyed())
         t.view.webContents.close();
@@ -642,23 +716,28 @@ function createWindow(privateMode = false) {
   });
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  win.loadFile(path.join(__dirname, "../ui/index.html"));
+  win.loadFile(shellPath);
   win.webContents.once("did-finish-load", () => add());
   return win;
 }
 app.whenReady().then(() => {
   try {
-    bookmarks = JSON.parse(fs.readFileSync(bookmarkPath(), "utf8"));
+    const rows = JSON.parse(fs.readFileSync(bookmarkPath(), "utf8"));
+    if (Array.isArray(rows)) bookmarks = rows.filter(row => typeof row?.title === "string" && webURL(row.url));
   } catch {}
   Menu.setApplicationMenu(null);
   ipcMain.handle("loom", (event, name, payload) => {
     const win = BrowserWindow.fromWebContents(event.sender);
-    if ((name === "vpn-settings" || (typeof name === "string" && (name.startsWith("ai-") || name.startsWith("search-"))) || name === "ask") && event.senderFrame !== win?.webContents.mainFrame)
-      return { opened: false };
-    if (win && event.sender === win.webContents)
+    if (win && windows.has(win) && event.sender === win.webContents &&
+        event.senderFrame === win.webContents.mainFrame && event.senderFrame.url === pathToFileURL(shellPath).href)
       return win.loomAction(name, payload);
   });
   const win = createWindow();
+  if (!testing) {
+    network.restore().then(() => network.refresh(true));
+    setInterval(() => { if (normalWindows) network.refresh(true); }, 6 * 3600000).unref();
+    return;
+  }
   if (process.argv.includes("--search-smoke"))
     require("../tests/search-smoke.cjs")({app,win,createWindow}).catch(error=>{console.error(error);search.stop();app.exit(1);});
   if (process.argv.includes("--local-model-smoke"))

@@ -25,7 +25,10 @@ async function call(action, payload) {
   if (window.loom) {
     const result = await window.loom.call(action, payload);
     if (result?.tabs) render(result);
-    if (result?.error && ["navigate","new"].includes(action)) toast(result.error);
+    if (result?.error && ["navigate","new"].includes(action)) {
+      const body = modal("Couldn’t open this address");
+      body.append(element("p", result.error));
+    }
     return result;
   }
   if (isAndroid) {
@@ -105,6 +108,7 @@ function render(s) {
   const t = activeTab(),
     changed = lastActive !== s.active;
   if (changed) {
+    closeFind();
     $("ai-context").checked = false;
     $("search").value = "";
     $("search-form").classList.remove("has-text");
@@ -164,7 +168,7 @@ function render(s) {
     $("address").value = t?.url || "";
   updateIcon(
     $("address-icon"),
-    t?.url?.startsWith("https://")
+    !t?.error && !t?.loading && t?.url?.startsWith("https://")
       ? "lock-keyhole"
       : t?.url
         ? "globe"
@@ -178,7 +182,7 @@ function render(s) {
   updateIcon($("reload"), t?.loading ? "x" : "rotate-cw");
   $("reload").disabled = !t?.url;
   $("reload").title = t?.loading ? "Stop" : "Reload";
-  $("star").disabled = !t?.url;
+  $("star").disabled = s.privateMode || !t?.url;
   $("star").classList.toggle(
     "saved",
     s.bookmarks.some((b) => b.url === t?.url),
@@ -233,6 +237,7 @@ function closeModal() {
   returnTo?.focus();
 }
 function modal(title) {
+  closeFind();
   if ($("modal-backdrop").hidden) returnTo = document.activeElement;
   $("modal-backdrop").hidden = false;
   drawer(false);
@@ -254,6 +259,13 @@ function updateProtectionStats() {
     ? p.hits.toLocaleString() + " blocked on this page"
     : state.count.toLocaleString() + " blocked in this window";
   const list = $("blocked-domains");
+  const status = $("filter-status");
+  if (status && p.lists) {
+    const last = p.lists.updated ? "Last updated " + new Date(p.lists.updated).toLocaleDateString() + "." : "Using bundled filters.";
+    status.textContent = p.lists.refreshing ? "Updating EasyList and EasyPrivacy…" :
+      (p.lists.failed ? "Update failed. " : "") + last;
+    if ($("filter-update")) $("filter-update").disabled = p.lists.refreshing;
+  }
   summary.parentElement.classList.toggle("empty", !p.domains.length);
   list.replaceChildren();
   for (const [domain, n] of [...p.domains].sort((a, b) => b[1] - a[1])) {
@@ -353,10 +365,23 @@ function privacy() {
     element(
       "p",
       p.ruleCount.toLocaleString() +
-        " domain rules from HaGeZi Multi Light and Ordinal, plus filters for ad spaces. Lists ship with browser updates. Embedded video ads may still appear.",
+          " built-in domain rules from HaGeZi Multi Light and Ordinal, plus filters for ad spaces. Embedded video ads may still appear.",
     ),
   );
+  if (p.lists) {
+    sources.append(element("p", "Standard and Aggressive filter cross-site cookie headers. Ordinal sends Global Privacy Control even with blocking off. Regular windows check easylist.to daily for EasyList and EasyPrivacy network rules."));
+    const status = element("p");
+    status.id = "filter-status";
+    sources.append(status);
+    if (!state.privateMode) {
+      const refresh = button("Update filters", () => call("refresh-filters"), "secondary");
+      refresh.id = "filter-update";
+      sources.append(refresh);
+    }
+  }
   body.append(sources);
+  updateProtectionStats();
+  if (window.loom && site) body.append(button("Copy clean link", copyCleanLink, "side-link", "globe"));
   if (!state.privateMode)
     body.append(
       button("Open private window", openPrivate, "side-link", "glasses"),
@@ -582,8 +607,60 @@ document.querySelectorAll("[data-url]").forEach((b) => {
     call("new", b.dataset.url);
   };
 });
+async function copyCleanLink() {
+  const result = await call("copy-clean", state.active);
+  const body = modal(result?.copied ? "Link copied" : "Couldn’t copy link");
+  body.append(element("p", result?.changed ? "Removed known tracking parameters from your copy." :
+    result?.copied ? "Copied the original address." : "Choose a web page and try again."));
+}
+let findTab = "";
+function openFind() {
+  if (!window.loom || !activeTab()?.url) return;
+  findTab = state.active;
+  $("address-form").hidden = true;
+  $("find-form").hidden = false;
+  $("find-text").focus();
+  $("find-text").select();
+}
+function closeFind() {
+  if (!findTab) return;
+  call("find", { id: findTab, text: "" });
+  findTab = "";
+  $("find-form").hidden = true;
+  $("address-form").hidden = false;
+  $("find-text").value = $("find-count").textContent = "";
+}
+function findMatch(next, reverse = false) {
+  const text = $("find-text").value;
+  if (!text) $("find-count").textContent = "";
+  call("find", { id: findTab, text, next, reverse });
+}
+$("find-form").onsubmit = e => { e.preventDefault(); findMatch(true); };
+$("find-text").oninput = () => findMatch(false);
+$("find-text").onkeydown = e => {
+  if (e.shiftKey && e.key === "Enter") { e.preventDefault(); findMatch(true, true); }
+};
+$("find-prev").onclick = () => findMatch(true, true);
+$("find-close").onclick = closeFind;
+window.loom?.onFind(result => {
+  if (result.id === findTab) $("find-count").textContent = result.total ? result.nth + " / " + result.total : "No matches";
+});
 function shortcut(key) {
   if (!$("modal-backdrop").hidden) return;
+  if (window.loom) {
+    if (key === "f") return openFind();
+    if (key === "n") return openPrivate();
+    if (key === "r") return call("reload");
+    if (["+", "=", "-", "0"].includes(key))
+      return call("zoom", key === "0" ? 0 : key === "-" ? -1 : 1);
+    if (key === "tab" || key === "previous") {
+      const tabs = state.tabs;
+      const index = tabs.indexOf(activeTab());
+      if (tabs.length) call("select", tabs[(index + (key === "tab" ? 1 : -1) + tabs.length) % tabs.length].id);
+      return;
+    }
+    if (key === "l") closeFind();
+  }
   if (key === "k") palette();
   if (key === "tab-library") showTabLibrary();
   if (key === "reopen") reopen();
@@ -598,6 +675,7 @@ function shortcut(key) {
 }
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    if (findTab) return closeFind();
     if (!$("modal-backdrop").hidden || !$("shade").hidden) closeModal();
     else if (document.activeElement === $("address")) $("address").blur();
     else if (aiOpen) closeAI();
@@ -610,13 +688,15 @@ document.addEventListener("keydown", (e) => {
   }
   if (
     (e.ctrlKey || e.metaKey) &&
-    ["l", "t", "w", "j", "s", "k"].includes(e.key.toLowerCase())
+    !e.altKey && (["l", "t", "w", "j", "s", "k"].includes(e.key.toLowerCase()) ||
+      (window.loom && (["r", "f", "=", "+", "-", "0", "tab"].includes(e.key.toLowerCase()) ||
+        (e.shiftKey && e.key.toLowerCase() === "n"))))
   ) {
     e.preventDefault();
     shortcut(
       e.shiftKey && e.key.toLowerCase() === "t"
         ? "reopen"
-        : e.key.toLowerCase(),
+        : e.shiftKey && e.key === "Tab" ? "previous" : e.key.toLowerCase(),
     );
   }
   if (e.key === "Tab" && !$("modal-backdrop").hidden) {
