@@ -4,3 +4,10 @@ artifacts
 release
 *.log
 .DS_Store
+
+# Secrets, local profiles and test data
+.env
+.env.*
+!.env.example
+coverage/
+*.gguf

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation and support
+    url: https://github.com/Vidzzzzz17/Ordinal/blob/main/SUPPORT.md
+    about: Troubleshooting, release status and usage.
+  - name: Private security reporting
+    url: https://github.com/Vidzzzzz17/Ordinal/security
+    about: Report suspected vulnerabilities privately.

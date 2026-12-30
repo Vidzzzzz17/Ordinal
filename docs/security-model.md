@@ -37,7 +37,7 @@ Private windows use isolated, non-persistent sessions and clear their session st
 
 ## Network and provider privacy
 
-Ordinal sends Do Not Track and Global Privacy Control signals and reduces cross-site referrer detail. Ad/tracker filtering uses EasyList and EasyPrivacy lists.
+Ordinal sends Do Not Track and Global Privacy Control signals and reduces cross-site referrer detail. Ad/tracker filtering uses EasyList and EasyPrivacy lists. Filter and protection status must remain visible and session-specific. Filter coverage varies by website and does not guarantee all ad blocking or provide anonymity.
 
 Local Ollama endpoints may use loopback HTTP. Remote Ollama endpoints must use HTTPS, and URLs containing embedded credentials are rejected. When a user selects a hosted AI provider, the prompt and page context they submit are sent to that provider and are governed by its policies.
 
@@ -47,8 +47,10 @@ Local Ollama endpoints may use loopback HTTP. Remote Ollama endpoints must use H
 - Chromium-managed cookies and website storage are not all covered by the application's encrypted JSON profile store.
 - The application depends on Electron/Chromium and the host operating system; updates remain essential.
 - Automated CI and smoke tests do not replace manual testing, independent security review, or penetration testing.
-- Windows and macOS need release-specific manual validation in addition to Linux CI.
+- Windows and macOS need release-specific manual validation in addition to Linux CI. Android has separate signing and physical-device validation requirements.
 
 ## Security reporting
 
 Please use GitHub's private vulnerability reporting or Security Advisories feature when available. Do not publish exploit details or secrets in public issues. See [SECURITY.md](../SECURITY.md).
+
+See [release gates](releases.md) for signed distribution and dependency review.

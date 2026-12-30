@@ -1,0 +1,11 @@
+Ordinal Browser
+Copyright (c) 2026 Vidit Sharma
+
+Ordinal is an independent Substrate project. Chromium, Electron, Brave,
+Arc, Dia and other referenced products and marks belong to their respective
+owners. No affiliation, endorsement or performance equivalence is implied.
+
+The project-owned source is distributed under MIT; third-party libraries,
+filter lists, models, artwork and fonts retain their separate license terms,
+notices and attribution obligations. Consult docs/licensing.md and the actual
+packaged dependency and asset inventory before redistribution.

@@ -5,7 +5,7 @@ labels: ["bug"]
 body:
   - type: markdown
     attributes:
-      value: "Please avoid including passwords, API keys, private browsing data, or personal information."
+      value: "Please avoid including passwords, API keys, private browsing data, or personal information. Report suspected vulnerabilities privately using SECURITY.md."
   - type: input
     id: version
     attributes:
@@ -21,6 +21,7 @@ body:
         - Windows
         - macOS
         - Linux
+        - Android
     validations:
       required: true
   - type: textarea

@@ -8,6 +8,9 @@ Describe the change and the problem it solves.
 - [ ] `npm run build`
 - [ ] `npm run smoke`
 - [ ] `npm audit --audit-level=high`
+- [ ] `node scripts/check-docs.mjs`
+- [ ] No credentials, private browsing data, generated binaries or unreviewed assets included.
+- [ ] Website or release claims match the exact verified source and artifacts.
 
 ## Risk and compatibility
 

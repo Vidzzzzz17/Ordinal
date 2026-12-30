@@ -11,10 +11,12 @@ Thank you for considering a contribution to Ordinal.
 
 ## Development setup
 
+See [documentation](docs/README.md), [security model](docs/security-model.md) and [release status](docs/releases.md). Work against the intended source branch and retain existing profile compatibility identifiers.
+
 Requirements: Node.js 22.12+ and npm.
 
 ```bash
-git clone https://github.com/Vidzzzzz17/loom.git Ordinal
+git clone https://github.com/Vidzzzzz17/Ordinal.git Ordinal
 cd Ordinal
 npm ci
 npm run dev
@@ -29,6 +31,7 @@ npm run typecheck
 npm run build
 npm run smoke
 npm audit --audit-level=high
+node scripts/check-docs.mjs
 ```
 
 Security-sensitive changes should include tests for both allowed and denied paths. Do not weaken Electron isolation, permission defaults, IPC validation, or encrypted-storage failure handling to make a test pass.
@@ -44,3 +47,5 @@ A pull request should include:
 5. Security and privacy implications, including any new data collection or network access.
 
 Keep documentation current and use conventional, descriptive commit messages where practical.
+
+Follow [Code of Conduct](CODE_OF_CONDUCT.md) and [Security Policy](SECURITY.md). Contribute only material you may distribute under the existing MIT or compatible third-party terms. Preserve notices and do not publish or overwrite release artifacts without a deliberate release decision.

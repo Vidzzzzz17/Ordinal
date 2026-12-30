@@ -47,3 +47,7 @@ The local renderer uses a context-isolated preload bridge. Remote web content is
 ## Compatibility
 
 The public product name is Ordinal. The existing `window.loom` bridge, `persist:loom` browser partition, and legacy profile-directory detection remain in place to avoid breaking existing user profiles during the rebrand. They are implementation compatibility identifiers, not the product name.
+
+## Release lines
+
+See [release status](releases.md) for the distinction between default-branch code, separately developed features and public preview artifacts. A branch or successful runner build is not evidence of signed distribution.
