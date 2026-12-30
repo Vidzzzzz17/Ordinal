@@ -52,9 +52,10 @@ async function call(action, payload) {
     state.active = state.tabs.at(-1).id;
   }
   if (action === "select") state.active = payload;
+  if (action === "organize") state.tabs = TabPlan.apply(state.tabs,payload) || state.tabs;
   if (action === "pin") {
     const target = state.tabs.find(tab => tab.id === payload);
-    if (target) target.pinned = !target.pinned;
+    if (target) { target.pinned = !target.pinned; target.group=""; }
     state.tabs.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
   }
   if (action === "closeTab") {
@@ -123,16 +124,21 @@ function render(s) {
     $("search").value = "";
     $("search-form").classList.remove("has-text");
   }
+  if (changed) folded.delete(t?.group);
+  const seenGroups = new Set();
+  const focusedId = document.activeElement?.closest(".tab")?.dataset.tabId;
   $("tabs").replaceChildren();
   for (const tab of s.tabs) {
+    if (!renderSection(s,tab,seenGroups)) continue;
     const row = element(
       "div",
       null,
       "tab" + (tab.id === s.active ? " active" : ""),
     );
+    tabDrag(row,tab);
     row.setAttribute("role", "button");
     row.tabIndex = 0;
-    row.title = [tab.title, tab.pinned && "Pinned", tab.muted && "Muted", tab.sleeping && "Loads when selected"].filter(Boolean).join(" · ");
+    row.title = [tab.alias,tab.title, tab.pinned && "Pinned", tab.muted && "Muted", tab.sleeping && "Loads when selected"].filter(Boolean).join(" · ");
     row.classList.toggle("sleeping", !!tab.sleeping);
     row.setAttribute("aria-label", row.title || "New tab");
     row.oncontextmenu = e => { e.preventDefault(); tabActions(tab.id); };
@@ -167,7 +173,7 @@ function render(s) {
     options.setAttribute("aria-label", "Options for " + tab.title);
     row.append(
       glyph,
-      element("span", tab.title || tab.url, "tab-title"),
+      element("span", tab.alias || tab.title || tab.url, "tab-title"),
       ...(tab.muted ? [icon("muted")] : []),
       close,
       options,
@@ -184,6 +190,7 @@ function render(s) {
     };
     $("tabs").append(row);
   }
+  if (focusedId && !changed && $("modal-backdrop").hidden) Array.from($("tabs").querySelectorAll(".tab")).find(row=>row.dataset.tabId===focusedId)?.focus({preventScroll:true});
   if (changed)
     $("tabs").querySelector(".active")?.scrollIntoView({ block: "nearest" });
   if (changed || document.activeElement !== $("address"))
@@ -486,6 +493,7 @@ function settings() {
   const body = modal("Settings");
   if (!state.privateMode)
     body.append(
+      button("Import from another browser", migrationHome, "side-link", "download"),
       button("Sidebar shortcuts", () => shortcutSettings(), "side-link", "panels-top-left"),
       button("Wallpaper", appearance, "side-link", "image"),
       ...(state.recovery ? [button("Session recovery", sessionSettings, "side-link", "clock-3")] : []),
@@ -578,7 +586,9 @@ function showBookmarks(initial) {
   search.setAttribute("aria-label", search.placeholder);
   if (typeof initial === "string") search.value = initial;
   const rows = element("div", "", "bookmark-results");
-  body.append(search, button("Reading list", () => showReadingList(), "side-link", "book"), rows);
+  const folder = folderMenu(state.bookmarks, draw);
+  body.append(search, folder, button("Reading list", () => showReadingList(), "side-link", "book"),
+    button("Import or export bookmarks",migrationHome,"side-link","download"), rows);
   let last;
   function draw() {
     rows.replaceChildren();
@@ -587,20 +597,31 @@ function showBookmarks(initial) {
       rows.append(companion("miso", "Miso reading"), element("p", "Select the bookmark icon in the address bar to save a page here."));
       return;
     }
-    for (const item of ReadingList.matches(state.bookmarks, search.value, "all")) {
-      const row = element("div", "", "reading-row");
-      const open = button(item.title || item.url, () => {
-        closeModal();
-        const tab = state.tabs.find(t => t.url === item.url);
-        if (tab) call("select", tab.id);
-        else call("new", item.url);
-      }, "bookmark-link");
-      open.append(element("small", item.url));
-      const edit = button("", () => editBookmark(item, search.value), "list-action", "ellipsis");
-      edit.setAttribute("aria-label", "Edit bookmark " + item.title);
-      row.append(open, edit);
-      rows.append(row);
+    const matches = ReadingList.matches(state.bookmarks, search.value, "all")
+      .filter(i => !folder.value || folder.value === "f"+(i.folder || ""));
+    let shown = 0;
+    function batch() {
+      for (const item of matches.slice(shown,shown+60)) {
+        const row = element("div", "", "reading-row");
+        const open = button(item.title || item.url, () => {
+          closeModal();
+          const tab = state.tabs.find(t => t.url === item.url);
+          if (tab) call("select", tab.id);
+          else call("new", item.url);
+        }, "bookmark-link");
+        open.append(element("small", [item.folder, item.url].filter(Boolean).join(" · ")));
+        const edit = button("", () => editBookmark(item, search.value), "list-action", "ellipsis");
+        edit.setAttribute("aria-label", "Edit bookmark " + item.title);
+        row.append(open, edit);
+        rows.append(row);
+      }
+      shown += 60;
+      if (shown < matches.length) {
+        const more = button("Show more bookmarks", () => { more.remove(); batch(); }, "secondary");
+        rows.append(more);
+      }
     }
+    batch();
     if (!rows.children.length) rows.append(element("p", "No matching bookmarks."));
   }
   bookmarkRefresh = () => { if (last !== JSON.stringify(state.bookmarks)) draw(); };
@@ -674,10 +695,12 @@ for (const id of ["back", "forward"])
   $("mobile-" + id).onclick = () => call(id);
 $("new").onclick = $("mobile-new").onclick = newTab;
 $("restore-window").onclick = sessionSettings;
+$("organize").onclick = () => organizeTabs();
 $("mobile-tools").onclick = () => {
   const m = modal("Ordinal");
   m.append(
     button("Find or run", palette, "side-link", "search"),
+    button("Vertical tabs", () => organizeTabs(), "side-link", "panels-top-left"),
     button("Tab Library", showTabLibrary, "side-link", "globe"),
     ...(activeTab()?.url && (window.loom || isAndroid) ? [button("Find in page", openFind, "side-link", "search")] : []),
     ...(isAndroid && activeTab()?.url ? [button("Share clean link", () => reviewLink(true), "side-link", "arrow-right"), button("Copy clean link", copyCleanLink, "side-link", "copy")] : []),
@@ -686,6 +709,7 @@ $("mobile-tools").onclick = () => {
   );
   if (!state.privateMode)
     m.append(
+      button("Research desk", () => researchDesk(), "side-link", "reader"),
       button("Bookmarks", showBookmarks, "side-link", "bookmark"),
       button("Reading list", () => showReadingList(), "side-link", "book"),
       button("Private window", openPrivate, "side-link", "glasses"),

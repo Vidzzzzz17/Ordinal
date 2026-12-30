@@ -8,7 +8,7 @@ function tabLibraryGroups(tabs, query, duplicatesOnly = false) {
   }
   for (const tab of tabs) {
     if (duplicatesOnly && (!tab.url || counts.get(tab.url) < 2)) continue;
-    const haystack = [tab.title, tab.url].join(" ").toLowerCase();
+    const haystack = [tab.alias, tab.group, tab.title, tab.url].join(" ").toLowerCase();
     if (!terms.every((term) => haystack.includes(term))) continue;
     let host = "New tabs";
     if (tab.url) {
@@ -48,7 +48,7 @@ function showTabLibrary(initial) {
       results.append(element("h3", host));
       for (const { tab, copies } of entries) {
         matches++;
-        const row = button(tab.title || "New tab", () => {
+        const row = button(tab.alias || tab.title || "New tab", () => {
           if (!state.tabs.some((current) => current.id === tab.id)) {
             filter();
             search.focus();
@@ -58,6 +58,7 @@ function showTabLibrary(initial) {
           call("select", tab.id);
         }, "bookmark-link");
         const detail = [
+          tab.group,
           tab.id === state.active ? "Current tab" : "",
           copies > 1 ? copies + " tabs with this exact address" : "",
           tab.url,

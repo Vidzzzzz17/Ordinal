@@ -20,7 +20,7 @@ const SidebarTools = (() => {
     return data.slice(0, 6).map(entry => shortcut(entry?.label, entry?.url));
   }
   function localQuery(text) {
-    const match = /^@(tabs|saved|read)(?:\s+([\s\S]*))?$/i.exec(text.trim());
+    const match = /^@(tabs|saved|read|notes)(?:\s+([\s\S]*))?$/i.exec(text.trim());
     return match ? { kind: match[1].toLowerCase(), query: (match[2] || "").trim() } : null;
   }
   return { key, shortcut, load, localQuery };
@@ -138,6 +138,7 @@ function searchLocal(raw) {
   if (!parsed) return false;
   if (parsed.kind === "tabs") showTabLibrary(parsed.query);
   else if (state.privateMode) modal("Private window").append(element("p", "Bookmarks and the reading list are unavailable here. Your search stayed on this device."));
+  else if (parsed.kind === "notes") pageNotes(parsed.query);
   else if (parsed.kind === "saved") showBookmarks(parsed.query);
   else showReadingList(null, parsed.query);
   return true;
@@ -148,6 +149,7 @@ function localSearchHelp() {
   body.append(element("p", "Type a shortcut followed by keywords in the address bar or the new tab search box. These searches stay in Ordinal."));
   body.append(button("@tabs   Open tabs", () => showTabLibrary(), "side-link", "globe"));
   if (!state.privateMode) body.append(
+    button("@notes   Page notes", () => pageNotes(), "side-link", "book"),
     button("@saved   Bookmarks", () => showBookmarks(), "side-link", "bookmark"),
     button("@read   Reading list", () => showReadingList(), "side-link", "book"));
 }

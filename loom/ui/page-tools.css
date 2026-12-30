@@ -82,3 +82,27 @@
   .finding #find-form { margin: 0; }
   .finding #find-form button { min-width: 36px; height: 38px; }
 }
+
+#organize { margin-left: auto; min-height: 23px; min-width: 26px; color: var(--sub); }
+#organize svg, .group-heading svg { width: 15px; height: 15px; flex: none; }
+.tab-divider { font-size: 12px; color: var(--sub); padding: 8px 11px 5px; }
+.group-heading { display: flex; align-items: center; gap: 3px; margin-top: 4px; }
+.group-heading button { color: var(--sub); height: 32px; min-width: 30px; }
+.group-heading .group-toggle { flex: 1; justify-content: flex-start; min-width: 0; padding: 0 9px; font-weight: 540; font-size: 13px; }
+.group-toggle span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.group-toggle small { margin-left: auto; }
+.group-heading.current .group-toggle { color: var(--accent); }
+.tab.grouped { padding-left: 22px; }
+.tab[data-place="before"] { box-shadow: inset 0 2px var(--accent); }
+.tab[data-place="after"] { box-shadow: inset 0 -2px var(--accent); }
+.transfer-rows { max-height: min(34vh,340px); overflow-y: auto; scrollbar-width: thin; }
+.transfer-rows label { cursor: pointer; border-radius: 10px; }
+.transfer-rows label:hover { background: var(--hover); }
+.transfer-rows input, .bookmark-link input { accent-color: var(--accent); }
+.transfer-actions { display:flex; gap:6px; align-items:center; margin:10px 0; }
+.transfer-actions .list-filter { background: var(--bg); min-height: 34px; }
+.transfer-actions small { margin:0; }
+.modal textarea.note-editor { min-height: min(240px,34vh); line-height: 1.6; user-select: text; }
+@media(max-width:900px){
+  #organize, .group-heading button { min-height: 38px; min-width: 38px; }
+}

@@ -44,7 +44,7 @@ const ReadingList = (() => {
   function matches(items, text, filter) {
     const words = text.toLowerCase().trim().split(/\s+/);
     return items.filter(item => (filter === "all" || item.read === (filter === "read")) &&
-      words.every(term => (item.title + " " + item.url).toLowerCase().includes(term)));
+      words.every(term => (item.title + " " + item.url + " " + (item.folder || "")).toLowerCase().includes(term)));
   }
   return { open, page, matches };
 })();

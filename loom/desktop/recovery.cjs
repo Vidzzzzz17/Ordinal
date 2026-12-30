@@ -17,6 +17,8 @@ function snapshot(tabs, active, panes) {
   return {
     tabs: selected.map(t => ({
       url: webURL(t.url), title: String(t.title || "").slice(0, 180),
+      group: !t.pinned && typeof t.group==="string" ? t.group.slice(0,40) : "",
+      alias: typeof t.alias==="string" ? t.alias.slice(0,80) : "",
       pinned: t.pinned === true, muted: t.muted === true,
     })),
     active: Math.max(index(active), 0),

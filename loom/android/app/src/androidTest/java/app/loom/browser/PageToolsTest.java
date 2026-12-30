@@ -75,6 +75,17 @@ public final class PageToolsTest extends InstrumentationTestCase {
             js("closeModal();call('navigate','@tabs example.org')");
             waitFor("$('modal-title').textContent==='Tab Library' && $('modal-body').querySelectorAll('.bookmark-link').length===1");
             assertEquals("true",js("activeTab().url.includes('utm_source')"));
+            js("closeModal();migrationHome();$('modal-body').querySelector('textarea').value='https://example.org/book | Guide';Array.from($('modal-body').querySelectorAll('button')).find(b=>b.textContent.trim()==='Preview pasted links').click()");
+            waitFor("$('modal-title').textContent==='Review import'");
+            js("document.querySelector('#modal-body .secondary').click()");
+            waitFor("$('modal-title').textContent==='Import complete' && state.bookmarks.some(b=>b.title==='Guide')");
+            assertEquals("true",js("state.tabs.length===1 && activeTab().url.includes('utm_source')"));
+            js("closeModal();organizeTabs(state.active);const inputs=$('modal-body').querySelectorAll('input');inputs[0].value='Flowers';inputs[1].value='Study';document.querySelector('#modal-body .secondary').click()");
+            waitFor("activeTab().alias==='Flowers' && activeTab().group==='Study'");
+            js("document.querySelector('.group-toggle').click()");
+            waitFor("document.querySelectorAll('#tabs .tab').length===0");
+            js("document.querySelector('.group-toggle').click();editNote(activeTab());document.querySelector('.note-editor').value='Garden detail';document.querySelector('#modal-body .secondary').click()");
+            waitFor("$('modal-title').textContent==='Page notes' && $('modal-body').innerText.includes('Garden detail')");
         } finally {
             getInstrumentation().runOnMainSync(activity::finish);
         }

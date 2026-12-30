@@ -81,7 +81,7 @@ public class MainActivity extends Activity {
  }
  private JSONArray bookmarks=new JSONArray(); private boolean collapsed=false, aiPanel=false; private String aiEndpoint="http://127.0.0.1:11434",aiModel="";
  protected boolean isPrivate(){return false;}
- private class Tab { volatile Page page=new Page(""); String id=UUID.randomUUID().toString(),title="New tab",url="",error=""; boolean loading,pinned; WebView web; }
+ private class Tab { volatile Page page=new Page(""); String id=UUID.randomUUID().toString(),title="New tab",url="",error="",group="",alias=""; boolean loading,pinned; WebView web; }
  @Override public void onCreate(Bundle saved){
   super.onCreate(saved);
   pendingWidgetSearch=widgetIntent(getIntent());
@@ -159,7 +159,7 @@ public class MainActivity extends Activity {
    t.web.setLayoutParams(p);t.web.setVisibility((left!=null||t.error.isEmpty())&&(t==active||t==left||t==right)&&!overlay&&!(aiPanel&&narrow)?View.VISIBLE:View.GONE);
   }
  }
- private JSONObject state()throws JSONException{JSONObject s=new JSONObject();s.put("platform","android");s.put("appLabel",getApplicationInfo().loadLabel(getPackageManager()).toString());s.put("appVersion",BuildConfig.VERSION_NAME);s.put("workspacePreview",BuildConfig.APPLICATION_ID.equals("app.loom.browser.workspacepreview"));JSONArray panes=new JSONArray();if(left!=null){panes.put(left.id);panes.put(right.id);}s.put("panes",panes);s.put("privateMode",isPrivate());JSONObject p=protectionState();s.put("protection",p);s.put("blockEnabled",!"off".equals(p.getString("mode")));s.put("count",blockedCount);s.put("active",active==null?"":active.id);s.put("bookmarks",bookmarks);JSONArray list=new JSONArray();for(Tab t:tabs){JSONObject j=new JSONObject();j.put("id",t.id);j.put("title",t.title);j.put("url",t.url);j.put("error",t.error);j.put("loading",t.loading);j.put("pinned",t.pinned);j.put("canBack",t.web!=null&&t.web.canGoBack());j.put("canForward",t.web!=null&&t.web.canGoForward());list.put(j);}s.put("tabs",list);return s;}
+ private JSONObject state()throws JSONException{JSONObject s=new JSONObject();s.put("platform","android");s.put("appLabel",getApplicationInfo().loadLabel(getPackageManager()).toString());s.put("appVersion",BuildConfig.VERSION_NAME);s.put("workspacePreview",BuildConfig.APPLICATION_ID.equals("app.loom.browser.workspacepreview"));JSONArray panes=new JSONArray();if(left!=null){panes.put(left.id);panes.put(right.id);}s.put("panes",panes);s.put("privateMode",isPrivate());JSONObject p=protectionState();s.put("protection",p);s.put("blockEnabled",!"off".equals(p.getString("mode")));s.put("count",blockedCount);s.put("active",active==null?"":active.id);s.put("bookmarks",bookmarks);JSONArray list=new JSONArray();for(Tab t:tabs){JSONObject j=new JSONObject();j.put("id",t.id);j.put("title",t.title);j.put("url",t.url);j.put("error",t.error);j.put("loading",t.loading);j.put("pinned",t.pinned);j.put("group",t.group);j.put("alias",t.alias);j.put("canBack",t.web!=null&&t.web.canGoBack());j.put("canForward",t.web!=null&&t.web.canGoForward());list.put(j);}s.put("tabs",list);return s;}
  private void push(){if(!ready)return;try{shell.evaluateJavascript("window.loomReceive("+state()+")",null);}catch(Exception ignored){}}
  private void aiReply(int id,JSONObject result){try{result.put("requestId",id);runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())shell.evaluateJavascript("window.loomAIReceive("+result+")",null);});}catch(Exception ignored){}}
  private void aiAction(String action,JSONObject payload){int id=payload.optInt("requestId");if(action.equals("ai-config")){try{aiEndpoint=LoomAI.endpoint(payload.optString("endpoint"));aiModel=payload.optString("model");if(!isPrivate())getPreferences(0).edit().putString("aiEndpoint",aiEndpoint).putString("aiModel",aiModel).apply();aiReply(id,new JSONObject().put("ok",true));}catch(Exception e){try{aiReply(id,new JSONObject().put("error",e.getMessage()));}catch(Exception ignored){}}return;}
@@ -216,21 +216,51 @@ public class MainActivity extends Activity {
     shell.evaluateJavascript("window.loomSpacesFile("+result+")",null);
   });
  }
+ private void importBookmarks(Object value)throws JSONException{
+  if(isPrivate()||!(value instanceof JSONArray)||((JSONArray)value).length()>2000){
+   spacesResult("error","Invalid bookmark selection.");return;
+  }
+  JSONArray incoming=(JSONArray)value;
+  HashSet<String> seen=new HashSet<>();
+  JSONArray updated=new JSONArray();
+  for(int i=0;i<bookmarks.length();i++){
+   JSONObject row=bookmarks.getJSONObject(i);
+   updated.put(row);
+   seen.add(Navigation.webURL(row.optString("url")));
+  }
+  for(int i=0;i<incoming.length();i++){
+   JSONObject row=incoming.optJSONObject(i);
+   if(row==null)continue;
+   String raw=row.optString("url"),title=row.optString("title"),folder=row.optString("folder");
+   if(raw.length()>4000||title.length()>180||folder.length()>180)continue;
+   String url=Navigation.webURL(raw);
+   if(url.isEmpty()||!seen.add(url))continue;
+   updated.put(new JSONObject().put("url",url).put("title",title).put("folder",folder));
+  }
+  int added=updated.length()-bookmarks.length();
+  if(added>0){
+   bookmarks=updated;
+   getPreferences(0).edit().putString("bookmarks",bookmarks.toString()).apply();
+   push();
+  }
+  spacesResult("count",added);
+ }
  private void pickSpaces(String action,Object value){
   if(isPrivate()){spacesResult("error","Spaces is unavailable in private browsing.");return;}
   if(spacesFilePending)return;
-  boolean save=action.equals("spaces-save");
+  boolean exportLinks=action.equals("bookmarks-save");
+  boolean save=action.equals("spaces-save")||exportLinks;
   Intent picker=new Intent(save?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
   picker.addCategory(Intent.CATEGORY_OPENABLE);
   if(save){
-   if(!(value instanceof String)||!((String)value).startsWith("# Ordinal Spaces Backup v1\n")||((String)value).length()>SPACE_LIMIT){
-    spacesResult("error","The Spaces backup is invalid or over 6 MB.");return;
+   if(!(value instanceof String)||!((String)value).startsWith(exportLinks?"<!DOCTYPE NETSCAPE-Bookmark-file-1>\n":"# Ordinal Spaces Backup v1\n")||((String)value).length()>SPACE_LIMIT){
+    spacesResult("error","The backup is invalid or over 6 MB.");return;
    }
    byte[] exported=((String)value).getBytes(StandardCharsets.UTF_8);
-   if(exported.length>SPACE_LIMIT){spacesResult("error","The Spaces backup is over 6 MB.");return;}
+   if(exported.length>SPACE_LIMIT){spacesResult("error","The backup is over 6 MB.");return;}
    pendingSpacesExport=exported;
-   picker.setType("text/markdown");
-   picker.putExtra(Intent.EXTRA_TITLE,"Ordinal Spaces.md");
+   picker.setType(exportLinks?"text/html":"text/markdown");
+   picker.putExtra(Intent.EXTRA_TITLE,exportLinks?"Ordinal Bookmarks.html":"Ordinal Spaces.md");
   }else{
    picker.setType("*/*");
   }
@@ -263,19 +293,19 @@ public class MainActivity extends Activity {
     try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
      if(out==null)throw new IOException();
      out.write(backup);
-    }catch(Exception error){spacesResult("error","Could not save Spaces backup.");return;}
+    }catch(Exception error){spacesResult("error","Could not save backup.");return;}
     spacesResult("ok",true);
    }else try(InputStream in=getContentResolver().openInputStream(uri)){
     if(in==null)throw new IOException();
     ByteArrayOutputStream bytes=new ByteArrayOutputStream();
     byte[] chunk=new byte[8192];
     for(int n;(n=in.read(chunk))!=-1;){
-     if(bytes.size()+n>SPACE_LIMIT){spacesResult("error","Choose a Markdown file under 6 MB.");return;}
+     if(bytes.size()+n>SPACE_LIMIT){spacesResult("error","Choose a file under 6 MB.");return;}
      bytes.write(chunk,0,n);
     }
     String text=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes.toByteArray())).toString();
     spacesResult("text",text);
-   }catch(Exception error){spacesResult("error","Could not open a UTF-8 Markdown file.");}
+   }catch(Exception error){spacesResult("error","Could not open a UTF-8 file.");}
   }).start();
  }
  private void openVpnSettings(){
@@ -348,6 +378,32 @@ public class MainActivity extends Activity {
    Toast.makeText(this,"Couldn't send the link.",Toast.LENGTH_SHORT).show();
   }
  }
+ private void organizeTabs(Object value) throws JSONException {
+  if(!(value instanceof JSONArray))return;
+  JSONArray plan=(JSONArray)value;
+  if(plan.length()!=tabs.size())return;
+  Map<String,Tab> remaining=new HashMap<>();
+  for(Tab tab:tabs)remaining.put(tab.id,tab);
+  ArrayList<Tab> order=new ArrayList<>();
+  boolean regular=false;
+  for(int i=0;i<plan.length();i++){
+   JSONObject row=plan.getJSONObject(i);
+   Tab tab=remaining.remove(row.getString("id"));
+   String group=row.getString("group");
+   if(tab==null || tab.pinned!=row.getBoolean("pinned") ||
+      (tab.pinned && (regular||!group.isEmpty())) || group.length()>40 ||
+      row.getString("alias").length()>80){push();return;}
+   if(!tab.pinned)regular=true;
+   order.add(tab);
+  }
+  for(int i=0;i<order.size();i++){
+   order.get(i).group=plan.getJSONObject(i).getString("group");
+   order.get(i).alias=plan.getJSONObject(i).getString("alias");
+  }
+  tabs.clear();
+  tabs.addAll(order);
+  push();
+ }
  private void editBookmark(JSONObject data)throws JSONException{
   if(isPrivate())return;
   String url=data.optString("url"),title=data.optString("title").trim();
@@ -362,7 +418,7 @@ public class MainActivity extends Activity {
    return;
   }
  }
- private void act(String action,Object value)throws JSONException{if(action.equals("spaces-save")||action.equals("spaces-open")){pickSpaces(action,value);return;}String arg=value==null?"":value.toString();if(action.equals("ai-local-prompt")){localAsk(value instanceof JSONObject?(JSONObject)value:new JSONObject());return;}if(action.equals("ai-status")||action.equals("ai-config")||action.equals("ask")){localResult(value instanceof JSONObject?((JSONObject)value).optInt("requestId"):0,"error","Android Ask uses the local model companion only.");return;}switch(action){
+ private void act(String action,Object value)throws JSONException{if(action.equals("bookmarks-import")){importBookmarks(value);return;}if(action.equals("spaces-save")||action.equals("spaces-open")||action.equals("bookmarks-open")||action.equals("bookmarks-save")){pickSpaces(action,value);return;}String arg=value==null?"":value.toString();if(action.equals("ai-local-prompt")){localAsk(value instanceof JSONObject?(JSONObject)value:new JSONObject());return;}if(action.equals("ai-status")||action.equals("ai-config")||action.equals("ask")){localResult(value instanceof JSONObject?((JSONObject)value).optInt("requestId"):0,"error","Android Ask uses the local model companion only.");return;}switch(action){
   case "collapse":collapsed=Boolean.TRUE.equals(value);layout();break;
   case "ai-panel":aiPanel=Boolean.TRUE.equals(value);layout();break;
   case "init":push();break;
@@ -384,8 +440,9 @@ public class MainActivity extends Activity {
   case "copy-clean":
    if(value instanceof JSONObject)sendLink((JSONObject)value,action.equals("share-clean"));
    break;
+  case "organize":organizeTabs(value);break;
   case "pin":
-   for(Tab tab:tabs)if(tab.id.equals(arg)){tab.pinned=!tab.pinned;break;}
+   for(Tab tab:tabs)if(tab.id.equals(arg)){tab.pinned=!tab.pinned;tab.group="";break;}
    tabs.sort((a,b)->Boolean.compare(b.pinned,a.pinned));push();break;
   case "new":add(arg);break;
   case "navigate":if(active!=null)navigate(active,arg);break;

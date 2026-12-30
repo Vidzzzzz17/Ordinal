@@ -326,6 +326,24 @@ module.exports = async ({ app, win, createWindow }) => {
     assert.equal((await win.loomAction("spaces-open")).text, exported);
     const decoded = await shell("OrdinalSpaces.arcMarkdown(" + JSON.stringify(exported) + ")");
     assert.deepEqual(decoded.groups, [{name:"Reference", links:[{title:"Guide",url:fixture}]}]);
+    const transferPath = path.join(folder,"Bookmarks.html");
+    fs.writeFileSync(transferPath,'<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><DT><H3>Course</H3><DL><DT><A HREF="https://example.org/book">Library</A><DT><A HREF="javascript:void(0)">Ignore</A></DL></DL>');
+    dialog.showOpenDialog = async () => ({ canceled:false, filePaths:[transferPath] });
+    await shell("migrationHome();document.querySelector('#modal-body .secondary').click()");
+    await until(()=>shell("$('modal-title').textContent==='Review import'"));
+    assert.equal(await shell("document.querySelectorAll('.transfer-rows input:checked').length"),1);
+    await shell("document.querySelector('#modal-body .secondary').click()");
+    await until(()=>shell("$('modal-title').textContent==='Import complete'"));
+    const migrated = await win.loomAction("init");
+    assert.equal(migrated.bookmarks.find(i=>i.url==="https://example.org/book").folder,"Course");
+    assert.equal(migrated.tabs.length,2);
+    assert.equal((await win.loomAction("bookmarks-import",migrated.bookmarks)).count,0);
+    const html = await shell("Migration.exportHTML(state.bookmarks)");
+    dialog.showSaveDialog = async () => ({ canceled:false, filePath:transferPath });
+    assert.ok((await win.loomAction("bookmarks-save",html)).ok);
+    assert.ok(fs.readFileSync(transferPath,"utf8").includes("<H3>Course</H3>"));
+    await shell("closeModal()");
+    report.push("HTML bookmark file preview, safe import, duplicate handling and export passed.");
   } finally {
     dialog.showSaveDialog = originalSaveDialog;
     dialog.showOpenDialog = originalOpenDialog;
@@ -338,6 +356,9 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(await privateSpaces.webContents.executeJavaScript("$('spaces').hidden"), true);
   assert.equal(await privateSpaces.webContents.executeJavaScript("OrdinalSpaces.read(localStorage).length"), 0);
   assert.match((await privateSpaces.loomAction("spaces-open")).error, /private browsing/);
+  assert.ok((await privateSpaces.loomAction("bookmarks-import",[])).error);
+  assert.ok((await privateSpaces.loomAction("bookmarks-open")).error);
+  assert.equal(await privateSpaces.webContents.executeJavaScript("pageNotes();migrationHome();$('modal-backdrop').hidden"),true);
   assert.equal(await shell("OrdinalSpaces.read(localStorage).length"), 1);
   privateSpaces.close();
 
@@ -396,6 +417,16 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(aiBody.messages.some((message) => message.content.includes("PAGE:")), false);
   await shell("$('ai-reset').click(); closeAI()");
   report.push("Compare drafts without sending; submitted attachments are one-shot.");
+  await shell("editNote(activeTab());document.querySelector('.note-editor').value='Read chapter seven';document.querySelector('#modal-body .secondary').click()");
+  assert.match(await shell("$('modal-body').innerText"),/Read chapter seven/);
+  await shell("closeModal();researchDesk(state.tabs.map(t=>t.id));document.querySelector('#modal-body .secondary').click()");
+  assert.match(await shell("document.querySelector('.note-editor').value"),/Read chapter seven/);
+  await shell("[...document.querySelectorAll('#modal-body button')].find(b=>b.textContent.trim()==='Build a decision table').click()");
+  await until(()=>shell("$('ai-attachments').children.length===2"));
+  assert.match(await shell("$('ai-question').value"),/tradeoffs/);
+  assert.equal(await shell("aiMessages.length"),0);
+  await shell("$('ai-question').value='';$('ai-reset').click();closeAI()");
+  report.push("Source notes, two-tab research draft and review before sending passed.");
   await shell(
     "$('split').click();document.querySelector('#modal-body .bookmark-link').click()",
   );
@@ -540,6 +571,14 @@ module.exports = async ({ app, win, createWindow }) => {
   await until(async () => (await win.loomAction("init")).tabs[0].id === partner);
   await win.loomAction("mute", article);
   const background = await openPage("/background");
+  await until(()=>shell("state.active===" + JSON.stringify(background)));
+  await shell("organizeTabs(state.active);document.querySelector('[aria-label=\"Custom tab name\"]').value='Later';document.querySelector('[aria-label=\"Group name\"]').value='Reading';document.querySelector('#modal-body .secondary').click()");
+  await until(()=>shell("activeTab().alias==='Later' && activeTab().group==='Reading'"));
+  await shell("document.querySelector('.group-toggle').click()");
+  assert.equal(await shell("document.querySelectorAll('#tabs .tab').length"),2);
+  await shell("document.querySelector('.group-toggle').click()");
+  assert.equal(await shell("document.querySelectorAll('#tabs .tab').length"),3);
+  report.push("Named vertical tab groups collapse and expand without closing pages.");
   await win.loomAction("select", article);
   await win.loomAction("split", partner);
   const enabled = await win.loomAction("session-enable", true);
@@ -572,6 +611,8 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(recoveredState.panes.length, 2);
   const lazy = recoveredState.tabs.find(tab => tab.url.endsWith("/background"));
   assert.ok(lazy.sleeping && lazy.id !== background);
+  assert.equal(lazy.alias,"Later");
+  assert.equal(lazy.group,"Reading");
   assert.equal(backgroundVisits, before);
   await until(() => next.contentView.children.some(v => v.webContents?.getURL().endsWith("/article") && v.webContents.isAudioMuted()));
   assert.equal(await next.webContents.executeJavaScript("ReadingList.open(localStorage,false).list()[0].read"), true);

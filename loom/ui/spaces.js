@@ -97,6 +97,7 @@ function showSpaces() {
       body.append(row);
     }
     body.append(action("New Space", create), action("Save open tabs", saveOpenTabs), action("Import Arc links", importArc));
+    body.append(action("Import from another browser", migrationHome), action("Research desk", () => researchDesk()));
     if (groups.length) body.append(action("Search saved pages", find), action("Export Spaces", exportBackup));
   }
   function saveOpenTabs() {

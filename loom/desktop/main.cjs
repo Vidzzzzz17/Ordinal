@@ -219,6 +219,7 @@ function createWindow(privateMode = false) {
         id: t.id,
         title: t.title,
         url: t.url,
+        group: t.group || "", alias: t.alias || "",
         pinned: !!t.pinned,
         muted: !!t.muted,
         sleeping: !!t.sleeping,
@@ -460,10 +461,18 @@ function createWindow(privateMode = false) {
       case "search-stop":
         if(privateMode)return {error:"Local Search is unavailable in private windows."};
         search.stop();push();return {ok:true};
+      case "organize": {
+        const ordered = require("../ui/organizer.js").apply(tabs,payload);
+        if (!ordered) return {error:"Tabs changed. Open the organizer again."};
+        tabs = ordered;
+        push();
+        break;
+      }
       case "pin": {
         const target = tabs.find(tab => tab.id === payload);
         if (!target) break;
         target.pinned = !target.pinned;
+        target.group = "";
         tabs.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
         push();
         break;
@@ -475,6 +484,14 @@ function createWindow(privateMode = false) {
         target.view?.webContents.setAudioMuted(target.muted);
         push();
         break;
+      }
+      case "selected-text": {
+        const wc=t?.view?.webContents;
+        if (privateMode || !wc || t.id!==payload?.id || t.url!==payload.url || wc.getURL()!==t.url) return {};
+        try {
+          const text=await wc.executeJavaScriptInIsolatedWorld(912,[{code:"String(window.getSelection() || '').slice(0,5000)"}]);
+          return !wc.isDestroyed() && active===t.id && wc.getURL()===payload.url ? {text:text.trim()} : {};
+        } catch { return {}; }
       }
       case "reader":
         if (payload !== active) return { error: "Select the page again." };
@@ -503,6 +520,7 @@ function createWindow(privateMode = false) {
             return tab;
           });
           tabs.push(...restored);
+          tabs = require("../ui/organizer.js").cluster(tabs);
           tabs.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
           active = restored[saved.active].id;
           panes = saved.panes.map(i => restored[i].id);
@@ -756,6 +774,31 @@ function createWindow(privateMode = false) {
           push();
         }
         break;
+      case "bookmarks-import": {
+        if (privateMode || !Array.isArray(payload) || payload.length > 2000) return {error:"Invalid bookmark selection."};
+        const { safePage, label } = require("../ui/spaces-data.js");
+        const seen = new Set(bookmarks.map(row => safePage(row.url)));
+        const updated = bookmarks.slice();
+        for (const row of payload) {
+          const url = safePage(row?.url);
+          if (!url || seen.has(url)) continue;
+          seen.add(url);
+          updated.push({ url, title:label(row.title,180) || new URL(url).hostname, folder:label(row.folder,180) });
+        }
+        const count = updated.length - bookmarks.length;
+        if (count) {
+          const file = bookmarkPath();
+          try {
+            fs.writeFileSync(file+".tmp", JSON.stringify(updated), {mode:0o600});
+            fs.renameSync(file+".tmp",file);
+          } catch { return {error:"Couldn’t save bookmarks. Check device storage."}; }
+          bookmarks = updated;
+          push();
+        }
+        return { count };
+      }
+      case "bookmarks-save":
+      case "bookmarks-open":
       case "spaces-save":
       case "spaces-open":
         if (privateMode) return { error: "Spaces is unavailable in private browsing." };
@@ -763,25 +806,29 @@ function createWindow(privateMode = false) {
         spacesDialogOpen = true;
         try {
           const limit = 6_000_000;
-          const filters = [{ name: "Markdown", extensions: ["md", "markdown", "txt"] }];
-          if (name === "spaces-save") {
-            if (typeof payload !== "string" || !payload.startsWith("# Ordinal Spaces Backup v1\n") || Buffer.byteLength(payload) > limit)
-              return { error: "The Spaces backup is invalid or over 6 MB." };
+          const transfer = name.startsWith("bookmarks-");
+          const filters = transfer ? [
+            {name:"Browser bookmarks", extensions:name==="bookmarks-save" ? ["html"] : ["html","htm","json","md","txt"]},
+            {name:"All files", extensions:["*"]},
+          ] : [{ name: "Markdown", extensions: ["md", "markdown", "txt"] }];
+          if (name === "spaces-save" || name === "bookmarks-save") {
+            if (typeof payload !== "string" || !payload.startsWith(transfer ? "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n" : "# Ordinal Spaces Backup v1\n") || Buffer.byteLength(payload) > limit)
+              return { error: "The backup is invalid or over 6 MB." };
             const choice = await dialog.showSaveDialog(win, {
-              title: "Export Spaces", defaultPath: "Ordinal Spaces.md", filters,
+              title: transfer ? "Export bookmarks" : "Export Spaces", defaultPath: transfer ? "Ordinal Bookmarks.html" : "Ordinal Spaces.md", filters,
             });
             if (choice.canceled || !choice.filePath) return { canceled: true };
             await fs.promises.writeFile(choice.filePath, payload, "utf8");
             return { ok: true };
           }
           const choice = await dialog.showOpenDialog(win, {
-            title: "Open a Spaces backup or Arc export", properties: ["openFile"], filters,
+            title: transfer ? "Choose a bookmark export or tab list" : "Open a Spaces backup or Arc export", properties: ["openFile"], filters,
           });
           if (choice.canceled || !choice.filePaths[0]) return { canceled: true };
           const handle = await fs.promises.open(choice.filePaths[0], "r");
           try {
             const info = await handle.stat();
-            if (!info.isFile() || info.size > limit) return { error: "Choose a Markdown file under 6 MB." };
+            if (!info.isFile() || info.size > limit) return { error: "Choose a file under 6 MB." };
             const buffer = Buffer.alloc(info.size + 1);
             let used = 0;
             while (used < buffer.length) {
@@ -793,7 +840,7 @@ function createWindow(privateMode = false) {
             return { text: new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, used)) };
           } finally { await handle.close(); }
         } catch {
-          return { error: name === "spaces-save" ? "Could not save Spaces backup." : "Could not open a UTF-8 Markdown file." };
+          return { error: name.endsWith("-save") ? "Could not save the backup." : "Could not open a UTF-8 file." };
         } finally { spacesDialogOpen = false; }
       case "clear":
         recovery?.disable();

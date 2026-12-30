@@ -121,7 +121,7 @@ function palette() {
   body.append(input, results);
   const items = [
     ...state.tabs.map((t) => [
-      t.title || t.url,
+      t.alias || t.title || t.url,
       () => call("select", t.id),
       "globe",
       "Tab",
@@ -129,6 +129,7 @@ function palette() {
     ]),
     ["New tab", newTab, "plus", "Ctrl T"],
     ["Search on this device", localSearchHelp, "search"],
+    ["Organize vertical tabs", () => organizeTabs(), "panels-top-left"],
     ["Tab Library", showTabLibrary, "globe"],
     ["Tab options", () => tabActions(), "ellipsis"],
     [activeTab()?.pinned ? "Unpin tab" : "Pin tab", () => call("pin", state.active), "pin"],
@@ -151,6 +152,9 @@ function palette() {
           ["Ask Ordinal", () => openAI(), "message-circle", "Ctrl J"],
           ["Saved prompts", prompts, "panels-top-left"],
           ["Spaces", showSpaces, "panels-top-left"],
+          ["Research desk", () => researchDesk(), "reader"],
+          ["Page notes", () => pageNotes(), "book"],
+          ["Import from another browser", migrationHome, "download"],
           ["Sidebar shortcuts", () => shortcutSettings(), "panels-top-left"],
           ["Bookmarks", () => showBookmarks(), "bookmark"],
           ["Reading list", () => showReadingList(), "book"],

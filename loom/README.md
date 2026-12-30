@@ -2,7 +2,23 @@
 
 A native browser for Windows and Android, with painted new tabs, an optional Ollama panel and private windows.
 
-## Workspace Preview 0.6.4
+## Workspace Preview 0.6.5
+
+### Move your bookmarks
+
+Open **Settings → Import from another browser**. Choose a UTF-8 bookmark HTML export from Chrome, Edge, Brave, Firefox or Safari, a Chromium Bookmarks JSON file, Arc Markdown or a OneTab text list. You can also paste web addresses, one per line. Review links before importing. Filtering the preview leaves hidden selections checked. To import only matching links, choose **Clear all** and **Select matches**. Save to Bookmarks or create a Space with up to 50 pages. For Arc collections use **Spaces → Import Arc links**.
+
+Files are limited to 6 MB and bookmark batches to 2,000 new links. Reopen the export to process a further batch. Arc Markdown uses the Spaces limits. Ordinal keeps folder paths as labels, omits unsupported schemes and login-bearing addresses, and skips duplicates. Use **Bookmarks → Import or export bookmarks** for an HTML backup. Exports contain full addresses and may include private query strings. Only links and titles with their folder labels transfer. History, passwords, cookies, signed-in sessions and extensions are excluded.
+
+### Vertical tabs
+
+Use the button beside Tabs to group selected tabs, group by website, or collapse and expand groups. Open a tab’s menu to rename or move it. On Windows drag within the sidebar or press Alt+Up or Alt+Down on a focused tab. Moving onto a different group joins it. Pinned tabs stay separate. Windows session recovery retains names and groups when enabled. Android groups last for this window.
+
+### Research desk
+
+Open **Spaces → Research desk**. Collect up to 20 sources into a selectable list with local page notes. Use **@notes** followed by keywords to find notes. Notes are stored in regular local browser storage with the source title and full address. Windows can insert selected page text. Notes are limited to 200 pages and 5,000 characters per page. Keep independent copies of important notes as clearing app storage may delete them.
+
+With one to three sources, prepare an editable research brief, decision table, action list or study prompt. Windows attaches the chosen page text when you send. Including the displayed links and notes in the draft is optional. Android drafts use the displayed links and notes only. Ask requires a configured model and user submission. Private windows cannot import, use notes or send Ask requests.
 
 Use **Settings → Sidebar shortcuts** to change the six existing shortcuts or restore their original icons. **Tab options → Add to sidebar** pre-fills the page. Custom shortcuts use local initials and never fetch a favicon. Private windows show only the default shortcuts.
 

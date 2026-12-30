@@ -8,9 +8,12 @@ function tabActions(id = state.active) {
   const command = (label, action, iconName) =>
     button(label, () => { closeModal(); call(action, id); }, "side-link", iconName);
   body.append(command(tab.pinned ? "Unpin tab" : "Pin tab", "pin", "pin"));
+  body.append(button("Rename, group or move", () => organizeTabs(id), "side-link", "panels-top-left"));
   if (tab.url) {
     if (window.loom) body.append(command(tab.muted ? "Unmute tab" : "Mute tab", "mute", tab.muted ? "volume" : "muted"));
     body.append(button("Duplicate tab", () => { closeModal(); call("new", tab.url); }, "side-link", "copy"));
+    if (!state.privateMode) body.append(button("Page note", () => editNote(tab), "side-link", "book"));
+    if (!state.privateMode) body.append(button("Research this page", () => researchDesk([id]), "side-link", "reader"));
     if (!state.privateMode) body.append(button("Add to sidebar", () => shortcutSettings(tab), "side-link", "panels-top-left"));
     if (!state.privateMode) body.append(button("Read later", () => showReadingList(tab), "side-link", "book"));
     if (window.loom && id === state.active) body.append(button("Reader view", showReader, "side-link", "reader"));
