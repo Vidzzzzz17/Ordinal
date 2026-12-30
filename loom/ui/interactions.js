@@ -46,7 +46,7 @@ $("quick-summary").onclick = () => {
 };
 $("attach-tabs").onclick = () => {
   const body = modal("Attach tabs"),
-    options = state.tabs.filter((t) => t.url);
+    options = state.tabs.filter((t) => t.url && !t.sleeping);
   const ids = new Set(window.loomContextTabs);
   body.append(
     element(

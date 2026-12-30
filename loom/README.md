@@ -2,7 +2,13 @@
 
 A native browser for Windows and Android, with painted new tabs, an optional Ollama panel and private windows.
 
-## Workspace Preview 0.6.2
+## Workspace Preview 0.6.3
+
+Open the tab options menu on Windows or Android to pin or duplicate a tab. Use **Bookmarks → Reading list** to save, search, mark or remove links. Only titles, links and read status are stored in regular shell storage on this device. This is not an offline copy. Clearing WebView data on Android may erase saved items. Private windows have no reading list.
+
+On Windows use **Ctrl Shift R** for local text-only Reader view with font controls. It works best on articles with paragraphs. **Ctrl Shift D** saves a link, **Ctrl D** toggles a bookmark, **Ctrl M** mutes a tab and **Ctrl 1–9** switches tabs with 9 selecting the last tab.
+
+**Settings → Session recovery** is off by default. With your permission it uses Windows protected storage for up to 50 regular web addresses and their titles, including query strings, pin and mute state and the selected split panes. URLs can contain private information. Review the previous window before restoring it. The active page and split partner reload first. The other tabs load when selected. This saves no form state, page contents or navigation stack. Turning recovery off or clearing website data removes the snapshot. A newer window replaces the stored snapshot as you browse.
 
 Run commands from the **loom** folder with Node 22.12 or later. Install dependencies with `npm ci`, run `npm test`, then use `npm start` for the Windows browser. For isolated desktop QA, run `npm start -- --smoke-test`. Build the separate Windows portable preview with `npm run dist:workspace-preview`. For Android, run `gradle -PordinalWorkspacePreview=true assembleDebug` inside **loom/android** using Gradle 8.9, JDK 17 and Android SDK 35.
 

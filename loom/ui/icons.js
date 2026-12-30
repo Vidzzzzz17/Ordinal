@@ -1,4 +1,10 @@
 const paths = {
+  pin: '<path d="M15 3l6 6-4 1-4 5-1 4-7-7 4-1 5-4zM9 15l-6 6"/>',
+  muted: '<path d="M11 4 6 9H3v6h3l5 5zM16 9l6 6m0-6-6 6"/>',
+  volume: '<path d="M11 4 6 9H3v6h3l5 5zM15 9q3 3 0 6m3-9q6 6 0 12"/>',
+  copy: '<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/>',
+  book: '<path d="M12 6C9 4 5 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-3-1-7-1-10 1v14"/>',
+  reader: '<path d="M5 4h14M5 9h14M5 14h14M5 19h8"/>',
   "panel-left":
     '<rect width="18" height="18" x="3" y="3" rx="2" />\n  <path d="M9 3v18" />',
   "arrow-left": '<path d="m12 19-7-7 7-7" />\n  <path d="M19 12H5" />',

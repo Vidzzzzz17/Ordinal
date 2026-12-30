@@ -8,8 +8,11 @@ const {
   dialog,
   shell,
   clipboard,
+  safeStorage,
 } = require("electron");
 const { pathToFileURL } = require("node:url");
+const { Recovery } = require("./recovery.cjs");
+const { readPage } = require("./reader.cjs");
 const { NetworkFilters } = require("./filter-engine.cjs");
 const { outgoing, incoming } = require("./request-policy.cjs");
 const path = require("node:path");
@@ -108,7 +111,10 @@ function createWindow(privateMode = false) {
     overlay = false,
     aiPanel = false,
     collapsed = false;
+  const recovery = privateMode || process.platform !== "win32" ? null :
+    new Recovery(path.join(app.getPath("userData"), "window-session.bin"), safeStorage);
   let panes = [];
+  let closing = false;
   let spacesDialogOpen = false;
   const prefs = new Preferences(
     privateMode ? null : path.join(app.getPath("userData"), "protection.json"),
@@ -190,6 +196,7 @@ function createWindow(privateMode = false) {
       appVersion: app.getVersion(),
       workspacePreview,
       privateMode,
+      recovery: recovery?.status(),
       searchSupported,
       searchProvider: privateMode || !searchSupported ? "web" : selectedSearch(),
       localSearchRunning: !privateMode && !!search.origin,
@@ -212,6 +219,9 @@ function createWindow(privateMode = false) {
         id: t.id,
         title: t.title,
         url: t.url,
+        pinned: !!t.pinned,
+        muted: !!t.muted,
+        sleeping: !!t.sleeping,
         loading: t.loading,
         error: t.error,
         canBack: t.view?.webContents.navigationHistory.canGoBack() || false,
@@ -221,7 +231,9 @@ function createWindow(privateMode = false) {
     };
   }
   function push() {
-    if (!win.isDestroyed()) win.webContents.send("state", state());
+    if (closing || win.isDestroyed()) return;
+    if (tabs.length) recovery?.capture(tabs, active, panes);
+    win.webContents.send("state", state());
   }
   win.publishState = push;
   function layout() {
@@ -254,6 +266,11 @@ function createWindow(privateMode = false) {
         });
       }
   }
+  function wake(tab) {
+    if (!tab?.sleeping) return;
+    tab.sleeping = false;
+    navigate(tab, tab.url);
+  }
   function select(id) {
     const previous = tabs.find(t => t.id === active);
     if (previous?.findRequest && id !== active) {
@@ -261,7 +278,10 @@ function createWindow(privateMode = false) {
       previous.findRequest = null;
     }
     if (!panes.includes(id)) panes = [];
-    if (tabs.some((t) => t.id === id)) active = id;
+    const target = tabs.find(t => t.id === id);
+    if (!target) return;
+    active = id;
+    wake(target);
     overlay = false;
     layout();
     push();
@@ -298,6 +318,7 @@ function createWindow(privateMode = false) {
       });
       win.contentView.addChildView(t.view);
       const wc = t.view.webContents;
+      wc.setAudioMuted(!!t.muted);
       wc.on("focus", () => {
         if (!overlay && panes.includes(t.id) && active !== t.id) {
           active = t.id;
@@ -379,13 +400,16 @@ function createWindow(privateMode = false) {
         if (
           input.type === "keyDown" &&
           (input.control || input.meta) &&
-          !input.alt && (library || (key === "n" && input.shift) || ["t", "l", "j", "w", "s", "k", "f", "r", "=", "+", "-", "0", "tab"].includes(key))
+          !input.alt && (library || (key === "n" && input.shift) || ["t", "l", "j", "w", "s", "k", "f", "r", "=", "+", "-", "0", "tab", "m", "d", "1", "2", "3", "4", "5", "6", "7", "8", "9"].includes(key))
         ) {
           e.preventDefault();
           win.webContents.focus();
           win.webContents.send(
             "focus-address",
-            library ? "tab-library" : key === "t" && input.shift ? "reopen" : key === "tab" && input.shift ? "previous" : key,
+            library ? "tab-library" : key === "t" && input.shift ? "reopen" :
+              key === "tab" && input.shift ? "previous" :
+              key === "d" && input.shift ? "read-later" :
+              key === "r" && input.shift ? "reader" : key,
           );
         }
       });
@@ -436,7 +460,63 @@ function createWindow(privateMode = false) {
       case "search-stop":
         if(privateMode)return {error:"Local Search is unavailable in private windows."};
         search.stop();push();return {ok:true};
+      case "pin": {
+        const target = tabs.find(tab => tab.id === payload);
+        if (!target) break;
+        target.pinned = !target.pinned;
+        tabs.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+        push();
+        break;
+      }
+      case "mute": {
+        const target = tabs.find(tab => tab.id === payload);
+        if (!target?.url) break;
+        target.muted = !target.muted;
+        target.view?.webContents.setAudioMuted(target.muted);
+        push();
+        break;
+      }
+      case "reader":
+        if (payload !== active) return { error: "Select the page again." };
+        return readPage(t);
+      case "session-preview":
+        return recovery?.previous || { tabs: [] };
+      case "session-enable":
+        if (!recovery || payload !== true || !recovery.enable(tabs, active, panes))
+          return { error: recovery?.error || "Session recovery requires Windows protected storage." };
+        push();
+        break;
+      case "session-disable":
+        recovery?.disable();
+        push();
+        break;
+      case "session-discard":
+      case "session-restore": {
+        const saved = recovery?.previous;
+        if (!saved || !recovery.enabled) break;
+        recovery.previous = null;
+        if (name === "session-restore") {
+          if (tabs.length === 1 && !t?.url && !t?.pinned) tabs = [];
+          const restored = saved.tabs.map(page => {
+            const tab = { ...page, id: require("node:crypto").randomUUID(), sleeping: true, loading: false };
+            resetPage(tab, tab.url);
+            return tab;
+          });
+          tabs.push(...restored);
+          tabs.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+          active = restored[saved.active].id;
+          panes = saved.panes.map(i => restored[i].id);
+          for (const item of restored) {
+            if (item.id === active || panes.includes(item.id)) wake(item);
+          }
+          layout();
+        }
+        push();
+        recovery.flush();
+        break;
+      }
       case "split":
+        wake(tabs.find(other => other.id === payload));
         panes =
           t?.view &&
           tabs.some(
@@ -615,6 +695,7 @@ function createWindow(privateMode = false) {
         if (active === payload)
           active = tabs[Math.min(i, tabs.length - 1)]?.id || "";
         if (!tabs.length) add();
+        wake(tabs.find(tab => tab.id === active));
         layout();
         push();
         break;
@@ -700,6 +781,8 @@ function createWindow(privateMode = false) {
           return { error: name === "spaces-save" ? "Could not save Spaces backup." : "Could not open a UTF-8 Markdown file." };
         } finally { spacesDialogOpen = false; }
       case "clear":
+        recovery?.disable();
+        if (recovery?.error) throw Error(recovery.error);
         await Promise.all([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache(), ses.clearHostResolverCache()]);
         count = 0;
         for (const tab of tabs) resetPage(tab, tab.url);
@@ -719,6 +802,7 @@ function createWindow(privateMode = false) {
   }
   win.loomAction = action;
   win.on("resize", layout);
+  win.on("close", () => { closing = true; recovery?.flush(); });
   win.on("closed", () => {
     clearTimeout(refresh);
     ses.removeListener("will-download", onDownload);

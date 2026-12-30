@@ -1,0 +1,75 @@
+.tab .tab-options {
+  order: 1;
+  margin-left: -7px;
+}
+.tab > button:not(.tab-options) { order: 2; margin-left: -8px; }
+.tab > svg { flex-shrink: 0; }
+.tab .tab-title { min-width: 0; }
+.tab.sleeping:not(.active) { color: var(--sub); }
+@media (hover: hover) and (min-width: 901px) {
+  .tab:not(:hover, :focus-within) .tab-options {
+    position: absolute;
+    pointer-events: none;
+    opacity: 0;
+  }
+}
+.page-identity, .session-review {
+  border-radius: 13px;
+  padding: 12px 14px;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+  margin: 0 0 10px;
+}
+.session-review summary { cursor: pointer; font-weight: 520; }
+.session-review .page-identity {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  margin: 10px 0 0;
+}
+.list-filters {
+  display: flex;
+  background: var(--bg);
+  border-radius: 11px;
+  padding: 3px;
+  margin: 12px 0;
+}
+.list-filter { flex: 1; font-size: 13px; color: var(--sub); }
+.list-filter[aria-pressed="true"] {
+  background: var(--panel);
+  box-shadow: 0 1px 3px #1d291314, 0 0 0 1px #00000007;
+  color: var(--ink);
+  font-weight: 550;
+}
+.modal .list-note { margin: 8px 4px 12px; }
+.reading-row { display: flex; align-items: center; border-top: 1px solid var(--line); }
+.reading-row .bookmark-link { min-width: 0; }
+.reading-row .list-action { color: var(--sub); }
+.reading-row .list-action[aria-pressed="true"] { background: var(--bg); color: var(--accent); }
+.reading-row .list-action svg { width: 16px; height: 16px; }
+.reader-panel {
+  width: min(760px, 100%);
+  padding: 0 clamp(24px, 5vw, 60px) 44px;
+  scrollbar-width: thin;
+}
+.reader-panel > header {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  padding: 16px 0 12px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--line);
+}
+.reader-panel #modal-title { font-size: 16px; letter-spacing: -.4px; }
+.reader-bar { display: flex; gap: 6px; align-items: center; margin: 20px 0; }
+.reader-bar small { flex: 1; overflow-wrap: anywhere; font-size: 13px; }
+.reader-size { background: var(--bg); min-width: 36px; }
+.reader-text { font-size: 19px; user-select: text; overflow-wrap: anywhere; }
+.reader-text[data-size="0"] { font-size: 16px; }
+.reader-text[data-size="2"] { font-size: 22px; }
+.reader-text[data-size="3"] { font-size: 26px; }
+.reader-text h1 { font-size: 1.85em; font-weight: 590; letter-spacing: -.046em; line-height: 1.14; }
+.reader-text h2 { font-size: 1.25em; margin: 1.6em 0 .6em; }
+.reader-text p { color: var(--ink); line-height: 1.74; white-space: pre-wrap; margin: 0 0 1.15em; }
+@media (max-width: 900px) {
+  .reading-row .list-action { min-width: 40px; min-height: 40px; }
+}

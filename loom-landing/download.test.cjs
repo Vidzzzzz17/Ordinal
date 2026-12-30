@@ -54,8 +54,8 @@ test("release manifests are channel-bound and reject unsafe names, sizes and par
   assert.throws(() => validateReleaseFile(f.manifest, "windows", preview), /invalid/);
   const stableAndroid = { android: { ...f.file, name: "Ordinal-Android-0.6.0.apk", parts: ["android-00.bin"] } };
   assert.equal(validateReleaseFile(stableAndroid, "android", base).name, "Ordinal-Android-0.6.0.apk");
-  const previewAndroid = {android: {...stableAndroid.android, name: "Ordinal-Workspace-Preview-Android-0.6.2.apk"}};
-  assert.equal(validateReleaseFile(previewAndroid, "android", preview).name, "Ordinal-Workspace-Preview-Android-0.6.2.apk");
+  const previewAndroid = {android: {...stableAndroid.android, name: "Ordinal-Workspace-Preview-Android-0.6.3.apk"}};
+  assert.equal(validateReleaseFile(previewAndroid, "android", preview).name, "Ordinal-Workspace-Preview-Android-0.6.3.apk");
   for (const invalid of [
     {name: "../anything.exe"}, {name: "Ordinal-Windows-0.6.0.apk"},
     {name: "Ordinal-Windows-0.5.9.exe"},

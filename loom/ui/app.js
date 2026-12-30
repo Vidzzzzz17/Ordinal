@@ -91,6 +91,7 @@ function render(s) {
     $("search").placeholder = searchMode === "ask" ? "Ask Ordinal" : s.searchProvider === "substrate" ? "Search Substrate or enter an address" : "Search the web or enter an address";
   }
   $("spaces").hidden = s.privateMode;
+  $("restore-window").hidden = s.privateMode || !s.recovery?.count;
   $("tab-count").textContent = s.tabs.length;
   $("mobile-tabs").textContent = s.tabs.length;
   $("shield").classList.toggle("paused", !s.blockEnabled);
@@ -122,16 +123,20 @@ function render(s) {
     );
     row.setAttribute("role", "button");
     row.tabIndex = 0;
-    row.title = tab.title;
+    row.title = [tab.title, tab.pinned && "Pinned", tab.muted && "Muted", tab.sleeping && "Loads when selected"].filter(Boolean).join(" · ");
+    row.classList.toggle("sleeping", !!tab.sleeping);
+    row.setAttribute("aria-haspopup", "dialog");
+    row.oncontextmenu = e => { e.preventDefault(); tabActions(tab.id); };
+    row.onauxclick = e => { if (e.button === 1 && e.target.closest("button") === null) call("closeTab", tab.id); };
     if (s.panes?.includes(tab.id)) row.classList.add("paired");
     row.setAttribute("aria-current", String(tab.id === s.active));
     const glyph = tab.loading
       ? icon("loader-circle")
-      : tab.url
-        ? icon("globe")
+      : tab.url || tab.pinned
+        ? icon(tab.pinned ? "pin" : tab.sleeping ? "moon" : "globe")
         : element("img");
     if (tab.loading) glyph.classList.add("spin");
-    else if (!tab.url) {
+    else if (!tab.url && !tab.pinned) {
       glyph.src = "mark.svg";
       glyph.alt = "";
     }
@@ -145,10 +150,17 @@ function render(s) {
       "x",
     );
     close.setAttribute("aria-label", "Close " + tab.title);
+    const options = button("", (e) => {
+      e.stopPropagation();
+      tabActions(tab.id);
+    }, "tab-options", "ellipsis");
+    options.setAttribute("aria-label", "Options for " + tab.title);
     row.append(
       glyph,
       element("span", tab.title || tab.url, "tab-title"),
+      ...(tab.muted ? [icon("muted")] : []),
       close,
+      options,
     );
     row.onclick = () => {
       drawer(false);
@@ -236,6 +248,7 @@ function closeModal() {
     return;
   }
   $("modal-backdrop").hidden = true;
+  if ($("modal-body").closest(".modal").classList.contains("reader-panel")) $("modal-body").replaceChildren();
   call("overlay", false);
   returnTo?.focus();
 }
@@ -245,6 +258,9 @@ function modal(title) {
   $("modal-backdrop").hidden = false;
   drawer(false);
   call("overlay", true);
+  const panel = $("modal-body").closest(".modal");
+  panel.classList.remove("reader-panel");
+  panel.scrollTop = 0;
   $("modal-title").textContent = title;
   $("modal-body").replaceChildren();
   $("modal-close").focus();
@@ -458,6 +474,7 @@ function settings() {
   if (!state.privateMode)
     body.append(
       button("Wallpaper", appearance, "side-link", "image"),
+      ...(state.recovery ? [button("Session recovery", sessionSettings, "side-link", "clock-3")] : []),
       button("Model connection", aiSettings, "side-link", "settings-2"),
       ...(window.loom && state.searchSupported ? [button("Search provider", searchSettings, "side-link", "search")] : []),
     );
@@ -471,9 +488,9 @@ function settings() {
     ),
   );
   const clear = button(
-    "Clear cookies and cache",
+    state.recovery?.enabled ? "Clear site data and saved session" : "Clear cookies and cache",
     () => {
-      clear.textContent = "Confirm clearing website data";
+      clear.textContent = state.recovery?.enabled ? "Confirm clearing data and turning off recovery" : "Confirm clearing website data";
       clear.onclick = async () => {
           clear.disabled = true;
           try {
@@ -538,6 +555,7 @@ try {
 }
 function showBookmarks() {
   const body = modal("Bookmarks");
+  if (!state.privateMode) body.append(button("Reading list", () => showReadingList(), "side-link", "book"));
   if (!state.bookmarks.length)
     body.append(
       companion("miso", "Miso reading"),
@@ -569,16 +587,19 @@ for (const id of ["back", "forward", "minimize", "maximize", "close"])
 for (const id of ["back", "forward"])
   $("mobile-" + id).onclick = () => call(id);
 $("new").onclick = $("mobile-new").onclick = newTab;
+$("restore-window").onclick = sessionSettings;
 $("mobile-tools").onclick = () => {
   const m = modal("Ordinal");
   m.append(
     button("Find or run", palette, "side-link", "search"),
     button("Tab Library", showTabLibrary, "side-link", "globe"),
+    button("Tab options", () => tabActions(), "side-link", "ellipsis"),
     button("Split view", splitPicker, "side-link", "panel-left"),
   );
   if (!state.privateMode)
     m.append(
       button("Bookmarks", showBookmarks, "side-link", "bookmark"),
+      button("Reading list", () => showReadingList(), "side-link", "book"),
       button("Private window", openPrivate, "side-link", "glasses"),
     );
   m.append(
@@ -658,6 +679,15 @@ window.loom?.onFind(result => {
 function shortcut(key) {
   if (!$("modal-backdrop").hidden) return;
   if (window.loom) {
+    if (key === "reader") return showReader();
+    if (key === "m") return call("mute", state.active);
+    if (key === "d" && !state.privateMode) return call("bookmark");
+    if (key === "read-later" && !state.privateMode) return showReadingList(activeTab());
+    if (/^[1-9]$/.test(key)) {
+      const tab = key === "9" ? state.tabs.at(-1) : state.tabs[Number(key) - 1];
+      if (tab) call("select", tab.id);
+      return;
+    }
     if (key === "f") return openFind();
     if (key === "n") return openPrivate();
     if (key === "r") return call("reload");
@@ -690,6 +720,14 @@ document.addEventListener("keydown", (e) => {
     else if (document.activeElement === $("address")) $("address").blur();
     else if (aiOpen) closeAI();
     return;
+  }
+  if (window.loom && (e.ctrlKey || e.metaKey) && !e.altKey) {
+    const key = e.key.toLowerCase();
+    if (/^[1-9md]$/.test(key) || (key === "r" && e.shiftKey)) {
+      e.preventDefault();
+      shortcut(key === "r" ? "reader" : key === "d" && e.shiftKey ? "read-later" : key);
+      return;
+    }
   }
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
     e.preventDefault();

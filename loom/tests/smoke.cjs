@@ -12,7 +12,7 @@ async function until(fn) {
 }
 module.exports = async ({ app, win, createWindow }) => {
   const report = [];
-  let aiBody, gpc, offline = true;
+  let aiBody, gpc, offline = true, backgroundVisits = 0;
   let ads = 0,
     normal = 0;
   const server = http.createServer(async (req, res) => {
@@ -22,6 +22,12 @@ module.exports = async ({ app, win, createWindow }) => {
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("Content-Type", "application/javascript");
       return res.end("void 0");
+    }
+    if (req.url === "/article" || req.url === "/partner" || req.url === "/background") {
+      if (req.url === "/background") backgroundVisits++;
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Content-Type", "text/html");
+      return res.end('<title>Field notes</title><article><h1>Field notes</h1><nav><p>Menu item</p></nav><p>First paragraph &lt;img src=x&gt;</p><h2>Flowers</h2><p>Spring</p></article>');
     }
     if (req.url === "/retry") {
       if (offline) return req.socket.destroy();
@@ -487,13 +493,72 @@ module.exports = async ({ app, win, createWindow }) => {
     0,
   );
   report.push("Blocker toggle and clearing cookies/cache pass.");
+  assert.equal((await priv.loomAction("session-enable", true)).error.includes("storage"), true);
+  assert.deepEqual((await priv.loomAction("session-preview")).tabs, []);
+  assert.equal(await priv.webContents.executeJavaScript("localStorage.getItem('ordinal-reading-v1')"), null);
+  const openPage = async (route, action = "new") => {
+    const url = new URL(route, fixture).href;
+    const id = (await win.loomAction(action, url)).active;
+    await until(async () => {
+      const view = win.contentView.children.find(v => v.webContents?.getURL() === url);
+      return view && !view.webContents.isLoading() && view.webContents.getTitle() === "Field notes";
+    });
+    return id;
+  };
+  const article = await openPage("/article", "navigate");
+  await shell("showReader()");
+  assert.equal(await shell("document.querySelector('.reader-text h1')?.textContent"), "Field notes");
+  assert.equal(await shell("document.querySelector('.reader-text img')"), null);
+  assert.equal(await shell("document.querySelector('.reader-text').innerText.includes('Menu item')"), false);
+  await shell("document.querySelector('.reader-size:last-child').click()");
+  assert.equal(await shell("document.querySelector('.reader-text').dataset.size"), "2");
+  await shell("closeModal();shortcut('read-later')");
+  assert.equal(await shell("document.querySelectorAll('.reading-row').length"), 1);
+  await shell("document.querySelector('.reading-row .list-action').click();closeModal()");
+  assert.equal(await shell("ReadingList.open(localStorage,false).list()[0].read"), true);
+  assert.equal(await priv.webContents.executeJavaScript("showReadingList(activeTab());localStorage.getItem('ordinal-reading-v1')"), null);
+  report.push("Reader displays text only, font controls work, and reading list stays out of private windows.");
+  const partner = await openPage("/partner");
+  await win.loomAction("pin", partner);
+  await win.loomAction("mute", article);
+  const background = await openPage("/background");
+  await win.loomAction("select", article);
+  await win.loomAction("split", partner);
+  const enabled = await win.loomAction("session-enable", true);
+  assert.ok(enabled.recovery?.enabled, enabled.error);
+  assert.equal(enabled.tabs[0].id, partner);
+  assert.ok(enabled.tabs.find(t => t.id === article).muted);
+  const before = backgroundVisits;
+  win.close();
+  await until(() => win.isDestroyed());
+  const next = createWindow();
+  await until(async () => (await next.loomAction("init")).tabs.length === 1);
+  const saved = await next.loomAction("session-preview");
+  assert.equal(saved.tabs.length, 3);
+  assert.equal(saved.tabs[0].pinned, true);
+  assert.equal(saved.tabs[saved.active].muted, true);
+  assert.equal(saved.panes.length, 2);
+  await next.loomAction("session-restore");
+  const recoveredState = await next.loomAction("init");
+  assert.equal(recoveredState.panes.length, 2);
+  const lazy = recoveredState.tabs.find(tab => tab.url.endsWith("/background"));
+  assert.ok(lazy.sleeping && lazy.id !== background);
+  assert.equal(backgroundVisits, before);
+  await until(() => next.contentView.children.some(v => v.webContents?.getURL().endsWith("/article") && v.webContents.isAudioMuted()));
+  assert.equal(await next.webContents.executeJavaScript("ReadingList.open(localStorage,false).list()[0].read"), true);
+  await next.loomAction("select", lazy.id);
+  await until(() => backgroundVisits > before);
+  await next.loomAction("clear");
+  assert.equal((await next.loomAction("init")).recovery.enabled, false);
+  assert.equal(fs.existsSync(path.join(app.getPath("userData"), "window-session.bin")), false);
+  report.push("Windows session recovery restores split panes, pin and audio settings and loads background pages on demand.");
   fs.writeFileSync(
     path.join(__dirname, "../test-results.json"),
     JSON.stringify({ status: "passed", checks: report }, null, 2),
   );
   console.log(report.join("\n"));
   priv.close();
-  win.close();
+  next.close();
   server.close();
   app.quit();
 };

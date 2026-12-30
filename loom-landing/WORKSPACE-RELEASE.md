@@ -1,4 +1,4 @@
-# Ordinal Workspace Preview 0.6.2: website release candidate
+# Ordinal Workspace Preview 0.6.3: website release candidate
 
 The public download cards link to the existing GitHub Releases. The separate /workspace-preview/ page uses the Windows and Android artifacts from this CI run. Staging checks their size and SHA-256 after reassembly over local HTTP. The public installer links are checked against the manifest only.
 
