@@ -27,7 +27,7 @@ Do not ask anyone to uninstall an earlier Ordinal build to try this one.
 
 ## Download-page reliability gate
 
-The stable download page and separate Workspace Preview page validate the
+The main page links directly to GitHub Releases. The Workspace Preview page validates the
 release channel, exact installer filename and version, manifest format,
 part count, each part's expected byte length, file magic, and final size
 and SHA-256 before exposing a saveable file. HTTP redirects are rejected

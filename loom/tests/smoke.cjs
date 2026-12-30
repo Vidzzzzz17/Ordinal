@@ -12,7 +12,7 @@ async function until(fn) {
 }
 module.exports = async ({ app, win, createWindow }) => {
   const report = [];
-  let aiBody, gpc;
+  let aiBody, gpc, offline = true;
   let ads = 0,
     normal = 0;
   const server = http.createServer(async (req, res) => {
@@ -22,6 +22,11 @@ module.exports = async ({ app, win, createWindow }) => {
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("Content-Type", "application/javascript");
       return res.end("void 0");
+    }
+    if (req.url === "/retry") {
+      if (offline) return req.socket.destroy();
+      res.setHeader("Content-Type", "text/html");
+      return res.end("<title>Connection restored</title><p>Online again</p>");
     }
     if (req.url === "/shield") {
       gpc = req.headers["sec-gpc"];
@@ -124,6 +129,15 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal((await win.loomAction("init")).protection.hits, 0);
   await choose("default", 7);
   assert.equal((await win.loomAction("init")).protection.overridden, false);
+  const retryURL = new URL("/retry", fixture).href;
+  await win.loomAction("navigate", retryURL);
+  await until(() => shell("!$('page-error').hidden"));
+  assert.equal(page.getURL() === retryURL || (await win.loomAction("init")).tabs.at(-1).url === retryURL, true);
+  offline = false;
+  await shell("$('retry-page').click()");
+  await until(async () => page.getTitle() === "Connection restored" && !page.isLoading());
+  assert.equal(await shell("$('page-error').hidden"), true);
+  report.push("Failed navigation shows a retry that reopens the same address.");
   await win.loomAction("closeTab", testTab);
   report.push(
     "Shield modes, live counts, same-site filtering, cosmetic hiding, reset and private isolation pass.",

@@ -225,6 +225,7 @@ function createWindow(privateMode = false) {
   }
   win.publishState = push;
   function layout() {
+    if (win.isDestroyed()) return;
     const [width, height] = win.getContentSize();
     const x = collapsed ? 8 : 232;
     const available =
@@ -327,7 +328,7 @@ function createWindow(privateMode = false) {
       };
       wc.on("did-navigate", location);
       wc.on("dom-ready", () => {
-        if (t.error) return;
+        if (t.error || !tabs.includes(t)) return;
         t.site = host(wc.getURL());
         const css = cosmeticStyles(prefs.get(t.site), t.site);
         if (css && t.site)
@@ -354,9 +355,14 @@ function createWindow(privateMode = false) {
         push();
       });
       wc.on("did-fail-load", (_, code, description, url, isMain) => {
-        if (isMain && code !== -3) {
-          t.error = description;
+        if (isMain && code !== -3 && tabs.includes(t) && !win.isDestroyed()) {
+          if (webURL(url)) {
+            t.url = url;
+            resetPage(t, url);
+          }
+          t.error = description || "Page unavailable";
           t.loading = false;
+          layout();
           push();
         }
       });
