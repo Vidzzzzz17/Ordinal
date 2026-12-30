@@ -8,8 +8,8 @@ const dist = path.join(site, "dist");
 const newFiles = path.join(dist, "workspace-preview/files");
 const oldFiles = require("./release-manifest.json");
 const exactNames = {
-  windows: "Ordinal-Workspace-Preview-Windows-0.6.1.exe",
-  android: "Ordinal-Workspace-Preview-Android-0.6.1.apk",
+  windows: "Ordinal-Workspace-Preview-Windows-0.6.2.exe",
+  android: "Ordinal-Workspace-Preview-Android-0.6.2.apk",
 };
 const limit = 8 * 1024 * 1024;
 const child = (script, env) =>
@@ -60,7 +60,7 @@ async function verify(parts) {
     const response = await fetch(base + "/workspace-preview/");
     assert.equal(response.status, 200);
     const html = await response.text();
-    for (const term of ["0.6.1", 'data-release="workspace"', "Debug-signed", "not signed", "does not copy its data"])
+    for (const term of ["0.6.2", 'data-release="workspace"', "Debug-signed", "not signed", "does not copy its data"])
       assert.ok(html.includes(term), "Missing release note: " + term);
     assert.match(await (await fetch(base + "/download/")).text(), /\/workspace-preview\//);
     const { assembleDownload } = await import("./dist/download-integrity.js");
@@ -70,6 +70,12 @@ async function verify(parts) {
       assert.deepEqual(await published.json(), expected);
       // Exercise the same verification path as an actual browser download.
       for (const [platform, info] of Object.entries(expected)) {
+        if (prefix === "/downloads/") {
+          assert.ok(info.url.startsWith("https://github.com/Vidzzzzz17/Ordinal/releases/download/"));
+          assert.ok(info.url.endsWith("/" + info.name));
+          assert.match(info.sha256, /^[a-f0-9]{64}$/);
+          continue;
+        }
         const { file, blob } = await assembleDownload({
           base: prefix, platform,
           signal: AbortSignal.timeout(120000),
@@ -89,7 +95,7 @@ async function bundle(source, output) {
   const parts = packageParts(source);
   const env = { ...process.env, ORDINAL_WORKSPACE_STAGE: "1" };
   child("generate.cjs", env);
-  // Preserve the exact existing 0.6.0 downloads or fail closed if they differ.
+  // Publish the existing GitHub release manifest separately from the preview.
   child("prepare-downloads.cjs", env);
   child("check.cjs", env);
   await verify(parts);

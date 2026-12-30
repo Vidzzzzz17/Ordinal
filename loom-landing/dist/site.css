@@ -1271,3 +1271,9 @@ nav a:first-child {
 }
 
 .app-list a[hidden] { display: none; }
+
+@media (min-width: 960px) {
+  .choices.platforms { grid-template-columns: repeat(3, 1fr); max-width: 1120px; }
+  .choices.platforms article { padding: 32px 24px; }
+  .choices.platforms h2 { font-size: 38px; }
+}

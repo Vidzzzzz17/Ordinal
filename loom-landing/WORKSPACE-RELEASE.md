@@ -1,10 +1,6 @@
-# Ordinal Workspace Preview 0.6.1: website release candidate
+# Ordinal Workspace Preview 0.6.2: website release candidate
 
-A private handoff, not a deployment. It contains the existing 0.6.0 site
-downloads unchanged and a separate /workspace-preview/ page. Both
-download channels are reassembled over local HTTP and matched to size and
-SHA-256. The candidate packages come from this exact CI run, not a
-rebuild by the web job. No credentials are in the static output.
+The public download cards link to the existing GitHub Releases. The separate /workspace-preview/ page uses the Windows and Android artifacts from this CI run. Staging checks their size and SHA-256 after reassembly over local HTTP. The public installer links are checked against the manifest only.
 
 ## Before website promotion
 

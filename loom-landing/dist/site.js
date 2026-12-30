@@ -118,22 +118,12 @@ if (one("#check")) {
       const manifest = await (
         await fetch("/downloads/manifest.json", { cache: "no-store" })
       ).json();
-      const parts = Object.values(manifest).flatMap((f) => f.parts);
-      const results = await Promise.all(
-        parts.map(
-          async (part) =>
-            (
-              await fetch("/downloads/" + part, {
-                method: "HEAD",
-                cache: "no-store",
-              })
-            ).ok,
-        ),
-      );
-      one("#health").textContent =
-        results.length && results.every(Boolean)
-          ? "All " + parts.length + " release files are reachable."
-          : "Some release files are unavailable.";
+      const valid = ["windows", "android", "macos"].every(platform => {
+        const file = manifest[platform];
+        return file?.url?.startsWith("https://github.com/Vidzzzzz17/Ordinal/releases/download/") &&
+          file.url.endsWith("/" + file.name) && /^[a-f0-9]{64}$/.test(file.sha256) && file.size > 0;
+      });
+      one("#health").textContent = valid ? "Installer links and checksums are listed for all three platforms." : "The installer manifest is incomplete.";
     } catch {
       one("#health").textContent = "Could not reach the release files.";
     } finally {

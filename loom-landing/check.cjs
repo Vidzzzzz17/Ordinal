@@ -10,6 +10,12 @@ for (const route of routes) {
   assert.match(html, /<meta property="og:site_name" content="Ordinal Browser">/);
   assert.match(html, /aria-label="Ordinal Browser home"/);
   assert.match(html, /<h1[ >]/);
+  if (route === "/download/") {
+    for (const file of Object.values(require("./release-manifest.json"))) {
+      assert.ok(file.url.startsWith("https://github.com/Vidzzzzz17/Ordinal/releases/download/"));
+      assert.ok(html.includes('href="' + file.url + '"'), "Missing installer " + file.name);
+    }
+  }
   if (route === "/apps/") {
     assert.equal((html.match(/viewBox="0 0 24 24" aria-hidden="true" focusable="false"/g) || []).length, 23);
     assert.equal((html.match(/src="\/app-marks\/granola.png"/g) || []).length, 3);

@@ -18,7 +18,7 @@ export PATH="$tools:$sdk/platform-tools:$PATH"
 "$tools/sdkmanager" --install 'emulator' 'platform-tools' "$image" 'build-tools;35.0.0'
 "$sdk/build-tools/35.0.0/apksigner" verify --verbose "$apk"
 "$sdk/build-tools/35.0.0/aapt" dump badging "$apk" >"$RUNNER_TEMP/ordinal-preview-badging.txt"
-grep -F "package: name='$package' versionCode='7' versionName='0.6.1-preview'" "$RUNNER_TEMP/ordinal-preview-badging.txt"
+grep -F "package: name='$package' versionCode='8' versionName='0.6.2-preview'" "$RUNNER_TEMP/ordinal-preview-badging.txt"
 grep -Fx "application-label:'Ordinal Workspace Preview'" "$RUNNER_TEMP/ordinal-preview-badging.txt"
 sha256sum "$apk"
 

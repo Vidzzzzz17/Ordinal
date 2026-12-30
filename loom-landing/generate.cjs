@@ -6,8 +6,9 @@ const routes = new Set();
 const appLogos = require("./app-logos.cjs");
 const siteName = "Ordinal Browser";
 const workspace = process.env.ORDINAL_WORKSPACE_STAGE === "1";
-const repo = "https://github.com/vidit5791/loom";
-const branch = repo + "/tree/loom/windows-android-0.2.0";
+const repo = "https://github.com/Vidzzzzz17/Ordinal";
+const branch = repo;
+const installers = require("./release-manifest.json");
 const link = (url, text, cls = "") =>
   '<a class="' + cls + '" href="' + url + '">' + text + "</a>";
 const cta = link(
@@ -34,6 +35,7 @@ const groups = {
     ["students", "Students"],
     ["plans", "Plans"],
     ["windows", "Windows"],
+    ["macos", "macOS"],
     ["android", "Android"],
     ["download", "Download"],
   ],
@@ -576,7 +578,7 @@ for (const [i, [v, title, desc, sub, copy, pic, body]] of releases.entries()) {
   page(issueUrl(v).slice(1, -1), title, issue, "journal");
   if (!i) page("release-notes/latest", title, issue, "journal");
 }
-const platforms = { windows: "Windows", android: "Android" };
+const platforms = { windows: "Windows", macos: "macOS", android: "Android" };
 function logEntry(row, os) {
   const [v, title, desc, sub, copy, , body] = row;
   return (
@@ -607,11 +609,11 @@ const logNav = ["", "windows", "android"]
     ),
   )
   .join("");
-for (const key of ["", ...Object.keys(platforms)]) {
+for (const key of ["", "windows", "android"]) {
   const route = "changelog" + (key ? "/" + key : "");
   const entries = releases
     .map((r) => {
-      const targets = key ? [key] : Object.keys(platforms);
+      const targets = key ? [key] : ["windows", "android"];
       return (
         logEntry(r, platforms[key] || "Windows + Android") +
         '<div class="links">' +
@@ -756,7 +758,7 @@ doc("trust", "Trust center", [
   ],
   [
     "Check a download",
-    "The download page compares the assembled file against the size and SHA-256 in its release manifest. The digest checks file consistency. The preview has no verified publisher signature. " +
+    "Downloads are hosted on GitHub Releases. Compare the published SHA-256 checksums before installing. These preview installers are unsigned. " +
       link("/downloads/manifest.json", "View checksums →"),
   ],
   [
@@ -818,18 +820,16 @@ function platformCard(key) {
   const name = platforms[key];
   return (
     '<article><span data-icon="' +
-    (key === "windows" ? "monitor" : "smartphone") +
+    (key === "android" ? "smartphone" : "monitor") +
     '"></span><h2>' +
     name +
     "</h2><p>" +
     (key === "windows"
-      ? "64-bit Windows · Portable EXE<br>Unsigned preview"
-      : "Android 9 or later · APK<br>Debug-signed preview") +
-    '</p><button data-icon="download" class="button" data-download="' +
-    key +
-    '">Download for ' +
-    name +
-    "</button>" +
+      ? "64-bit Windows · EXE installer<br>Unsigned preview"
+      : key === "macos"
+        ? "Universal macOS · DMG installer<br>Unsigned preview"
+        : "Android 9 or later · APK<br>Debug-signed preview") +
+    '</p>' + link(installers[key].url, 'Download for ' + name, "button") +
     link("/" + key + "/", "See " + name + " details →") +
     "</article>"
   );
@@ -837,33 +837,33 @@ function platformCard(key) {
 page(
   "download",
   "Download",
-  '<div class="fade"></div><section class="lead"><h1>Get Ordinal</h1><p>Free preview · Version 0.6.0</p></section><section class="choices wrap">' +
+  '<div class="fade"></div><section class="lead"><h1>Get Ordinal</h1><p>Free preview · Windows, macOS and Android</p></section><section class="choices platforms wrap">' +
     platformCard("windows") +
+    platformCard("macos") +
     platformCard("android") +
     "</section>" +
-    progress +
     (workspace
-      ? '<section class="article"><h2>Try Workspace Preview 0.6.1</h2><p>Try Spaces and tab comparison without replacing your existing Ordinal preview.</p>' +
+      ? '<section class="article"><h2>Try Workspace Preview 0.6.2</h2><p>Try Spaces and tab comparison without replacing your existing Ordinal preview.</p>' +
         link("/workspace-preview/", "See the test builds →") + '</section>'
       : "") +
-    '<section class="article"><h2>Before you install</h2><p>These are early builds. Updates are manual. Ask requires a separate Ollama server and model. Check the ' +
+    '<section class="article"><h2>Before you install</h2><p>These are unsigned preview installers. Windows and macOS may show operating-system security warnings. Updates are manual. Check the ' +
     link("/trust/", "release details") +
     " before installing.</p></section>",
 );
 if (workspace)
   page(
     "workspace-preview",
-    "Workspace Preview 0.6.1",
+    "Workspace Preview 0.6.2",
     '<div class="fade"></div><section class="lead"><h1>Ordinal Workspace Preview</h1>' +
-      '<p>0.6.1 · Optional test build for Windows and Android</p></section>' +
+      '<p>0.6.2 · Optional test build for Windows and Android</p></section>' +
       '<section class="choices wrap"><article><h2>Windows</h2><p>64-bit portable EXE. The publisher is not signed; Windows may warn you. Uses a separate browsing profile.</p>' +
       '<button class="button" data-download="windows">Download Windows preview</button></article>' +
       '<article><h2>Android</h2><p>Android 9 or later. Debug-signed APK with a separate app ID. It can sit alongside Ordinal 0.6.0 and does not copy its data.</p>' +
       '<button class="button" data-download="android">Download Android preview</button></article></section>' +
       progress.replace('id="download-progress"', 'id="download-progress" data-release="workspace"') +
-      '<section class="article"><h2>What to try</h2><p>Save pages in Spaces, search or rename collections, and export or restore a Markdown backup. Ask Ordinal lets you choose tabs for a comparison, then review the question before sending it to your configured Ollama server.</p>' +
+      '<section class="article"><h2>What to try</h2><p>On Windows, press Ctrl F to find text, or use Ctrl K to copy a clean link. The shield menu shows the filter update status. Standard and Aggressive filter cross-site cookie headers. Regular windows check easylist.to for updates. Save pages in Spaces and export or restore a Markdown backup. Ask Ordinal lets you choose tabs for a comparison, then review the question before sending it to your configured Ollama server.</p>' +
       '<p>Spaces store links and titles, not logins or browsing profiles. Imports do not open links or upload the file. Backups may contain private URLs; choose where you save them.</p>' +
-      '<h2>Before installing</h2><p>These are test packages, not a stable release or an in-place update. The Windows package opened on a clean runner. The Android package launched in an Android 15 emulator; phone and Android feature-flow tests are still pending. Updates are manual.</p>' +
+      '<h2>Before installing</h2><p>These are test packages, not a stable release or an in-place update. Check the build results before installing. Device testing is still in progress. Updates are manual.</p>' +
       link("/workspace-preview/files/manifest.json", "File sizes and SHA-256 checksums →") + " · " +
       link("/download/", "Keep using Ordinal 0.6.0 →") + "</section>",
   );
@@ -875,20 +875,15 @@ for (const [key, name] of Object.entries(platforms))
       name +
       "</h1><p>" +
       (key === "windows"
-        ? "64-bit portable app · Unsigned EXE"
-        : "Android 9 or later · Debug-signed APK") +
-      '</p><button data-icon="download" class="button" data-download="' +
-      key +
-      '">Download for ' +
-      name +
-      "</button>" +
-      progress +
-      '</section><section class="platform">' +
-      picture(key === "windows" ? "ordinal" : "phone", name) +
+        ? "64-bit Windows installer · Unsigned EXE"
+        : key === "macos" ? "Universal macOS installer · Unsigned DMG" : "Android 9 or later · Debug-signed APK") +
+      '</p>' + link(installers[key].url, 'Download for ' + name, "button") +
+        '</section><section class="platform">' +
+      picture(key === "android" ? "phone" : "ordinal", name) +
       "<p>" +
       (key === "windows"
-        ? "Launch the portable file to open the browser. Updates are manual."
-        : "Use the bottom bar to open tabs and the More menu to stack two pages. This preview does not download files from websites.") +
+        ? "Run the Windows installer to install Ordinal. Updates are manual."
+        : key === "macos" ? "Open the DMG and move Ordinal to Applications. Updates are manual." : "Download the preview APK for Android 9 or later. Updates are manual.") +
       "</p>" +
       link("/help/", "Installation help →") +
       "</section>",
@@ -979,8 +974,8 @@ page(
   "Download status",
   '<section class="lead">' +
     bird +
-    '<h1>Download status</h1><p id="health" role="status">Checking release files…</p><button class="button" id="check">Check again</button></section><section class="article"><p>This checks that your browser can reach the release manifest and all download parts. The download itself also verifies the full file digest. This check does not test your Ollama service.</p>' +
-    link("/download/", "Go to downloads →") +
+    '<h1>Download status</h1><p id="health" role="status">Checking release files…</p><button class="button" id="check">Check again</button></section><section class="article"><p>This checks the published installer manifest. You can check installer availability on GitHub Releases.</p>' +
+    link(repo + "/releases", "View GitHub Releases") + " · " + link("/download/", "Go to downloads →") +
     "</section>",
 );
 page(
