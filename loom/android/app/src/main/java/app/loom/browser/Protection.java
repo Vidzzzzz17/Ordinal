@@ -72,7 +72,7 @@ final class Protection {
         // Block only named ad endpoints during a top-level YouTube visit.
         if (path != null && youtubeHost(site) && youtubeHost(host) && youtubeAdPaths.matcher(path).matches())
             return true;
-        if (strict && path != null && paths.matcher(path).find()) return true;
+        if (path != null && paths.matcher(path).find() && (strict || (!site.isEmpty() && !key(host).equals(key(site))))) return true;
         for (String tail = host; ; tail = tail.substring(tail.indexOf('.')+1)) {
             if (hosts.contains(tail)) return strict || site.isEmpty() || !key(host).equals(key(site));
             if (!tail.contains(".")) return false;

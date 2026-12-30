@@ -62,10 +62,10 @@ function deniedHost(raw, site = "", mode = "standard") {
   const h = host(raw);
   if (!h) return "";
   const youtube = youtubeHost(site) && youtubeHost(h);
-  if (youtube || mode === "aggressive") {
+  if (youtube || site || mode === "aggressive") {
     const pathname = new URL(raw).pathname;
     if (youtube && youtubeAdPaths.test(pathname)) return h;
-    if (mode === "aggressive" && paths.test(pathname)) return h;
+    if (paths.test(pathname) && (mode === "aggressive" || (site && siteKey(h) !== siteKey(site)))) return h;
   }
   for (let d = h; d;) {
     if (list.has(d))

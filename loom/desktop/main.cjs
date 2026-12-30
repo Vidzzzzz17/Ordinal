@@ -236,7 +236,7 @@ function createWindow(privateMode = false) {
       if (t.view) {
         const right = paired && t.id === panes[1];
         t.view.setVisible(
-          (t.id === active || panes.includes(t.id)) && !overlay,
+          (t.id === active || panes.includes(t.id)) && !overlay && (paired || !t.error),
         );
         t.view.setBounds({
           x: right ? x + leftWidth + 6 : x,
@@ -308,10 +308,10 @@ function createWindow(privateMode = false) {
         return { action: "deny" };
       });
       wc.on("will-navigate", (e, url) => {
-        if (!webURL(url)) e.preventDefault();
+        if (!webURL(e.url || url)) e.preventDefault();
       });
       wc.on("will-redirect", (e, url) => {
-        if (!webURL(url)) e.preventDefault();
+        if (!webURL(e.url || url)) e.preventDefault();
       });
       wc.on("page-title-updated", (_, title) => {
         t.title = title;
@@ -322,10 +322,12 @@ function createWindow(privateMode = false) {
         if (host(t.url) !== t.site) resetPage(t, t.url);
         t.pageURL = t.url;
         t.error = "";
+        layout();
         push();
       };
       wc.on("did-navigate", location);
       wc.on("dom-ready", () => {
+        if (t.error) return;
         t.site = host(wc.getURL());
         const css = cosmeticStyles(prefs.get(t.site), t.site);
         if (css && t.site)
@@ -337,11 +339,18 @@ function createWindow(privateMode = false) {
           win.webContents.send("find-result", { id: t.id, nth: result.activeMatchOrdinal, total: result.matches });
       });
       wc.on("did-start-loading", () => {
+        t.error = "";
+        layout();
         t.loading = true;
         push();
       });
       wc.on("did-stop-loading", () => {
         t.loading = false;
+        const committed = webURL(wc.getURL());
+        if (!t.error && committed && committed !== t.url) {
+          t.url = committed;
+          resetPage(t, committed);
+        }
         push();
       });
       wc.on("did-fail-load", (_, code, description, url, isMain) => {
@@ -350,6 +359,13 @@ function createWindow(privateMode = false) {
           t.loading = false;
           push();
         }
+      });
+      wc.on("render-process-gone", () => {
+        if (win.isDestroyed() || !tabs.includes(t)) return;
+        t.loading = false;
+        t.error = "Tab stopped responding";
+        layout();
+        push();
       });
       wc.on("before-input-event", (e, input) => {
         const key = input.key.toLowerCase();
@@ -606,7 +622,8 @@ function createWindow(privateMode = false) {
           t.view.webContents.navigationHistory.goForward();
         break;
       case "reload":
-        t?.view?.webContents.reload();
+        if (t?.error && t.url) navigate(t, t.url);
+        else t?.view?.webContents.reload();
         break;
       case "stop":
         t?.view?.webContents.stop();
@@ -677,8 +694,7 @@ function createWindow(privateMode = false) {
           return { error: name === "spaces-save" ? "Could not save Spaces backup." : "Could not open a UTF-8 Markdown file." };
         } finally { spacesDialogOpen = false; }
       case "clear":
-        await ses.clearStorageData();
-        await ses.clearCache();
+        await Promise.all([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache(), ses.clearHostResolverCache()]);
         count = 0;
         for (const tab of tabs) resetPage(tab, tab.url);
         push();

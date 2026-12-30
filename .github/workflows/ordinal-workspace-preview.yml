@@ -12,7 +12,7 @@ permissions:
   contents: read
 concurrency:
   group: ordinal-workspace-preview-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   windows:
     runs-on: windows-2025
@@ -81,7 +81,7 @@ jobs:
       - name: Verify Android filter policy
         working-directory: loom
         run: |
-          javac -d "$RUNNER_TEMP/rules" android/app/src/main/java/app/loom/browser/Protection.java tests/ProtectionTest.java
+          javac -d "$RUNNER_TEMP/rules" android/app/src/main/java/app/loom/browser/{Protection,Navigation}.java tests/ProtectionTest.java
           java -ea -cp "$RUNNER_TEMP/rules" app.loom.browser.ProtectionTest
       - name: Build separately installable debug APK
         working-directory: loom/android

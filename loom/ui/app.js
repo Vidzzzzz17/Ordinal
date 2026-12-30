@@ -177,6 +177,9 @@ function render(s) {
   $("home").hidden = !!t?.url;
   $("website").hidden = !t?.url;
   $("loading-line").hidden = !t?.loading;
+  $("page-error").hidden = !t?.error || s.panes?.length === 2;
+  $("page-error-reason").textContent = t?.error || "";
+  if (findTab && (t?.loading || t?.error)) closeFind();
   $("mobile-back").disabled = $("back").disabled = !t?.canBack;
   $("mobile-forward").disabled = $("forward").disabled = !t?.canForward;
   updateIcon($("reload"), t?.loading ? "x" : "rotate-cw");
@@ -472,9 +475,15 @@ function settings() {
     () => {
       clear.textContent = "Confirm clearing website data";
       clear.onclick = async () => {
-        await call("clear");
-        closeModal();
-        toast("Website data cleared.");
+          clear.disabled = true;
+          try {
+            await call("clear");
+            closeModal();
+            if (window.loom) toast("Website data cleared.");
+          } catch {
+            clear.textContent = "Couldn’t clear all website data. Try again";
+            clear.disabled = false;
+          }
       };
     },
     "secondary",
@@ -577,6 +586,7 @@ $("mobile-tools").onclick = () => {
     button("Settings", settings, "side-link", "settings"),
   );
 };
+$("retry-page").onclick = () => call("reload");
 $("reload").onclick = () => call(activeTab()?.loading ? "stop" : "reload");
 $("address-form").onsubmit = (e) => {
   e.preventDefault();

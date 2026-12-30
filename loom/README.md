@@ -2,7 +2,13 @@
 
 A native browser for Windows and Android, with painted new tabs, an optional Ollama panel and private windows.
 
-## Use
+## Workspace Preview 0.6.2
+
+Run commands from the **loom** folder with Node 22.12 or later. Install dependencies with `npm ci`, run `npm test`, then use `npm start` for the Windows browser. For isolated desktop QA, run `npm start -- --smoke-test`. Build the separate Windows portable preview with `npm run dist:workspace-preview`. For Android, run `gradle -PordinalWorkspacePreview=true assembleDebug` inside **loom/android** using Gradle 8.9, JDK 17 and Android SDK 35.
+
+Windows shortcuts include Ctrl+F to search the current page, Enter and Shift+Enter to step through results, Ctrl+Tab and Ctrl+Shift+Tab to switch tabs, Ctrl+Shift+N for a private window and Ctrl+plus, Ctrl+minus or Ctrl+0 for zoom. Open Ctrl+K or the shield menu and choose **Copy clean link** to drop common campaign tags from a copy. Inspect the result before sharing. Signed and authentication links can still contain private information.
+
+## Earlier 0.6.0 builds
 
 Windows: open `release/Ordinal-Windows-0.6.0.exe` when the build is available. It is a portable, unsigned early preview.
 
@@ -30,12 +36,14 @@ Open the shield on a new tab to change the default. On a website, choose a mode 
 
 - Standard blocks known third-party advertising and tracking requests and hides common ad frames. Standard and Aggressive both block selected first-party YouTube ad requests; sponsored video playback is not guaranteed to be ad-free. Aggressive also checks first-party domains and common ad paths and hides more ad slots. Off disables these filters. Direct navigation remains available.
 - Regular choices store exact hostnames on the device until reset. Private windows start on Standard and discard choices when closed. Per-page totals and the first 30 blocked domains stay in memory. Counts measure blocked requests, not the number of ads.
-- The browser reads the lists locally. New versions ship with the app. To refresh before a build, run `node scripts/refresh-filters.cjs` and re-run tests. Review new data and terms before distribution.
+- Windows sends Sec-GPC on web requests. When protection is enabled it filters cross-site Cookie and Set-Cookie headers on requests associated with a tab, and reduces cross-site referrers. This does not isolate every storage API. Android disables third-party cookies independently of the shield setting.
+- The Windows browser also downloads EasyList and EasyPrivacy from easylist.to on first regular startup and checks for updates daily. The host receives a network request, including the connecting IP. The filter worker sends no page addresses or cookies. The Ghostery engine evaluates network rules locally. The last successful update stays cached. Private windows share the loaded rules without starting updates. Inspect status or retry under **Ads & trackers → About these filters**.
+- The bundled domain and cosmetic rules work offline on both platforms. To refresh before a build, run `node scripts/refresh-filters.cjs` and re-run tests. Review new data and terms before distribution.
 - [HaGeZi Multi Light](https://github.com/hagezi/dns-blocklists) is bundled unmodified as shared/filters/light.txt under GPL v3, with the license in LICENSE-HaGeZi.txt. Ordinal reads hostname rules only. The [Public Suffix List](https://publicsuffix.org/list/public_suffix_list.dat) is bundled unchanged under MPL 2.0. These datasets retain their own licenses.
 
 ## Current limits
 
-This is version 0.6.0, an early browser preview. It does not yet include sync, extensions, password management, default-browser integration, session restore, or automatic updates. Some ads, including embedded video promotions, can still appear. Aggressive filtering can break websites.
+This is an early browser preview. It does not yet include sync, extensions, password management, default-browser integration, session restore, or automatic updates. Some ads, including embedded video promotions, can still appear. Aggressive filtering can break websites.
 
 ## Open-source AI
 
@@ -43,7 +51,7 @@ Use **Ask** in the toolbar. Ordinal discovers installed models on your Ollama se
 
 Ordinal supports the Ollama `/api/tags` and `/api/chat` endpoints directly, without a cloud API key. The default address is `http://127.0.0.1:11434`. On Android, this refers to the phone, not your PC. To use a PC-hosted model on your phone, configure a secure HTTPS Ollama endpoint that the phone can reach. Local Android runtimes and the emulator loopback `10.0.2.2` are also supported. Remote HTTP endpoints, URL credentials and redirects are rejected. The current client does not support authenticated remote endpoints.
 
-Messages are held in window memory and are not saved by Ordinal. Model-server logging and retention are controlled by that server. Page text is shared only when you select **Include current page text** or **Attach tabs**. Attachments stay selected across questions until removed or cleared. Each question can include up to three tabs with 5,500 characters per tab. AI is disabled in private sessions in this version. Answers are shown as plain text, and the AI cannot execute browser commands. It may make mistakes.
+Messages are held in window memory and are not saved by Ordinal. Model-server logging and retention are controlled by that server. Page text is shared only when you select **Include current page text** or **Attach tabs**. Selected attachments are cleared after sending. Each question can include up to three tabs with 5,500 characters per tab. AI is disabled in private sessions in this version. Answers are shown as plain text, and the AI cannot execute browser commands. It may make mistakes.
 
 Private mode is local session isolation, not anonymity or a VPN. Websites and network providers can still observe connections. Android private storage is cleaned on the next private launch if the process is interrupted, so it should not be treated as forensic erasure. Both apps need further device testing and security review before everyday sensitive use. Android requires HTTPS sites in this version. Some sites may restrict embedded browsers, sign-in, or DRM media.
 

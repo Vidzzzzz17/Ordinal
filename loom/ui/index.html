@@ -204,6 +204,12 @@
           ><button id="unsplit" title="Exit split" data-icon="x"></button>
         </div>
         <div id="loading-line" hidden></div>
+        <div id="page-error" hidden role="alert">
+          <img src="mark.svg" width="40" height="40" alt="" />
+          <h2>This page couldn’t load</h2>
+          <p id="page-error-reason"></p>
+          <button id="retry-page" class="secondary" data-icon="rotate-cw">Try again</button>
+        </div>
       </section>
       <nav class="mobile" aria-label="Browser">
         <button id="mobile-back" title="Go back" data-icon="arrow-left"></button

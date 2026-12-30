@@ -12,7 +12,7 @@ async function until(fn) {
 }
 module.exports = async ({ app, win, createWindow }) => {
   const report = [];
-  let aiBody;
+  let aiBody, gpc;
   let ads = 0,
     normal = 0;
   const server = http.createServer(async (req, res) => {
@@ -24,6 +24,7 @@ module.exports = async ({ app, win, createWindow }) => {
       return res.end("void 0");
     }
     if (req.url === "/shield") {
+      gpc = req.headers["sec-gpc"];
       res.setHeader("Content-Type", "text/html");
       return res.end(
         '<title>Shield test</title><div class="adsbygoogle">ad</div><div class="ad-slot">ad</div><article>Story</article><script src="/ads/banner.js"></script><script src="/content.js"></script>',
@@ -76,6 +77,14 @@ module.exports = async ({ app, win, createWindow }) => {
     await loaded(n);
   };
   await loaded(1);
+  assert.equal(gpc, "1");
+  await shell("shortcut('f'); $('find-text').value = 'Story'; findMatch(false)");
+  await until(() => shell("$('find-count').textContent === '1 / 1'"));
+  await shell("closeFind()");
+  assert.equal(await shell("$('address-form').hidden"), false);
+  assert.equal((await win.loomAction("zoom", 1)).percent, 110);
+  assert.equal((await win.loomAction("zoom", 0)).percent, 100);
+  report.push("Global Privacy Control, find in page and zoom pass.");
   await win.loomAction("blocking", { site: "127.0.0.1", mode: "default" });
   await loaded(2);
   assert.equal(await visible(".adsbygoogle"), false);

@@ -7,6 +7,15 @@ public class ProtectionTest {
     public static void main(String[] args) throws Exception {
         Protection rules = new Protection(name -> new FileInputStream("shared/filters/" + name),
             Collections.singleton("doubleclick.net"));
+        assert Navigation.destination("example.com?key=value").equals("https://example.com?key=value");
+        assert Navigation.destination("localhost:8443/path").equals("https://localhost:8443/path");
+        assert Navigation.destination("[::1]:4000").equals("https://[::1]:4000");
+        assert Navigation.destination("example.org:99999").isEmpty();
+        assert Navigation.destination("https://a:b@site.example").isEmpty();
+        assert Navigation.destination("file:///private").isEmpty();
+        assert Navigation.destination("test query").endsWith("test+query");
+        assert rules.blocks("cdn.example.org", "/ads/banner.js", "news.example.com", "standard");
+        assert !rules.blocks("cdn.example.org", "/ads/banner.js", "news.example.org", "standard");
         assert rules.size() > 90000;
         assert rules.key("a.shop.co.uk").equals("shop.co.uk");
         assert rules.key("a.user.github.io").equals("user.github.io");

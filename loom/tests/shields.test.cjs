@@ -55,6 +55,8 @@ test("real network engine honors resource types, exceptions, per-site modes and 
   const decision = (url, mode = "standard", type = "script") =>
     rules.blocked(url, "https://news.example/", "news.example", mode, type);
   assert.ok(decision("https://ad.doubleclick.net/track"));
+  assert.equal(decision("https://cdn.other.org/ads/banner.js"), "cdn.other.org");
+  assert.equal(decision("https://cdn.news.example/ads/banner.js"), "");
   rules.engine = compile([
     "||stats.example^$script,third-party", "@@||stats.example/good.js$domain=news.example",
     "||news.example/sponsor.js$script", "||meter.example^$xmlhttprequest",

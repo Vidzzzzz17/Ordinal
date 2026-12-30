@@ -1,0 +1,43 @@
+package app.loom.browser;
+
+import java.net.IDN;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+final class Navigation {
+    private static final Pattern ADDRESS = Pattern.compile(
+        "(?i)(?:localhost|(?:[\\p{L}\\p{N}_-]+\\.)+[\\p{L}\\p{N}_-]+\\.?|\\[[a-f0-9:.]+\\])(?::\\d+)?");
+
+    static String webURL(String text) {
+        if (text.indexOf('\\') >= 0 || text.matches("(?s).*\\p{Cntrl}.*")) return "";
+        try {
+            URI uri = new URI(text.replace(" ", "%20"));
+            String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+            if (!scheme.equals("https") && !scheme.equals("http")) return "";
+            String authority = uri.getRawAuthority();
+            if (authority == null || authority.contains("@") || authority.contains("%")) return "";
+            int colon = authority.lastIndexOf(':');
+            String ascii = authority.startsWith("[") ? authority : colon < 0 ? IDN.toASCII(authority)
+                : IDN.toASCII(authority.substring(0, colon)) + authority.substring(colon);
+            String normalized = scheme + "://" + ascii + uri.getRawPath()
+                + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery())
+                + (uri.getRawFragment() == null ? "" : "#" + uri.getRawFragment());
+            URI checked = new URI(normalized).parseServerAuthority();
+            if (checked.getHost() == null || checked.getPort() > 65535) return "";
+            return checked.toASCIIString();
+        } catch (Exception invalid) { return ""; }
+    }
+
+    static String destination(String input) {
+        String text = input.trim();
+        if (text.isEmpty()) return "";
+        if (text.matches("(?is)^https?://.*")) return webURL(text);
+        String authority = text.split("[/?#]", 2)[0];
+        if (ADDRESS.matcher(authority).matches()) return webURL("https://" + text);
+        if (text.matches("(?is)^(?:[a-z][a-z0-9+.-]*:|\\[[^\\]]*:|[^\\s/]+:[^\\s/]*@|[^\\s/]+\\.[^\\s/]+:|//).*")) return "";
+        try { return "https://duckduckgo.com/?q=" + URLEncoder.encode(text, "UTF-8"); }
+        catch (Exception invalid) { return ""; }
+    }
+}

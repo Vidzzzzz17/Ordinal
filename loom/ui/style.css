@@ -363,6 +363,17 @@ kbd {
   background: white;
   border-radius: 16px;
 }
+#page-error {
+  display: grid;
+  height: 100%;
+  place-content: center;
+  justify-items: center;
+  padding: 24px;
+  background: var(--panel);
+  text-align: center;
+}
+#page-error h2 { font-size: 22px; letter-spacing: -.04em; margin: 16px 0 4px; }
+#page-error p { color: var(--sub); max-width: 42ch; overflow-wrap: anywhere; margin: 0 0 20px; }
 #loading-line {
   position: absolute;
   top: 0;
