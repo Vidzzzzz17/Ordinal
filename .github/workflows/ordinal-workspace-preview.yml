@@ -1,5 +1,7 @@
 name: Ordinal workspace preview
 on:
+  push:
+    branches: [fix/ordinal-shields]
   pull_request:
     branches: ['loom/windows-android-0.2.0', 'feature/ordinal-spaces-and-ask']
     paths:
@@ -9,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ordinal-workspace-preview-${{ github.event.pull_request.number }}
+  group: ordinal-workspace-preview-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   windows:
@@ -76,6 +78,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Verify Android filter policy
+        working-directory: loom
+        run: |
+          javac -d "$RUNNER_TEMP/rules" android/app/src/main/java/app/loom/browser/Protection.java tests/ProtectionTest.java
+          java -ea -cp "$RUNNER_TEMP/rules" app.loom.browser.ProtectionTest
       - name: Build separately installable debug APK
         working-directory: loom/android
         run: |

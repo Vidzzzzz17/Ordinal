@@ -13,7 +13,7 @@
     "dist:workspace-preview": "electron-builder --win portable --config desktop/workspace-preview.config.cjs"
   },
   "devDependencies": {
-    "electron": "45.7.0",
+    "electron": "45.8.2",
     "electron-builder": "^26.0.12"
   },
   "build": {
@@ -36,5 +36,8 @@
     "portable": {
       "artifactName": "Ordinal-Windows-${version}.exe"
     }
+  },
+  "dependencies": {
+    "@ghostery/adblocker": "2.20.3"
   }
 }
