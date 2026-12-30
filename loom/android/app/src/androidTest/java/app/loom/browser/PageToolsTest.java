@@ -30,7 +30,7 @@ public final class PageToolsTest extends InstrumentationTestCase {
             if ("true".equals(js(code))) return;
             Thread.sleep(150);
         }
-        fail(code + " failed. Find count " + js("$('find-count').textContent"));
+        fail(code + " failed. Controls " + js("[$('find-count').textContent,$('modal-title').textContent,$('modal-body').innerText.slice(0,300)]"));
     }
 
     public void testFindAndPreviewCleanAddress() throws Exception {
@@ -52,14 +52,17 @@ public final class PageToolsTest extends InstrumentationTestCase {
                     page.setWebViewClient(new WebViewClient() {
                         @Override public void onPageFinished(WebView view, String address) { loaded.complete(true); }
                     });
-                    page.loadDataWithBaseURL(url,"<p>Orchid</p><p>Orchid</p>","text/html","UTF-8",null);
+                    page.loadDataWithBaseURL(url,"<p>Orchid</p><p>Orchid</p>","text/html","UTF-8",url);
                 } catch (Exception e) { loaded.completeExceptionally(e); }
             });
             assertTrue(loaded.get(15,TimeUnit.SECONDS));
             js("call('overlay',false);call('init')");
             waitFor("activeTab().url.includes('utm_source')");
-            js("$('mobile-tools').click(); Array.from($('modal-body').querySelectorAll('button')).find(b=>b.textContent==='Find in page').click()");
+            js("$('mobile-tools').click()");
+            assertEquals("true",js("Array.from($('modal-body').querySelectorAll('button')).some(b=>b.textContent.trim()==='Find in page')"));
+            js("Array.from($('modal-body').querySelectorAll('button')).find(b=>b.textContent.trim()==='Find in page').click()");
             waitFor("!$('find-form').hidden");
+            getInstrumentation().waitForIdleSync();
             js("$('find-text').value='Orchid';findMatch(false)");
             waitFor("$('find-count').textContent==='1 / 2'");
             js("findMatch(true)");
