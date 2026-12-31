@@ -24,3 +24,12 @@ test("corrupt manifest never overwrites or blocks legacy profile access",t=>{
  const root=fixture(t),f=path.join(root,"ordinal-profiles.json");fs.writeFileSync(f,"bad JSON");
  const p=openProfiles(root);assert.throws(()=>p.list());assert.throws(()=>p.create("Test"));assert.equal(fs.readFileSync(f,"utf8"),"bad JSON");assert.equal(p.location("default").directory,root);
 });
+
+test("renaming preserves profile identifier, partition, and stored data",t=>{
+ const root=fixture(t),p=openProfiles(root),a=p.create("Studio"),loc=p.location(a.id);
+ fs.writeFileSync(path.join(loc.directory,"notes.txt"),"original");
+ const changed=p.rename(a.id,"Studio Research");
+ assert.equal(changed.id,a.id);assert.equal(p.lookup(a.id).name,"Studio Research");
+ assert.deepEqual(p.location(a.id),loc);assert.equal(fs.readFileSync(path.join(loc.directory,"notes.txt"),"utf8"),"original");
+ assert.throws(()=>p.rename(a.id,"Personal"));assert.throws(()=>p.rename("default","Other"));
+});

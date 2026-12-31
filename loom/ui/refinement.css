@@ -104,3 +104,15 @@ body[data-platform="android"] .shortcut-help-row kbd {display:inline-flex}
   .side-bottom {margin-top:24px}
   #pip img {width:43px}
 }
+
+#downloads-toolbar {position:relative}
+#download-count {position:absolute;right:-2px;top:-1px;font-size:10px;line-height:15px;min-width:15px;border-radius:8px;background:var(--accent);color:#fff;font-weight:650}
+.downloads-list {display:grid;gap:9px;margin:12px 0}
+.download-card {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:13px}
+.download-heading {display:grid;gap:3px;min-width:0}
+.download-heading strong {overflow-wrap:anywhere;font-weight:600;font-size:13px}
+.download-heading small {overflow-wrap:anywhere;margin:0;font-size:11px}
+.download-status {color:var(--sub);font-size:11px;font-weight:550;text-align:right}
+.download-card progress {width:100%;height:7px;grid-column:1/-1;accent-color:var(--accent)}
+.download-card .transfer-actions {grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.download-card .side-link {font-size:12px;height:29px}

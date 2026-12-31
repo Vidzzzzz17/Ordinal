@@ -194,6 +194,10 @@ function render(s) {
   $("profile-switch").hidden=!s.profilesSupported||s.privateMode;
   $("profile-name-chip").textContent=s.profile?.name||"";
   $("profile-switch").title=s.profile?.name?"Switch browser profile: "+s.profile.name:"Browser profiles";
+  $("downloads-toolbar").hidden=!window.loom||s.privateMode;
+  $("download-count").hidden=!s.downloads?.active;
+  $("download-count").textContent=s.downloads?.active||"";
+  downloadRefresh?.();
   if (s.privateMode) document.body.dataset.art = "meadow";
   document.body.dataset.platform = s.platform || "preview";
   document.body.classList.toggle("private", s.privateMode);
@@ -339,6 +343,7 @@ function closeModal() {
     return;
   }
   discardCaptureReview();
+  downloadRefresh=null;
   bookmarkRefresh = null;
   if (isAndroid) window.ordinalLinkReady = () => {};
   $("modal-backdrop").hidden = true;
@@ -352,6 +357,7 @@ function closeModal() {
 }
 function modal(title) {
   discardCaptureReview();
+  downloadRefresh=null;
   bookmarkRefresh = null;
   closeFind();
   if ($("modal-backdrop").hidden) returnTo = document.activeElement;
@@ -681,7 +687,7 @@ function keyboardHelp(){
   const shortcuts=window.loom?[
     ["Address bar","Ctrl L"],["New tab","Ctrl T"],["Close tab","Ctrl W"],["Find or run","Ctrl K"],
     ["Tab switcher","Ctrl Shift E"],["Reopen closed tab","Ctrl Shift T"],["Find in page","Ctrl F"],
-    ["Back","Alt ←"],["Forward","Alt →"],["History (this window)","Ctrl H"],
+    ["Back","Alt ←"],["Forward","Alt →"],["History (this window)","Ctrl H"],["Downloads","Ctrl Shift J"],
     ["Bookmark page","Ctrl D"],["Reader view","Ctrl Shift R"],["Ask Ordinal","Ctrl J"],
   ]:[["New tab","+"],["Open tabs","Tabs"],["Settings and tools","More options"],["Search","Address bar"]];
   for(const [name,key] of shortcuts){
@@ -841,6 +847,7 @@ $("new").onclick = $("mobile-new").onclick = newTab;
 $("restore-window").onclick = sessionSettings;
 $("organize").onclick = () => organizeTabs();
 $("profile-switch").onclick=profilePicker;
+$("downloads-toolbar").onclick=downloadsPanel;
 $("mobile-tools").onclick = () => {
   const m = modal("Ordinal");
   m.append(
@@ -848,7 +855,7 @@ $("mobile-tools").onclick = () => {
     ...(window.loom || isAndroid ? [button("Search with another engine", () => searchOnce(), "side-link", "search")] : []),
     ...(!state.privateMode && (window.loom || isAndroid) ? [button("Open a batch of links", linkBasket, "side-link", "globe")] : []),
     button("Tab switcher", () => showRecent(), "side-link", "clock-3"),
-    ...(window.loom ? [button("History", showHistory, "side-link", "clock-3")] : []),
+    ...(window.loom ? [button("History", showHistory, "side-link", "clock-3"),...(!state.privateMode?[button("Downloads",downloadsPanel,"side-link","download")]:[])] : []),
     button("Vertical tabs", () => organizeTabs(), "side-link", "panels-top-left"),
     button("Tab Library", showTabLibrary, "side-link", "globe"),
     ...(activeTab()?.url && (window.loom || isAndroid) ? [button("Find in page", openFind, "side-link", "search")] : []),
@@ -950,6 +957,7 @@ function shortcut(key) {
   if (!$("modal-backdrop").hidden) return;
   if (window.loom) {
     if (key === "history") return showHistory();
+    if (key === "downloads") return downloadsPanel();
     if(key==="capture-page")return capturePageReview();
     if (key==="back"||key==="forward") return call(key);
     if (key === "reader") return showReader();
@@ -1002,6 +1010,7 @@ document.addEventListener("keydown", (e) => {
   if(window.loom && (e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==="h"){
     e.preventDefault();shortcut("history");return;
   }
+  if(window.loom&&(e.ctrlKey||e.metaKey)&&e.shiftKey&&!e.altKey&&e.key.toLowerCase()==="j"){e.preventDefault();shortcut("downloads");return;}
   if (window.loom && (e.ctrlKey || e.metaKey) && !e.altKey) {
     const key = e.key.toLowerCase();
     if(e.shiftKey && (key==="e" || key===" ")) { e.preventDefault();shortcut(key==="e"?"recent":"jump");return; }

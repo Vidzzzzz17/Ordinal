@@ -29,6 +29,20 @@ module.exports = async ({ app, win, createWindow }) => {
       res.setHeader("Content-Type", "text/html");
       return res.end('<title>Field notes</title><article><h1>Field notes</h1><nav><p>Menu item</p></nav><p>First paragraph &lt;img src=x&gt;</p><h2>Flowers</h2><p>Spring</p></article>');
     }
+    if(req.url==="/downloads-fixture"){
+      res.setHeader("Content-Type","text/html");return res.end('<title>Downloads fixture</title><a id="download-file" href="/download-file" download>Download fixture</a><a id="slow-file" href="/slow-file" download>Slow fixture</a>');
+    }
+    if(req.url==="/download-file"){
+      const payload=Buffer.from("Ordinal download fixture\n","utf8");
+      res.writeHead(200,{"Content-Type":"application/octet-stream","Content-Disposition":"attachment; filename=ordinal-fixture.bin","Content-Length":payload.length});
+      return res.end(payload);
+    }
+    if(req.url==="/slow-file"){
+      res.writeHead(200,{"Content-Type":"application/octet-stream","Content-Disposition":"attachment; filename=ordinal-slow.bin","Content-Length":65536});
+      res.write(Buffer.alloc(1024,7));let written=1024;
+      const task=setInterval(()=>{if(written<65536){res.write(Buffer.alloc(1024,7));written+=1024;}if(written===65536){clearInterval(task);res.end();}},500);
+      res.on("close",()=>clearInterval(task));return;
+    }
     if (req.url === "/batch-second") batchVisits++;
     if (req.url === "/retry") {
       if (offline) return req.socket.destroy();
@@ -958,12 +972,17 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.ok((await priv.loomAction("profiles-list")).error);
   assert.ok((await priv.loomAction("profile-create","No")).error);
   assert.ok((await studio.loomAction("profile-open","../escape")).error);
+  await studioShell("profilePicker()");
+  await until(()=>studioShell("!!$('profile-rename-name')"));
+  await studioShell("$('profile-rename-name').value='Studio Research';$('profile-rename').click()");
+  await until(()=>studioShell("state.profile?.name==='Studio Research'"));
+  assert.equal((await studio.loomAction("init")).profile.id,profileId);
   studio.close();await until(()=>studio.isDestroyed());
   studio=createWindow(false,profileId);
   await until(async()=>(await studio.loomAction("init")).tabs.length===1);
   assert.equal((await studio.loomAction("init")).bookmarks.length,1);
   assert.equal((await studio.loomAction("init")).searchProvider,studioEngine);
-  await until(()=>studioShell("state.profile?.name==='Studio'"));
+  await until(()=>studioShell("state.profile?.name==='Studio Research'"));
   assert.equal(await studioShell("localStorage.getItem('profile-isolation-fixture')"),"studio");
   await studio.loomAction("navigate",batchBase+"/partner");
   await until(()=>studioShell("activeTab().url.endsWith('/partner')&&!activeTab().loading"));
@@ -974,6 +993,40 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(await nextShell("localStorage.getItem('profile-isolation-fixture')"),"personal");
   studio.close();
   report.push("Separate named profile with real cookie, site storage, shell storage and bookmark persistence, engine isolation, private denial and scoped clearing passed.");
+
+  // Real Chromium download with a fixture-controlled save path, then a live cancel.
+  const downloadDir=fs.mkdtempSync(path.join(app.getPath("temp"),"ordinal-download-fixture-"));
+  await next.loomAction("new",batchBase+"/downloads-fixture");
+  await until(()=>nextShell("activeTab().url.endsWith('/downloads-fixture')&&!activeTab().loading"));
+  const downloadView=()=>next.contentView.children.find(v=>v.webContents!==next.webContents&&v.getVisible()&&v.webContents.getURL().endsWith("/downloads-fixture"));
+  await until(()=>!!downloadView());
+  const dlSession=downloadView().webContents.session;
+  const fixtureSave=(_,item)=>item.setSavePath(path.join(downloadDir,item.getFilename()));
+  dlSession.on("will-download",fixtureSave);
+  await downloadView().webContents.executeJavaScript("document.querySelector('#download-file').click()");
+  await until(async()=>(await next.loomAction("downloads-list")).items.some(d=>d.status==="completed"&&d.name==="ordinal-fixture.bin"));
+  assert.equal(fs.readFileSync(path.join(downloadDir,"ordinal-fixture.bin"),"utf8"),"Ordinal download fixture\n");
+  await until(()=>!!downloadView());
+  downloadView().webContents.focus();
+  downloadView().webContents.sendInputEvent({type:"keyDown",keyCode:"J",modifiers:["control","shift"]});
+  await until(()=>nextShell("$('modal-title').textContent==='Downloads' && $('modal-body').innerText.includes('ordinal-fixture.bin') && $('modal-body').innerText.includes('Complete')"));
+  await nextShell("closeModal()");
+  await until(()=>!!downloadView());
+  await downloadView().webContents.executeJavaScript("document.querySelector('#slow-file').click()");
+  await until(async()=>(await next.loomAction("downloads-list")).items.some(d=>d.name==="ordinal-slow.bin"&&d.status==="progressing"));
+  await nextShell("$('downloads-toolbar').click()");
+  await until(()=>nextShell("$('modal-body').innerText.includes('ordinal-slow.bin') && [...document.querySelectorAll('#downloads-list button')].some(x=>x.textContent==='Cancel')"));
+  assert.equal(await nextShell("$('download-count').hidden"),false);
+  await nextShell("[...document.querySelectorAll('#downloads-list button')].find(x=>x.textContent==='Cancel').click()");
+  await until(async()=>(await next.loomAction("downloads-list")).items.some(d=>d.name==="ordinal-slow.bin"&&d.status==="cancelled"));
+  await nextShell("[...$('modal-body').querySelectorAll('button')].find(x=>x.textContent==='Clear completed records').click()");
+  await until(async()=>(await next.loomAction("downloads-list")).items.length===0);
+  assert.equal(fs.readFileSync(path.join(downloadDir,"ordinal-fixture.bin"),"utf8"),"Ordinal download fixture\n");
+  assert.ok((await priv.loomAction("downloads-list")).error);
+  assert.ok((await next.loomAction("download-reveal","forged")).error);
+  dlSession.removeListener("will-download",fixtureSave);
+  fs.rmSync(downloadDir,{recursive:true,force:true});
+  report.push("Native Chromium download completion, direct keyboard dashboard, live cancellation, private denial and record-only clearing passed.");
 
   fs.writeFileSync(
     path.join(__dirname, "../test-results.json"),

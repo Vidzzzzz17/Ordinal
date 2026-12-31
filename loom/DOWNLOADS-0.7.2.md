@@ -1,0 +1,7 @@
+# Ordinal 0.7.2 workspace preview
+
+Windows has a native, per-window download dashboard with progress, transfer size, on-demand pause/resume and cancel. The toolbar displays an active-transfer count; Ctrl+Shift+J, the command palette and tools menu open the dashboard. Completed transfers may be revealed in their containing folder using their actual Chromium save path; there is no automatic executable/file opening. Clear completed records removes ledger entries only, not downloaded files. Up to 60 live/finished records are kept in memory, scoped to the window; no download history persists after closing. Private downloads remain disabled, and Android still does not support native file downloads in this preview.
+
+Original Ordinal logo, Geist typography, warm palette and artwork remain unchanged. The new panel uses compact native-style progress cards, status labels, disabled actions and keyboard focus retention. Existing 0.7.1 isolated profiles and evidence scan remain intact. Current named Windows profiles can be renamed without changing their UUID, partitions, cookies, bookmarks or other stored data. Personal retains its original identity.
+
+CI tests transfer real bytes to a temporary fixture-controlled destination, verify a completed file, invoke the dashboard via native Ctrl+Shift+J, cancel a slow transfer, and confirm clearing records does not delete the file. The real user's normal save dialog and physical PC remain for acceptance testing. Unsigned Windows preview and debug Android build; no public-release claims.

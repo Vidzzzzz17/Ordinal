@@ -7,6 +7,7 @@ function shortcut(input) {
     if(["arrowright","right"].includes(key))return "forward";
   }
   if((input.control||input.meta)&&!input.alt&&!input.shift&&key==="h")return "history";
+  if((input.control||input.meta)&&!input.alt&&input.shift&&key==="j")return "downloads";
   return "";
 }
 function recentHistory(privateMode,now=Date.now) {
