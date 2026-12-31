@@ -900,7 +900,7 @@ module.exports = async ({ app, win, createWindow }) => {
   await until(()=>nextShell("activeTab().url.endsWith('/article') && !activeTab().loading"));
   const evidenceTwo=(await next.loomAction("new",batchBase+"/partner")).active;
   await until(()=>nextShell("activeTab().url.endsWith('/partner') && !activeTab().loading"));
-  await nextShell("evidenceDesk();$('evidence-query').value='Flowers Spring';[...$('modal-body .transfer-rows label')].forEach(row=>{row.querySelector('input').checked=row.innerText.includes('/article')||row.innerText.includes('/partner')});$('evidence-run').click()");
+  await nextShell("evidenceDesk();$('evidence-query').value='Flowers Spring';[...document.querySelectorAll('#modal-body .transfer-rows label')].forEach(row=>{row.querySelector('input').checked=row.innerText.includes('/article')||row.innerText.includes('/partner')});$('evidence-run').click()");
   await until(()=>nextShell("document.querySelectorAll('.evidence-quote').length>=2 && $('modal-body').innerText.includes('sources matched')"));
   assert.ok((await nextShell("document.querySelector('[aria-label=\"Evidence report\"]').value")).includes("Flowers"));
   assert.deepEqual(aiBody,previousAI);
