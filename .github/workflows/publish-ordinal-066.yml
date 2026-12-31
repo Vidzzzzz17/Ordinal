@@ -1,0 +1,73 @@
+name: Publish verified Ordinal 0.6.6 preview
+on:
+  push:
+    branches: [release/ordinal-public-0.6.6]
+    paths: ['.github/workflows/publish-ordinal-066.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency: ordinal-public-preview-066
+jobs:
+  publish:
+    if: github.repository == 'Vidzzzzz17/Ordinal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Vidzzzzz17/Ordinal
+      SOURCE: adfdfab5e6b87f9dbf924d1d1e1f1b85d6b190f8
+      RUN_ID: '52838919850'
+      TAG: v0.6.6-preview
+      WIN: Ordinal-Workspace-Preview-Windows-0.6.6.exe
+      APK: Ordinal-Workspace-Preview-Android-0.6.6.apk
+    steps:
+      - name: Check the build and both exact artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e --arg sha "$SOURCE" '
+            .head_sha == $sha and .conclusion == "success" and .event == "push"
+            and .path == ".github/workflows/ordinal-workspace-preview.yml"'
+          for platform in windows android; do
+            gh run download "$RUN_ID" -n "ordinal-workspace-preview-$platform-0.6.6-$RUN_ID"
+          done
+          test "$(stat -c%s "$WIN")" = 114643276
+          test "$(stat -c%s "$APK")" = 3976337
+          printf '%s  %s\n' '67b20e1dbc9bb9851ab258e31316a3c7a29634974db9b49d38129bbc9f508afd' "$WIN" '4f71a669cff00ffe656e37945e3509f1924eb9d79f9f9e54adddf4b2054832d4' "$APK" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Publish only the verified preview files at the tested commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          Ordinal 0.6.6 is a public test build for Windows x64 and Android. Updates are manual. Keep your existing installation and data.
+
+          **Windows** · Run the unsigned portable EXE. This preview uses its own profile. Try vertical tab groups, split views, browser import, tab search, memory controls and closed-page recovery.
+
+          **Android** · The APK is debug-signed with a separate app ID. It does not transfer existing browser data. Future builds may use a different key and may not install over this preview. Keep important data backed up.
+
+          Both platforms are previews. Signing and update support are still in progress. Check the SHA-256 values in SHA256SUMS.txt before use. [Build and test results](https://github.com/Vidzzzzz17/Ordinal/actions/runs/52838919850).
+          NOTES
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$SOURCE" --prerelease --draft \
+              --title "Ordinal 0.6.6 · Workspace Preview" --notes-file notes.md "$WIN" "$APK" SHA256SUMS.txt
+          fi
+          gh release view "$TAG" --json isPrerelease,targetCommitish,assets | jq -e --arg sha "$SOURCE" '
+            .isPrerelease and .targetCommitish == $sha and (.assets | length == 3)'
+          gh release download "$TAG" -D verify
+          cmp SHA256SUMS.txt verify/SHA256SUMS.txt
+          (cd verify && sha256sum -c SHA256SUMS.txt)
+          if [[ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" == true ]]; then
+            gh release edit "$TAG" --draft=false --prerelease
+          fi
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+      - name: Verify anonymous public downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir public
+          for f in "$WIN" "$APK" SHA256SUMS.txt; do
+            curl --proto '=https' -fsSL --retry 5 --retry-all-errors "https://github.com/$GH_REPO/releases/download/$TAG/$f" -o "public/$f"
+          done
+          cmp SHA256SUMS.txt public/SHA256SUMS.txt
+          (cd public && sha256sum -c SHA256SUMS.txt)
