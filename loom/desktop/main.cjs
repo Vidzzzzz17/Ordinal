@@ -11,6 +11,7 @@ const {
   safeStorage,
 } = require("electron");
 const { pathToFileURL } = require("node:url");
+const {reviewedLink,captureMatches}=require("./page-actions.cjs");
 const { Recovery } = require("./recovery.cjs");
 const { readPage } = require("./reader.cjs");
 const { NetworkFilters } = require("./filter-engine.cjs");
@@ -134,6 +135,7 @@ function createWindow(privateMode = false) {
   const recovery = privateMode || process.platform !== "win32" ? null :
     new Recovery(path.join(app.getPath("userData"), "window-session.bin"), safeStorage);
   let panes = [], splitSize = 50;
+  let pageCapture=null;
   let snapshotRevision=0, shellViewReady="", lastViewIdentity="", viewEpoch=0;
   const history=recentHistory(privateMode);
   const identity=()=>{
@@ -348,6 +350,53 @@ function createWindow(privateMode = false) {
     push();
     return t;
   }
+  function openReviewedLink(source, request) {
+    const plan=reviewedLink(request,source);
+    if(!plan||source.id!==active||!liveContents(source)||liveContents(source).getURL()!==source.url)
+      return {error:"The source page changed. Review the link again."};
+    if(plan.mode==="background"){
+      // No view and no network request until the user chooses the tab.
+      const tab={id:require("node:crypto").randomUUID(),url:plan.url,title:new URL(plan.url).hostname,sleeping:true,loading:false};
+      resetPage(tab,tab.url);tabs.push(tab);push();
+    }else if(plan.mode==="split"){
+      const other=add(plan.url);
+      panes=[source.id,other.id];splitSize=50;
+      layout();push();
+    }else add(plan.url);
+    return state();
+  }
+  function pageMenu(t,wc,params){
+    if(!tabs.includes(t)||wc.isDestroyed()||t.id!==active||t.url!==wc.getURL()||overlay)return;
+    const options=[];
+    const sourceId=t.id, sourceUrl=t.url;
+    const link=typeof params.linkURL==="string"&&params.linkURL.length<=4096?webURL(params.linkURL):"";
+    if(link){
+      for(const [label,mode] of [["Open link in new tab","new"],["Open link in background","background"],["Open link in split view","split"]])
+        options.push({label,click:()=>openReviewedLink(t,{sourceId,sourceUrl,url:link,mode})});
+      options.push({label:"Copy clean link",click:()=>{if(active===sourceId&&t.url===sourceUrl&&wc.getURL()===sourceUrl){const url=cleanLink(link);if(url)clipboard.writeText(url);}}},{type:"separator"});
+    }
+    options.push(
+      {label:"Back",enabled:wc.navigationHistory.canGoBack(),click:()=>{if(active===sourceId)action("back")}},
+      {label:"Forward",enabled:wc.navigationHistory.canGoForward(),click:()=>{if(active===sourceId)action("forward")}},
+      {label:"Reload",click:()=>{if(active===sourceId)action("reload")}},
+      {type:"separator"});
+    if(params.isEditable){
+      options.push({role:"cut"},{role:"copy"},{role:"paste"},{role:"selectAll"});
+    }else if(params.selectionText){
+      options.push({role:"copy"});
+      if(!privateMode)options.push({label:"Ask about selected text",click:()=>{
+        if(active===sourceId&&t.url===sourceUrl&&wc.getURL()===sourceUrl){
+          const selected=String(params.selectionText).slice(0,1800);
+          win.webContents.send("page-draft",{id:sourceId,url:sourceUrl,text:selected});
+        }
+      }});
+    }
+    if(!privateMode)options.push({label:"Capture visible page",click:()=>{
+      if(active===sourceId&&t.url===sourceUrl&&wc.getURL()===sourceUrl)
+        win.webContents.send("focus-address","capture-page");
+    }});
+    Menu.buildFromTemplate(options).popup({window:win});
+  }
   function navigate(t, raw) {
     const url = destination(raw);
     if (!url) return;
@@ -374,6 +423,7 @@ function createWindow(privateMode = false) {
           layout();push();
         }
       });
+      wc.on("context-menu",(_,params)=>pageMenu(t,wc,params));
       wc.setWindowOpenHandler(({ url }) => {
         if (webURL(url) && !intercept(t, url, "popup")) add(url);
         return { action: "deny" };
@@ -515,6 +565,51 @@ function createWindow(privateMode = false) {
           shellViewReady=payload;layout();
         }
         return {ok:true};
+      case "open-reviewed-link":
+        return openReviewedLink(t,payload);
+      case "capture-page": {
+        pageCapture=null;
+        const wc=liveContents(t);
+        if(privateMode||!wc||!t.view.getVisible()||overlay||t.loading||t.error||
+           payload?.id!==t.id||payload?.url!==t.url||wc.getURL()!==t.url)
+          return {error:"Select a loaded, visible page in a regular window."};
+        const id=t.id,url=t.url;
+        try{
+          let image=await wc.capturePage();
+          if(win.isDestroyed()||wc.isDestroyed()||active!==id||t.url!==url||wc.getURL()!==url||t.loading||image.isEmpty())
+            return {error:"The page changed before capture. Try again."};
+          const size=image.getSize();
+          if(size.width>1600||size.height>1400){
+            const scale=Math.min(1600/size.width,1400/size.height);
+            image=image.resize({width:Math.max(1,Math.floor(size.width*scale)),height:Math.max(1,Math.floor(size.height*scale))});
+          }
+          const png=image.toPNG();
+          if(png.length>8*1024*1024)return {error:"The capture is too large."};
+          const token=require("node:crypto").randomUUID();
+          pageCapture={id,url,token,image,png,generation:t.navigationGeneration||0};
+          return {ok:true,token,url,width:image.getSize().width,height:image.getSize().height,preview:"data:image/png;base64,"+png.toString("base64")};
+        }catch{return {error:"The visible page could not be captured."};}
+      }
+      case "capture-copy":
+      case "capture-save": {
+        const saved=pageCapture;
+        if(!captureMatches(saved,payload,t,privateMode)||liveContents(t)?.getURL()!==saved.url)
+          return {error:"This capture is no longer current. Capture the page again."};
+        if(name==="capture-copy"){
+          clipboard.writeImage(saved.image);
+          return {ok:true};
+        }
+        const result=await dialog.showSaveDialog(win,{title:"Save reviewed page capture",defaultPath:"Ordinal-capture.png",filters:[{name:"PNG image",extensions:["png"]}]});
+        if(result.canceled||!result.filePath)return {canceled:true};
+        if(!captureMatches(saved,payload,tabs.find(x=>x.id===active),privateMode)||pageCapture!==saved)
+          return {error:"The page changed while choosing a location."};
+        try{
+          const file=result.filePath.toLowerCase().endsWith(".png")?result.filePath:result.filePath+".png";
+          await fs.promises.writeFile(file,saved.png,{flag:"wx"});
+          return {ok:true};
+        }catch{return {error:"Could not save a new PNG. Choose an unused filename."};}
+      }
+      case "capture-discard": pageCapture=null;return {ok:true};
       case "history-list": return {entries:history.list()};
       case "history-clear": history.clear();return {ok:true};
       case "search-status":

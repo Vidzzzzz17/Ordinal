@@ -140,6 +140,8 @@ function palette() {
     [activeTab()?.pinned ? "Unpin tab" : "Pin tab", () => call("pin", state.active), "pin"],
     ...(activeTab()?.url ? [["Duplicate tab", () => call("new", activeTab().url), "copy"]] : []),
     ["Split view", splitPicker, "panel-left"],
+    ...(window.loom&&activeTab()?.url?[["Open link alongside this page",openLinkReview,"globe"]]:[]),
+    ...(window.loom&&activeTab()?.url&&!state.privateMode?[["Capture visible page",capturePageReview,"image"]]:[]),
     ...((isAndroid || window.loom) && activeTab()?.url ? [
       ["Find in page", openFind, "search", isAndroid ? "" : "Ctrl F"],
       ["Copy clean link", copyCleanLink, "copy"],
@@ -155,7 +157,8 @@ function palette() {
     ...(!state.privateMode
       ? [
           ["Ask Ordinal", () => openAI(), "message-circle", "Ctrl J"],
-          ["Saved prompts", prompts, "panels-top-left"],
+          ["Skills and saved prompts", prompts, "panels-top-left"],
+          ["Task Desk",()=>taskDesk(),"panels-top-left"],
           ["Spaces", showSpaces, "panels-top-left"],
           ["Research desk", () => researchDesk(), "reader"],
           ["Page notes", () => pageNotes(), "book"],
@@ -251,6 +254,12 @@ const recipes = [
     "Explain the terms",
     "List unfamiliar terms in the attached text and explain each in plain language with an example.",
   ],
+  ["Study guide","Make a concise study guide from supplied material, with key concepts and practice questions plus a separate answer key."],
+  ["Decision matrix","Compare the options in the supplied material in a table with criteria, evidence, limitations and unknowns."],
+  ["Extract tasks","Find actions, suggested owners and deadlines in the supplied material. Do not invent missing dates or claim actions were completed."],
+  ["Check understanding","Explain the main argument and assumptions in the supplied text, flag uncertainty, and ask three comprehension questions."],
+  ["Rewrite clearly","Rewrite the supplied text for clarity, keeping facts and intent. Return a draft without sending it."],
+  ["Code walkthrough","Explain the supplied code or error, identify likely causes, and suggest tests without claiming they have been run."],
 ];
 function savedPrompts() {
   try {
@@ -267,7 +276,7 @@ function savedPrompts() {
 }
 function prompts() {
   if (state.privateMode) return;
-  const body = modal("Saved prompts"),
+  const body = modal("Skills and saved prompts"),
     custom = savedPrompts();
   body.append(
     element(
@@ -275,6 +284,17 @@ function prompts() {
       "Choose a draft. Review it and attach any tabs before you send.",
     ),
   );
+  const search=element("input","","config-input");search.id="skill-search";search.type="search";search.placeholder="Find a skill";search.setAttribute("aria-label","Find a skill");
+  const rows=element("div");
+  body.append(search);
+  const picked=activeTab()?.url&&!activeTab()?.loading&&!activeTab()?.sleeping&&!activeTab()?.error&&window.loom?{id:activeTab().id,url:activeTab().url}:null;
+  const attach=element("input");attach.type="checkbox";attach.id="skill-attach-current";
+  if(picked){
+    const option=element("label","","bookmark-link");
+    option.append(attach,document.createTextNode(" Include current page when I send"));body.append(option);
+  }
+  body.append(rows);
+  const skillStatus=element("p","");skillStatus.setAttribute("role","status");body.append(skillStatus);
   function save(items) {
     try {
       localStorage.setItem("ordinal-prompts", JSON.stringify(items));
@@ -305,7 +325,7 @@ function prompts() {
         if (!label || !content) return toast("Enter a name and a prompt.");
         const items = [...custom];
         if (index >= 0) items[index] = [label, content];
-        else items.push([label, content]);
+        else {if(items.length>=40)return toast("Remove a custom prompt before adding another.");items.push([label, content]);}
         save(items);
       }, "secondary"),
       button("Back to saved prompts", prompts, "secondary"),
@@ -317,10 +337,7 @@ function prompts() {
     const use = button(
       name,
       () => {
-        closeModal();
-        $("ai-question").value = text;
-        if (!aiOpen) openAI();
-        else $("ai-question").focus();
+        prepareReviewedAsk(text,attach.checked&&picked?[picked]:[]);
       },
       "bookmark-link",
     );
@@ -338,8 +355,15 @@ function prompts() {
       edit.setAttribute("aria-label", "Edit " + name);
       row.append(edit, remove);
     }
-    body.append(row);
+    row.dataset.skill=(name+" "+text).toLowerCase();
+    rows.append(row);
   });
+  search.oninput=()=>{
+    const term=search.value.toLowerCase().trim();
+    for(const row of rows.children)row.hidden=!row.dataset.skill.includes(term);
+    const count=[...rows.children].filter(row=>!row.hidden).length;
+    skillStatus.textContent=count?count+" matching skills":"No matching skills";
+  };
   body.append(button("New prompt", () => editPrompt(), "secondary", "plus"));
   const draft = $("ai-question").value.trim();
   if (draft) {
