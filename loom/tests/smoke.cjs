@@ -169,8 +169,14 @@ module.exports = async ({ app, win, createWindow }) => {
     await loaded(n);
   };
   await loaded(1);
+  // The native load may finish before its coalesced shell snapshot arrives.
+  // Wait for the user-visible active page to become ready before exercising Find.
+  await until(()=>shell("activeTab()?.url==="+JSON.stringify(fixture)+" && !activeTab().loading && !activeTab().error && $('modal-backdrop').hidden"));
+  await until(()=>win.contentView.children.some(v=>v.webContents===page&&v.getVisible()));
   assert.equal(gpc, "1");
-  await shell("shortcut('f'); $('find-text').value = 'Story'; findMatch(false)");
+  await shell("shortcut('f')");
+  assert.equal(await shell("!$('find-form').hidden && $('find-text')===document.activeElement"),true);
+  await shell("$('find-text').value = 'Story'; findMatch(false)");
   await until(() => shell("$('find-count').textContent === '1 / 1'"));
   await shell("closeFind()");
   assert.equal(await shell("$('address-form').hidden"), false);
