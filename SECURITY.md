@@ -8,7 +8,7 @@ Ordinal is a Windows-first desktop browser built on Electron and Chromium, with 
 
 **Do not publish exploit details, private browsing data, credentials, or security findings in public issues.**
 
-Use [GitHub Security](https://github.com/Vidzzzzz17/Ordinal/security) → **Report a vulnerability** when private reporting is enabled. If unavailable, contact the repository owner through a verified private channel to arrange secure disclosure. Include the affected version/commit, OS, impact, and a minimal safe reproduction using disposable profiles and websites you are authorized to test. Redact sensitive information.
+Private vulnerability reporting is enabled. Use [GitHub Security](https://github.com/Vidzzzzz17/Ordinal/security) → **Report a vulnerability** as a community reporter. If unavailable, contact the repository owner through a verified private channel to arrange secure disclosure. Include the affected version/commit, OS, impact, and a minimal safe reproduction using disposable profiles and websites you are authorized to test. Redact sensitive information.
 
 Maintainers assess reports as practical and coordinate disclosure after investigation.
 
@@ -28,6 +28,10 @@ Maintainers assess reports as practical and coordinate disclosure after investig
 ## Reportable findings
 
 Report renderer escapes, unauthorized IPC, privilege escalation, unsafe external navigation/popup handling, permission bypass, cross-session data leakage, profile/key corruption or plaintext exposure, unexpected AI data transmission, filter-policy bypass with meaningful security impact, and dependency/update-integrity failures. Evaluate reachability, severity and impact. Tests and documentation are not proof of prevention.
+
+## Repository security controls
+
+Private vulnerability reporting, dependency graph, Dependabot alerts, secret scanning, push protection and default CodeQL scanning are enabled. Review automated findings; scanners are not an independent security audit or proof of safety.
 
 ## Known limitations
 
