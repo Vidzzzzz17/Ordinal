@@ -14,6 +14,9 @@ function setMode(mode) {
 }
 $("search-once-home").hidden = !(window.loom || isAndroid);
 $("search-once-home").onclick = () => searchOnce(searchMode==="web"?$("search").value:"");
+$("home-tabs").onclick=()=>showRecent();
+$("home-spaces").onclick=showSpaces;
+$("home-history").onclick=showHistory;
 $("mode-web").onclick = () => setMode("web");
 $("mode-ask").onclick = () => setMode("ask");
 $("search").onkeydown=e=>{

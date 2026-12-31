@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="theme.css" />
     <link rel="stylesheet" href="ai.css" />
     <link rel="stylesheet" href="page-tools.css" />
+    <link rel="stylesheet" href="refinement.css" />
   </head>
   <body>
     <button id="shade" aria-label="Close tabs" hidden></button>
@@ -67,7 +68,12 @@
           Spaces
         </button>
         <button class="side-link" id="restore-window" data-icon="clock-3" hidden>Restore tabs</button>
-        <div class="section-label">Tabs <span id="tab-count"></span><button id="organize" data-icon="panels-top-left" title="Organize vertical tabs"></button></div>
+        <div class="section-label">Tabs <span id="tab-count"></span><div class="tab-heading-actions"><button id="tab-filter-toggle" data-icon="search" title="Filter open tabs" aria-label="Filter open tabs" aria-expanded="false" aria-controls="tab-filter"></button><button id="organize" data-icon="panels-top-left" title="Organize vertical tabs"></button></div></div>
+        <div id="tab-filter" class="tab-filter" hidden>
+          <span data-icon="search"></span><input id="tab-filter-input" type="search" placeholder="Find a tab" aria-label="Filter open tabs by title, address or group" autocomplete="off" spellcheck="false" />
+          <button id="tab-filter-close" title="Clear filter" aria-label="Clear tab filter" data-icon="x"></button>
+        </div>
+        <p id="tab-filter-status" class="tab-filter-status" role="status" hidden></p>
         <div id="tabs"></div>
       </div>
       <div class="side-bottom">
@@ -185,7 +191,12 @@
               ></button>
             </div>
           </form>
-          <button type="button" id="search-once-home" class="once-home" hidden>Search with another engine</button>
+          <div class="home-quick" aria-label="Quick actions">
+            <button type="button" id="search-once-home" class="home-chip" hidden title="Search once with another engine" aria-label="Search with another engine"><span data-icon="search"></span><span id="home-engine-name">Search engine</span><span data-icon="chevron-down"></span></button>
+            <button type="button" id="home-tabs" class="home-chip" data-icon="panels-top-left">Find tabs</button>
+            <button type="button" id="home-spaces" class="home-chip" data-icon="bookmark">Spaces</button>
+            <button type="button" id="home-history" class="home-chip" data-icon="clock-3" hidden>History</button>
+          </div>
           <p id="private-note">
             Cookies and site data are kept separate. Websites can still see your
             visits.
