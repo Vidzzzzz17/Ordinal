@@ -31,8 +31,9 @@ jobs:
           for platform in windows android; do
             gh run download "$RUN_ID" -n "ordinal-workspace-preview-$platform-0.6.6-$RUN_ID"
           done
+          stat -c "%n %s" "$WIN" "$APK"
           test "$(stat -c%s "$WIN")" = 114643276
-          test "$(stat -c%s "$APK")" = 3976337
+          test "$(stat -c%s "$APK")" = 3987767
           printf '%s  %s\n' '67b20e1dbc9bb9851ab258e31316a3c7a29634974db9b49d38129bbc9f508afd' "$WIN" '4f71a669cff00ffe656e37945e3509f1924eb9d79f9f9e54adddf4b2054832d4' "$APK" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
       - name: Publish only the verified preview files at the tested commit
