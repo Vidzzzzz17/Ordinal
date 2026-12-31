@@ -754,10 +754,13 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(lazy.group,"Reading");
   assert.equal(backgroundVisits, before);
   await until(() => next.contentView.children.some(v => v.webContents?.getURL().endsWith("/article") && v.webContents.isAudioMuted()));
+  // Wait for the actual restored shell to render the article before switching.
+  // Direct native actions may finish before the coalesced renderer snapshot.
+  await until(()=>nextShell("activeTab()?.url.endsWith('/article') && !activeTab().loading && state.panes.length===2"));
   assert.equal(await next.webContents.executeJavaScript("ReadingList.open(localStorage,false).list()[0].read"), true);
   await next.loomAction("select", lazy.id);
   await until(() => backgroundVisits > before);
-  await until(()=>nextShell("state.tabs.length===3 && state.tabs.every(t=>!t.loading && !t.sleeping)"));
+  await until(()=>nextShell("state.tabs.length===3 && activeTab().url.endsWith('/background') && state.tabs.every(t=>!t.loading && !t.sleeping)"));
   assert.equal(await nextShell("(()=>{const original=$('tabs').firstChild;render({...state,revision:undefined,count:state.count+1});return original===$('tabs').firstChild;})()"),true);
   await nextShell("shortcut('jump')");
   await until(()=>nextShell("activeTab().url.endsWith('/article')"));
