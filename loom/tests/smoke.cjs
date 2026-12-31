@@ -79,6 +79,7 @@ module.exports = async ({ app, win, createWindow }) => {
   await until(()=>shell("innerWidth<=940 && innerWidth>=900"));
   assert.equal(await shell("(()=>{const r=$('search-form').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=56&&r.bottom<innerHeight})()"),true);
   assert.equal(await shell("document.documentElement.scrollWidth<=innerWidth"),true);
+  assert.equal(await shell("(()=>{const row=$('tabs').querySelector('.tab').getBoundingClientRect();const rail=document.querySelector('.side-scroll').getBoundingClientRect();return row.bottom<=rail.bottom&&row.top>=rail.top})()"),true);
   await capture("home-compact");
   win.setSize(...initialSize);
   await shell("$('settings').click()");
