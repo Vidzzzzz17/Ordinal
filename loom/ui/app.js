@@ -178,7 +178,7 @@ let lastRevision=0, pendingViewReady="";
 function render(s) {
   // IPC replies and coalesced snapshots can arrive out of order.
   if(window.loom && typeof s.revision==="number"){
-    if(s.revision<=lastRevision)return;
+    if(s.revision<lastRevision)return;
     lastRevision=s.revision;
   }
   tabTrail.update(state,s);
