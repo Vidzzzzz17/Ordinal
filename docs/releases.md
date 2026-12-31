@@ -15,7 +15,13 @@ The desktop release includes two distinct Windows files. The historical Windows 
 96b57ae0f17e886309c7bb7782b81d6ae8718e1de6d5dd8f1c9654b275150b22
 ```
 
-The separately named `Ordinal-Windows-x64-setup.exe` is a different artifact. Do not use the first hash for the second file.
+The separately named `Ordinal-Windows-x64-setup.exe` is a different artifact, listed in the current release checksum manifest. Its SHA-256 is:
+
+```text
+9b1901f0bfc70f8c871eeb3f516be5668504fced8a40d646824c362f0daf738f
+```
+
+[Read-only verification run 52867527916](https://github.com/Vidzzzzz17/Ordinal/actions/runs/52867527916) downloaded both Windows files and confirmed their exact digests. The current manifest contains `Ordinal-Windows-x64-setup.exe` and the two macOS files, but omits the historical `Ordinal-0.2.0-win-x64-setup.exe`. Use the independently verified historical digest above for that older file; never interchange these hashes. No release artifacts or checksum manifests were replaced.
 
 ## Verify your download
 
