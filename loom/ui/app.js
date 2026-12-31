@@ -103,18 +103,22 @@ function updateIcon(el, name) {
 }
 function renderSidebar(s,t,changed) {
   const seenGroups = new Set();
+  const term=$("tab-filter-input").value.trim();
+  const displayed=term?TabTools.filter(s.tabs,term):s.tabs;
+  $("tab-filter-status").hidden=!term;
+  $("tab-filter-status").textContent=displayed.length+" of "+s.tabs.length+" tabs";
   const counts=new Map();
   for (const tab of s.tabs) if (tab.group) counts.set(tab.group,(counts.get(tab.group)||0)+1);
   const focusedId = document.activeElement?.closest(".tab")?.dataset.tabId;
   $("tabs").replaceChildren();
-  for (const tab of s.tabs) {
-    if (!renderSection(s,tab,seenGroups,counts,t?.group)) continue;
+  for (const tab of displayed) {
+    if (!term && !renderSection(s,tab,seenGroups,counts,t?.group)) continue;
     const row = element(
       "div",
       null,
       "tab" + (tab.id === s.active ? " active" : ""),
     );
-    tabDrag(row,tab);
+    if(!term)tabDrag(row,tab);
     row.setAttribute("role", "button");
     row.tabIndex = 0;
     row.title = [tab.alias,tab.title, tab.audible && "Playing audio", tab.pinned && "Pinned", tab.muted && "Muted", tab.sleeping && "Loads when selected"].filter(Boolean).join(" · ");
@@ -169,6 +173,7 @@ function renderSidebar(s,t,changed) {
     };
     $("tabs").append(row);
   }
+  if(term&&!displayed.length)$("tabs").append(element("p","No matching tabs.","tab-empty"));
   if (focusedId && !changed && $("modal-backdrop").hidden) Array.from($("tabs").querySelectorAll(".tab")).find(row=>row.dataset.tabId===focusedId)?.focus({preventScroll:true});
   if (changed)
     $("tabs").querySelector(".active")?.scrollIntoView({ block: "nearest" });
@@ -202,6 +207,9 @@ function render(s) {
   $("spaces").hidden = s.privateMode;
   $("restore-window").hidden = s.privateMode || !s.recovery?.count;
   $("tab-count").textContent = s.tabs.length;
+  $("home-engine-name").textContent=searchEngineName(s.searchProvider);
+  $("home-spaces").hidden=s.privateMode;
+  $("home-history").hidden=!window.loom||s.privateMode;
   $("mobile-tabs").textContent = s.tabs.length;
   $("shield").classList.toggle("paused", !s.blockEnabled);
   const hits = s.protection?.hits || 0;
@@ -225,7 +233,7 @@ function render(s) {
   }
   if (changed) folded.delete(t?.group);
   // Filter counters and native layout events must not reset focus, drag or scroll.
-  const key=TabTools.sidebarKey(s,folded);
+  const key=TabTools.sidebarKey(s,folded)+"\n"+$("tab-filter-input").value.trim();
   if (lastSidebarKey!==key) {
     renderSidebar(s,t,changed);
     lastSidebarKey=key;
@@ -283,7 +291,7 @@ window.loomReceive = render;
 function drawer(open) {
   document.body.classList.toggle("drawer", open);
   $("shade").hidden = !open;
-  $("sidebar").inert = phone.matches && !open;
+  $("sidebar").inert = !$("modal-backdrop").hidden || (phone.matches && !open);
   $("mobile-tabs").setAttribute("aria-expanded", String(open));
   if (open || $("modal-backdrop").hidden) call("overlay", open);
 }
@@ -302,6 +310,26 @@ phone.onchange = () => {
   call("collapse", false);
 };
 $("sidebar").inert = phone.matches;
+function toggleTabFilter(open){
+  $("tab-filter").hidden=!open;
+  $("tab-filter-toggle").setAttribute("aria-expanded",String(open));
+  if(open)$("tab-filter-input").focus();
+  else{
+    $("tab-filter-input").value="";
+    render(state);
+    $("tab-filter-toggle").focus();
+  }
+}
+$("tab-filter-toggle").onclick=()=>toggleTabFilter($("tab-filter").hidden);
+$("tab-filter-close").onclick=()=>toggleTabFilter(false);
+$("tab-filter-input").oninput=()=>render(state);
+$("tab-filter-input").onkeydown=e=>{
+  if(e.key==="Escape"){e.preventDefault();e.stopPropagation();toggleTabFilter(false);}
+  if(e.key==="Enter"&&!e.isComposing){
+    const first=TabTools.filter(state.tabs,$("tab-filter-input").value)[0];
+    if(first){e.preventDefault();toggleTabFilter(false);drawer(false);call("select",first.id);}
+  }
+};
 function closeModal() {
   if ($("modal-backdrop").hidden) {
     if (!$("shade").hidden) drawer(false);
@@ -310,9 +338,13 @@ function closeModal() {
   bookmarkRefresh = null;
   if (isAndroid) window.ordinalLinkReady = () => {};
   $("modal-backdrop").hidden = true;
+  document.querySelector(".main").inert=false;
+  $("ai-panel").inert=false;
+  $("sidebar").inert=phone.matches&&!document.body.classList.contains("drawer");
   if ($("modal-body").querySelector(".switch-results, .quick-sensitive") || $("modal-body").closest(".modal").classList.contains("reader-panel")) $("modal-body").replaceChildren();
   call("overlay", false);
-  returnTo?.focus();
+  if(returnTo?.isConnected && returnTo.getClientRects().length && !returnTo.closest("[inert]"))returnTo.focus();
+  else $("address").focus();
 }
 function modal(title) {
   bookmarkRefresh = null;
@@ -320,6 +352,9 @@ function modal(title) {
   if ($("modal-backdrop").hidden) returnTo = document.activeElement;
   $("modal-backdrop").hidden = false;
   drawer(false);
+  document.querySelector(".main").inert=true;
+  $("sidebar").inert=true;
+  $("ai-panel").inert=true;
   call("overlay", true);
   const panel = $("modal-body").closest(".modal");
   panel.classList.remove("reader-panel");
@@ -534,6 +569,9 @@ function vpnSetup() {
 }
 function settings() {
   const body = modal("Settings");
+  const headline=element("div","","settings-overview");
+  headline.append(element("strong",state.privateMode?"Private window":"Your browser"),element("small",searchEngineName()+" · "+(state.blockEnabled?"Protection on":"Protection off")));
+  body.append(headline,element("div","Personalize","settings-section"));
   if (!state.privateMode)
     body.append(
       button("Import from another browser", migrationHome, "side-link", "download"),
@@ -544,9 +582,11 @@ function settings() {
     );
   body.append(
     ...(window.loom || isAndroid ? [button("Search provider", searchSettings, "side-link", "search"), button("Search with another engine", () => searchOnce(), "side-link", "search")] : []),
+    element("div","Privacy and tools","settings-section"),
     button("Privacy and blocking", privacy, "side-link", "shield-check"),
     button("VPN setup", vpnSetup, "side-link", "shield-check"),
     button("Search on this device", localSearchHelp, "side-link", "search"),
+    button("Keyboard shortcuts", keyboardHelp, "side-link", "circle-help"),
     button("About Ordinal", about, "side-link", "circle-help"),
     element(
       "p",
@@ -628,6 +668,20 @@ async function searchSettings(){
     body.append(start,button("Stop local Search",async()=>{try{await call("search-stop");await refreshLocal();}catch{if(note.isConnected)note.textContent="Couldn't stop local Search.";}},"side-link"));
     await refreshLocal();
   }
+}
+function keyboardHelp(){
+  const body=modal("Keyboard shortcuts");
+  body.append(element("p",window.loom?"Use these from the browser or an open page.":"Use the corresponding controls on the toolbar or mobile menu."));
+  const shortcuts=window.loom?[
+    ["Address bar","Ctrl L"],["New tab","Ctrl T"],["Close tab","Ctrl W"],["Find or run","Ctrl K"],
+    ["Tab switcher","Ctrl Shift E"],["Reopen closed tab","Ctrl Shift T"],["Find in page","Ctrl F"],
+    ["Back","Alt ←"],["Forward","Alt →"],["History (this window)","Ctrl H"],
+    ["Bookmark page","Ctrl D"],["Reader view","Ctrl Shift R"],["Ask Ordinal","Ctrl J"],
+  ]:[["New tab","+"],["Open tabs","Tabs"],["Settings and tools","More options"],["Search","Address bar"]];
+  for(const [name,key] of shortcuts){
+    const row=element("div","","shortcut-help-row");row.append(element("span",name),element("kbd",key));body.append(row);
+  }
+  body.append(button("Back to settings",settings,"side-link","arrow-left"));
 }
 function appearance() {
   const body = modal("Wallpaper");
@@ -962,9 +1016,9 @@ document.addEventListener("keydown", (e) => {
     );
   }
   if (e.key === "Tab" && !$("modal-backdrop").hidden) {
-    const els = $("modal-backdrop").querySelectorAll(
-      "button:not(:disabled),input:not(:disabled):not([hidden]),textarea,select",
-    );
+    const els = [...$("modal-backdrop").querySelectorAll(
+      "button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),summary,a[href],[tabindex]",
+    )].filter(el=>el.tabIndex>=0&&el.getClientRects().length&&!el.closest("[hidden],[inert]"));
     const first = els[0],
       last = els[els.length - 1];
     if (e.shiftKey && document.activeElement === first) {

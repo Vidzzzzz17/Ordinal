@@ -39,6 +39,14 @@ public final class PageToolsTest extends InstrumentationTestCase {
         try {
             shell = (WebView)field(activity,"shell").get(activity);
             waitFor("typeof state !== 'undefined' && state.tabs.length === 1");
+            waitFor("!$('home').hidden && $('home-engine-name').textContent.length>0");
+            assertEquals("true",js("(()=>{const r=$('search-form').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()"));
+            js("$('home-tabs').click()");
+            waitFor("$('modal-title').textContent==='Tab switcher' && document.querySelector('.main').inert");
+            js("closeModal();$('mobile-tabs').click();$('tab-filter-toggle').click();$('tab-filter-input').value='no-match';$('tab-filter-input').dispatchEvent(new Event('input'))");
+            waitFor("$('tab-filter-status').textContent==='0 of 1 tabs' && $('tabs').querySelectorAll('.tab').length===0");
+            js("$('tab-filter-close').click();drawer(false)");
+            waitFor("$('tab-filter').hidden && !document.querySelector('.main').inert && state.tabs.length===1");
             Object tab = field(activity,"active").get(activity);
             String url = "https://example.org/notes?utm_source=test&chapter=2";
             // Attach an offline page to the real WebView host. No server, clipboard or external app needed.

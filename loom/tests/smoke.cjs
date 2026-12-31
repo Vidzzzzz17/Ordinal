@@ -64,6 +64,39 @@ module.exports = async ({ app, win, createWindow }) => {
   await until(async () => (await win.loomAction("init")).tabs.length === 1);
   const baseBookmarks = (await win.loomAction("init")).bookmarks.length;
   const shell = (script) => win.webContents.executeJavaScript(script);
+  // Capture the actual native shell on a clean fixture profile (never user data).
+  const reviewDir=path.join(__dirname,"../ui-review");
+  fs.mkdirSync(reviewDir,{recursive:true});
+  const capture=async name=>{
+    await shell("document.fonts.ready.then(()=>true)");
+    await wait(150);
+    fs.writeFileSync(path.join(reviewDir,name+".png"),(await win.webContents.capturePage()).toPNG());
+  };
+  await until(()=>shell("$('home-engine-name').textContent==='DuckDuckGo' && !$('home').hidden"));
+  await capture("home-desktop");
+  const initialSize=win.getSize();
+  win.setSize(920,580);
+  await until(()=>shell("innerWidth<=940 && innerWidth>=900"));
+  assert.equal(await shell("(()=>{const r=$('search-form').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=56&&r.bottom<innerHeight})()"),true);
+  assert.equal(await shell("document.documentElement.scrollWidth<=innerWidth"),true);
+  await capture("home-compact");
+  win.setSize(...initialSize);
+  await shell("$('settings').click()");
+  assert.equal(await shell("document.querySelector('.main').inert && $('sidebar').inert && $('modal-title').textContent==='Settings'"),true);
+  await capture("settings");
+  await shell("[...$('modal-body').querySelectorAll('button')].find(b=>b.textContent.trim()==='Keyboard shortcuts').click()");
+  assert.equal(await shell("$('modal-title').textContent==='Keyboard shortcuts' && $('modal-body').innerText.includes('Ctrl H')"),true);
+  await shell("closeModal()");
+  assert.equal(await shell("!document.querySelector('.main').inert && !$('sidebar').inert"),true);
+  await shell("$('home-tabs').click()");
+  assert.equal(await shell("$('modal-title').textContent"),"Tab switcher");
+  await shell("closeModal();$('tab-filter-toggle').click();$('tab-filter-input').value='impossible title';$('tab-filter-input').dispatchEvent(new Event('input'))");
+  assert.equal(await shell("$('tab-filter-status').textContent==='0 of 1 tabs' && $('tabs').querySelectorAll('.tab').length===0 && state.tabs.length===1"),true);
+  await shell("$('tab-filter-input').value='new tab';$('tab-filter-input').dispatchEvent(new Event('input'));");
+  assert.equal(await shell("$('tabs').querySelectorAll('.tab').length"),1);
+  await shell("$('tab-filter-close').click()");
+  assert.equal(await shell("$('tab-filter').hidden && $('tabs').querySelectorAll('.tab').length===1"),true);
+  report.push("Refined native home/compact layouts, modal focus isolation, settings, shortcut guide, and live sidebar filtering pass.");
   // Use the actual Settings entry and native bridge, with no external query traffic.
   assert.equal((await win.loomAction("search-status")).provider,"duckduckgo");
   await shell("settings();[...$('modal-body').querySelectorAll('button')].find(b=>b.textContent.trim()==='Search provider').click()");
