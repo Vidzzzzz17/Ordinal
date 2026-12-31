@@ -1014,10 +1014,17 @@ module.exports = async ({ app, win, createWindow }) => {
   await until(()=>!!downloadView());
   await downloadView().webContents.executeJavaScript("document.querySelector('#slow-file').click()");
   await until(async()=>(await next.loomAction("downloads-list")).items.some(d=>d.name==="ordinal-slow.bin"&&d.status==="progressing"));
+  await until(()=>nextShell("!$('download-count').hidden && $('download-count').textContent==='1' && $('modal-backdrop').hidden"));
   await nextShell("$('downloads-toolbar').click()");
-  await until(()=>nextShell("$('modal-body').innerText.includes('ordinal-slow.bin') && [...document.querySelectorAll('#downloads-list button')].some(x=>x.textContent==='Cancel')"));
+  const slowId=(await next.loomAction("downloads-list")).items.find(d=>d.name==="ordinal-slow.bin").id;
+  const cancelSelector="[data-download-action='"+slowId+":cancel']";
+  try{
+    await until(()=>nextShell("$('modal-title').textContent==='Downloads' && $('modal-body').innerText.includes('ordinal-slow.bin') && !!document.querySelector("+JSON.stringify(cancelSelector)+")"));
+  }catch(error){
+    console.log("Download panel fixture state",await nextShell("[$('modal-title').textContent,$('modal-backdrop').hidden,$('modal-body').innerText,state.downloads]"),await next.loomAction("downloads-list"));throw error;
+  }
   assert.equal(await nextShell("$('download-count').hidden"),false);
-  await nextShell("[...document.querySelectorAll('#downloads-list button')].find(x=>x.textContent==='Cancel').click()");
+  await nextShell("document.querySelector("+JSON.stringify(cancelSelector)+").click()");
   await until(async()=>(await next.loomAction("downloads-list")).items.some(d=>d.name==="ordinal-slow.bin"&&d.status==="cancelled"));
   await nextShell("[...$('modal-body').querySelectorAll('button')].find(x=>x.textContent==='Clear completed records').click()");
   await until(async()=>(await next.loomAction("downloads-list")).items.length===0);

@@ -14,16 +14,17 @@ function downloadsPanel(){
     catch{status.textContent="Could not clear finished records.";}
   },"side-link","x");
   body.append(status,list,clear);
-  let busy=false,old="";
+  let busy=false,pending=false,old="";
   async function refresh(){
-    if(busy||!list.isConnected||$("modal-backdrop").hidden||state.privateMode)return;
+    if(!list.isConnected||$("modal-backdrop").hidden||state.privateMode)return;
+    if(busy){pending=true;return;}
     busy=true;
     try{
       const r=await call("downloads-list");
       if(!list.isConnected||$("modal-backdrop").hidden)return;
       if(r?.error){status.textContent=r.error;return;}
       const rows=r.items||[];
-      const key=JSON.stringify(rows);if(key===old)return;old=key;
+      const key=JSON.stringify(rows);if(key===old)return;
       // Keep keyboard focus on the same explicit action across transfer updates.
       const focus=list.contains(document.activeElement)?document.activeElement.dataset.downloadAction:null;
       list.replaceChildren();
@@ -58,9 +59,9 @@ function downloadsPanel(){
         card.append(actions);list.append(card);
       }
       if(focus)[...list.querySelectorAll("button")].find(b=>b.dataset.downloadAction===focus)?.focus({preventScroll:true});
-      status.textContent="Files are saved only through Chromium’s normal download flow. Clearing records does not delete files. Resuming may restart the transfer if the server cannot resume.";
-    }catch{if(list.isConnected)status.textContent="Could not read downloads. Try reopening the panel.";}
-    finally{busy=false;}
+      old=key;status.textContent="Files are saved only through Chromium’s normal download flow. Clearing records does not delete files. Resuming may restart the transfer if the server cannot resume.";
+    }catch(error){console.error("Download panel rendering failed",error);if(list.isConnected)status.textContent="Could not read downloads. Try reopening the panel.";}
+    finally{busy=false;if(pending){pending=false;void refresh();}}
   }
   downloadRefresh=refresh;void refresh();
 }
