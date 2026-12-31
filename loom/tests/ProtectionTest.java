@@ -19,7 +19,29 @@ public class ProtectionTest {
         assert Navigation.cleanLink("https://example.org/?%73ig=42&utm_source=s").endsWith("utm_source=s");
         assert Navigation.cleanLink("https://user:pass@example.org/").isEmpty();
         assert Navigation.cleanLink("file:///private").isEmpty();
-        assert Navigation.destination("test query").endsWith("test+query");
+        assert Navigation.destination("test query").equals("https://duckduckgo.com/?q=test+query");
+        String[][] searchCases = {
+            {"duckduckgo","https://duckduckgo.com/?q="},
+            {"google","https://www.google.com/search?q="},
+            {"bing","https://www.bing.com/search?q="},
+            {"brave","https://search.brave.com/search?q="},
+            {"ecosia","https://www.ecosia.org/search?q="},
+            {"startpage","https://www.startpage.com/sp/search?query="},
+            {"yahoo","https://search.yahoo.com/search?p="}
+        };
+        for (String[] provider : searchCases) {
+            assert Navigation.validSearchProvider(provider[0]);
+            assert Navigation.destination("a & café", provider[0]).equals(provider[1]+"a+%26+caf%C3%A9");
+            assert Navigation.destination("example.org:8443/path", provider[0]).equals("https://example.org:8443/path");
+            assert Navigation.destination("https://example.org/a?q=literal", provider[0]).equals("https://example.org/a?q=literal");
+            assert Navigation.destination("https://user:pass@example.org/", provider[0]).isEmpty();
+            assert Navigation.destination("javascript:alert(1)", provider[0]).isEmpty();
+        }
+        for (String invalid : new String[]{null,"","web","substrate","https://example.org/?q=","GOOGLE"}) {
+            assert !Navigation.validSearchProvider(invalid);
+            assert Navigation.destination("search term", invalid).isEmpty();
+        }
+        assert Navigation.destination(null).isEmpty();
         assert rules.blocks("cdn.example.org", "/ads/banner.js", "news.example.com", "standard");
         assert !rules.blocks("cdn.example.org", "/ads/banner.js", "news.example.org", "standard");
         assert rules.size() > 90000;

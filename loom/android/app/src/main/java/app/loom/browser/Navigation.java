@@ -48,14 +48,43 @@ final class Navigation {
         return base.substring(0, query) + (kept.isEmpty() ? "" : "?" + String.join("&", kept)) + url.substring(base.length());
     }
 
+    static final String DEFAULT_SEARCH_PROVIDER = "duckduckgo";
+
+    // The caller cannot inject an arbitrary endpoint. Search strings are always
+    // URL-encoded into one selected HTTPS provider, never automatically retried elsewhere.
+    private static String searchPrefix(String provider) {
+        if (provider == null) return "";
+        switch (provider) {
+            case "duckduckgo": return "https://duckduckgo.com/?q=";
+            case "google": return "https://www.google.com/search?q=";
+            case "bing": return "https://www.bing.com/search?q=";
+            case "brave": return "https://search.brave.com/search?q=";
+            case "ecosia": return "https://www.ecosia.org/search?q=";
+            case "startpage": return "https://www.startpage.com/sp/search?query=";
+            case "yahoo": return "https://search.yahoo.com/search?p=";
+            default: return "";
+        }
+    }
+
+    static boolean validSearchProvider(String provider) {
+        return !searchPrefix(provider).isEmpty();
+    }
+
     static String destination(String input) {
+        return destination(input, DEFAULT_SEARCH_PROVIDER);
+    }
+
+    static String destination(String input, String provider) {
+        if (input == null) return "";
         String text = input.trim();
         if (text.isEmpty()) return "";
         if (text.matches("(?is)^https?://.*")) return webURL(text);
         String authority = text.split("[/?#]", 2)[0];
         if (ADDRESS.matcher(authority).matches()) return webURL("https://" + text);
         if (text.matches("(?is)^(?:[a-z][a-z0-9+.-]*:|\\[[^\\]]*:|[^\\s/]+:[^\\s/]*@|[^\\s/]+\\.[^\\s/]+:|//).*")) return "";
-        try { return "https://duckduckgo.com/?q=" + URLEncoder.encode(text, "UTF-8"); }
+        String prefix = searchPrefix(provider);
+        if (prefix.isEmpty()) return "";
+        try { return prefix + URLEncoder.encode(text, "UTF-8"); }
         catch (Exception invalid) { return ""; }
     }
 }

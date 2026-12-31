@@ -13,6 +13,14 @@ let lastActive = "",
 const phone = matchMedia("(max-width:900px)");
 const activeTab = () => state.tabs.find((t) => t.id === state.active);
 const isAndroid = !!window.LoomAndroid;
+const searchEngines = Object.freeze({
+  duckduckgo:"DuckDuckGo", google:"Google", bing:"Bing", brave:"Brave Search",
+  ecosia:"Ecosia", startpage:"Startpage", yahoo:"Yahoo", substrate:"Substrate Search",
+});
+function searchEngineName(provider=state.searchProvider) {
+  return Object.hasOwn(searchEngines,provider) ? searchEngines[provider] : searchEngines.duckduckgo;
+}
+function searchPlaceholder(provider=state.searchProvider) { return "Search "+searchEngineName(provider)+" or enter an address"; }
 function toast(text) {
   clearTimeout(toastTimer);
   $("toast").textContent = text;
@@ -23,7 +31,12 @@ async function call(action, payload) {
   if ((action === "new" || action === "navigate") && typeof payload === "string" && searchLocal(payload)) return;
   if (action === "clear") closedTabs.length = 0;
   if (window.loom) {
-    const result = await window.loom.call(action, payload);
+    let result;
+    try { result = await window.loom.call(action, payload); }
+    catch (err) {
+      if (!["navigate","new"].includes(action)) throw err;
+      result={error:"The browser couldn't open this address. Retry or create a new tab."};
+    }
     // Session previews contain a list of pages, not the current window state.
     if (result?.tabs && typeof result.active === "string" && Array.isArray(result.bookmarks)) render(result);
     if (result?.error && action === "maintain-tabs") toast(result.error);
@@ -170,9 +183,15 @@ function render(s) {
   if (s.privateMode) document.body.dataset.art = "meadow";
   document.body.dataset.platform = s.platform || "preview";
   document.body.classList.toggle("private", s.privateMode);
-  if (window.loom) {
-    $("address").placeholder = s.searchProvider === "substrate" ? "Search Substrate or enter an address" : "Search the web or enter an address";
-    $("search").placeholder = searchMode === "ask" ? "Ask Ordinal" : s.searchProvider === "substrate" ? "Search Substrate or enter an address" : "Search the web or enter an address";
+  if (window.loom || isAndroid) {
+    $("address").placeholder = searchPlaceholder(s.searchProvider);
+    $("search").placeholder = searchMode === "ask" ? "Ask Ordinal" : searchPlaceholder(s.searchProvider);
+  }
+  const choice=$("search-provider-choice");
+  if (choice && [...choice.options].some(o=>o.value===s.searchProvider)) {
+    choice.value=s.searchProvider;
+    const selected=$("search-provider-status");
+    if (selected) selected.textContent=searchEngineName(s.searchProvider)+" selected.";
   }
   $("spaces").hidden = s.privateMode;
   $("restore-window").hidden = s.privateMode || !s.recovery?.count;
@@ -464,7 +483,7 @@ function about() {
       : "Version " + (state.appVersion || "0.6.0") + " · Preview for Windows and Android."),
     element(
       "p",
-      window.loom ? "Search provider and Ask model can be selected in Settings. Substrate Search is local-only." : "Search uses DuckDuckGo. Ask uses a model you connect through Ollama.",
+      window.loom || isAndroid ? "Choose your search provider in Settings. Web queries go to the selected engine; Substrate Search is local-only on supported Windows devices." : "This web preview uses DuckDuckGo.",
     ),
   );
 }
@@ -510,9 +529,9 @@ function settings() {
       button("Wallpaper", appearance, "side-link", "image"),
       ...(state.recovery ? [button("Session recovery", sessionSettings, "side-link", "clock-3")] : []),
       button("Model connection", aiSettings, "side-link", "settings-2"),
-      ...(window.loom && state.searchSupported ? [button("Search provider", searchSettings, "side-link", "search")] : []),
     );
   body.append(
+    ...(window.loom || isAndroid ? [button("Search provider", searchSettings, "side-link", "search")] : []),
     button("Privacy and blocking", privacy, "side-link", "shield-check"),
     button("VPN setup", vpnSetup, "side-link", "shield-check"),
     button("Search on this device", localSearchHelp, "side-link", "search"),
@@ -544,18 +563,59 @@ function settings() {
 }
 async function searchSettings(){
   const body=modal("Search provider");
-  body.append(element("p","DuckDuckGo searches the web. Substrate Search runs on this PC and searches its local indexed collection, not the entire internet. Queries stay local; no automatic web fallback. Private windows always use their ordinary web search."));
-  const note=element("p","Checking Search companion…");
-  body.append(note);
-  const update=async()=>{
-    const info=await call("search-status");
-    note.textContent=(info.provider==="substrate"?"Substrate Search selected":"Web search selected")+" · "+(info.running?"Local companion running":info.bundled?"Local companion bundled; start it below":"Select the verified standalone Substrate Search 0.8 EXE to start.");
+  body.append(element("p", state.privateMode
+    ? "Choose a web search engine for this private window. Changes are not saved. Web queries are sent to the selected engine."
+    : "Choose the engine for both the address bar and the new-tab search. Only searches you submit go to that engine. Direct addresses open normally."));
+  const choice=element("select","","config-input");
+  choice.id="search-provider-choice";
+  choice.setAttribute("aria-label","Default search engine");
+  const local=!!window.loom && !!state.searchSupported && !state.privateMode;
+  for (const [id,label] of Object.entries(searchEngines)) {
+    if (id==="substrate"&&!local) continue;
+    choice.append(new Option(label,id));
+  }
+  choice.value=[...choice.options].some(o=>o.value===state.searchProvider)?state.searchProvider:"duckduckgo";
+  const status=element("p",searchEngineName(choice.value)+" selected.");
+  status.id="search-provider-status";
+  status.setAttribute("role","status");
+  choice.onchange=async()=>{
+    const requested=choice.value;
+    choice.disabled=true;
+    try {
+      const result=await call("search-provider",requested);
+      if(!choice.isConnected)return;
+      if(result?.error){status.textContent=result.error;choice.value=state.searchProvider||"duckduckgo";}
+      else if(window.loom){
+        choice.value=result?.provider||requested;
+        status.textContent=searchEngineName(choice.value)+" selected.";
+        await refreshLocal();
+      }
+      // Android sends the saved selection asynchronously in its next snapshot.
+    } catch {
+      if(choice.isConnected){status.textContent="Couldn't change the engine. Try again.";choice.value=state.searchProvider||"duckduckgo";}
+    } finally {if(choice.isConnected)choice.disabled=false;}
   };
-  body.append(button("Use web search (DuckDuckGo)",async()=>{await call("search-provider","web");await update();},"secondary"),
-  button("Use Substrate Search",async()=>{await call("search-provider","substrate");await update();},"secondary"),
-  button("Start local Search",async()=>{note.textContent="Starting verified companion…";const r=await call("search-start","start");if(r.error){note.textContent=r.error;return;}await update();},"secondary"),
-  button("Stop local Search",async()=>{await call("search-stop");await update();},"secondary"));
-  await update();
+  body.append(choice,status);
+  const note=element("p");
+  async function refreshLocal(){
+    if(!local||!note.isConnected)return;
+    try {
+      const info=await call("search-status");
+      if(!note.isConnected)return;
+      note.textContent=info?.running?"Local companion running.":info?.bundled?"Local companion bundled; start it below.":"Choose the verified standalone Substrate Search 0.8 EXE to start.";
+    } catch { if(note.isConnected)note.textContent="Couldn't check local Search. Web search engines remain available."; }
+  }
+  if(local){
+    body.append(element("p","Substrate Search indexes a local collection, not the entire internet. If stopped, your search is not silently sent to the web."),note);
+    const start=button("Start local Search",async()=>{
+      start.disabled=true;note.textContent="Starting verified companion…";
+      try{const r=await call("search-start","start");if(!note.isConnected)return;if(r?.error){note.textContent=r.error;return;}await refreshLocal();}
+      catch{if(note.isConnected)note.textContent="Could not start local Search.";}
+      finally{if(start.isConnected)start.disabled=false;}
+    },"secondary");
+    body.append(start,button("Stop local Search",async()=>{try{await call("search-stop");await refreshLocal();}catch{if(note.isConnected)note.textContent="Couldn't stop local Search.";}},"side-link"));
+    await refreshLocal();
+  }
 }
 function appearance() {
   const body = modal("Wallpaper");

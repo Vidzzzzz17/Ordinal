@@ -18,7 +18,8 @@ const { outgoing, incoming } = require("./request-policy.cjs");
 const path = require("node:path");
 const shellPath = path.join(__dirname, "../ui/index.html");
 const fs = require("node:fs");
-const { destination, webURL, cleanLink } = require("../shared/browser.cjs");
+const { destination, navigationIntent, validEngine, webURL, cleanLink } = require("../shared/browser.cjs");
+const { readSearchPreferences, selectSearchPreference } = require("./search-preferences.cjs");
 const {
   Preferences,
   host,
@@ -30,9 +31,8 @@ const { Companion, localSearchUrl } = require("./search-companion.cjs");
 const search = new Companion();
 const searchSupported=process.platform==="win32"&&process.arch==="x64";
 const searchPath = () => path.join(app.getPath("userData"),"search-provider.json");
-function selectedSearch(){
- try{return JSON.parse(fs.readFileSync(searchPath(),"utf8")).provider==="substrate"?"substrate":"web";}catch{return "web";}
-}
+let searchPreferences;
+function getSearchPreferences() { return searchPreferences ||= readSearchPreferences(searchPath()); }
 const bundledSearch=()=>path.join(process.resourcesPath,"Substrate-Search.exe");
 app.on("before-quit",()=>search.stop());
 let localEngine, localBusy = false;
@@ -116,10 +116,20 @@ function createWindow(privateMode = false) {
   let panes = [], splitSize = 50;
   let closing = false;
   let spacesDialogOpen = false;
+  const bookmarkSources = require("./bookmark-sources.cjs").createBookmarkSources();
   const prefs = new Preferences(
     privateMode ? null : path.join(app.getPath("userData"), "protection.json"),
   );
-  let refresh;
+  let refresh, stateTimer;
+  let privateSearchProvider = getSearchPreferences().webProvider;
+  function provider() {
+    const chosen=getSearchPreferences();
+    return privateMode ? privateSearchProvider : chosen.provider === "substrate" && !searchSupported ? chosen.webProvider : chosen.provider;
+  }
+  function liveContents(tab) {
+    const contents=tab?.view?.webContents;
+    return contents&&!contents.isDestroyed()?contents:null;
+  }
   function resetPage(t, url) {
     t.pageURL = url;
     t.site = host(url);
@@ -198,7 +208,9 @@ function createWindow(privateMode = false) {
       privateMode,
       recovery: recovery?.status(),
       searchSupported,
-      searchProvider: privateMode || !searchSupported ? "web" : selectedSearch(),
+      searchProvider: provider(),
+      webSearchSupported: true,
+      localSearchSupported: searchSupported && !privateMode,
       localSearchRunning: !privateMode && !!search.origin,
       blockEnabled: mode !== "off",
       protection: {
@@ -224,19 +236,25 @@ function createWindow(privateMode = false) {
         pinned: !!t.pinned,
         muted: !!t.muted,
         sleeping: !!t.sleeping,
-        audible: !!t.view?.webContents.isCurrentlyAudible(),
+        audible: !!liveContents(t)?.isCurrentlyAudible(),
         loading: t.loading,
         error: t.error,
-        canBack: t.view?.webContents.navigationHistory.canGoBack() || false,
+        canBack: liveContents(t)?.navigationHistory.canGoBack() || false,
         canForward:
-          t.view?.webContents.navigationHistory.canGoForward() || false,
+          liveContents(t)?.navigationHistory.canGoForward() || false,
       })),
     };
   }
   function push() {
     if (closing || win.isDestroyed()) return;
-    if (tabs.length) recovery?.capture(tabs, active, panes);
-    win.webContents.send("state", state());
+    // Native loading, title, focus and network events may arrive in a burst.
+    // At most one IPC snapshot per frame; actions still return current state.
+    if (!stateTimer) stateTimer = setTimeout(() => {
+      stateTimer = null;
+      if (closing || win.isDestroyed() || win.webContents.isDestroyed()) return;
+      if (tabs.length) recovery?.capture(tabs, active, panes);
+      win.webContents.send("state", state());
+    }, 16);
   }
   win.publishState = push;
   function layout() {
@@ -249,24 +267,16 @@ function createWindow(privateMode = false) {
     const leftWidth = Math.floor((available - 6) * splitSize / 100);
     const top = paired ? 94 : 56;
     for (const t of tabs)
-      if (t.view) {
+      if (liveContents(t)) {
         const right = paired && t.id === panes[1];
-        t.view.setVisible(
-          (t.id === active || panes.includes(t.id)) && !overlay && (paired || !t.error),
-        );
-        t.view.setBounds({
-          x: right ? x + leftWidth + 6 : x,
-          y: top,
-          width: Math.max(
-            1,
-            paired
-              ? right
-                ? available - leftWidth - 6
-                : leftWidth
-              : available,
-          ),
-          height: Math.max(1, height - top - 8),
-        });
+        const visible=(t.id === active || panes.includes(t.id)) && !overlay && (paired || !t.error);
+        if (t.view.getVisible()!==visible) t.view.setVisible(visible);
+        if (!visible) continue;
+        const bounds={x:right ? x+leftWidth+6 : x,y:top,
+          width:Math.max(1,paired ? right ? available-leftWidth-6 : leftWidth : available),
+          height:Math.max(1,height-top-8)};
+        const previous=t.view.getBounds();
+        if (Object.keys(bounds).some(key=>bounds[key]!==previous[key])) t.view.setBounds(bounds);
       }
   }
   function wake(tab) {
@@ -276,7 +286,7 @@ function createWindow(privateMode = false) {
   }
   function select(id) {
     const previous = tabs.find(t => t.id === active);
-    if (previous?.findRequest && id !== active) {
+    if (previous?.findRequest && id !== active && liveContents(previous)) {
       previous.view.webContents.stopFindInPage("clearSelection");
       previous.findRequest = null;
     }
@@ -308,7 +318,8 @@ function createWindow(privateMode = false) {
   function navigate(t, raw) {
     const url = destination(raw);
     if (!url) return;
-    if (!t.view) {
+    if (!liveContents(t)) {
+      if (t.view) { win.contentView.removeChildView(t.view); t.view=null; }
       t.view = new WebContentsView({
         webPreferences: {
           session: ses,
@@ -344,6 +355,7 @@ function createWindow(privateMode = false) {
         push();
       });
       const location = () => {
+        if (!tabs.includes(t) || wc.isDestroyed() || !webURL(wc.getURL())) return;
         t.url = wc.getURL();
         if (host(t.url) !== t.site) resetPage(t, t.url);
         t.pageURL = t.url;
@@ -371,6 +383,7 @@ function createWindow(privateMode = false) {
         push();
       });
       wc.on("did-stop-loading", () => {
+        if (!tabs.includes(t) || wc.isDestroyed() || wc.isLoading()) return;
         t.loading = false;
         const committed = webURL(wc.getURL());
         if (!t.error && committed && committed !== t.url) {
@@ -426,32 +439,45 @@ function createWindow(privateMode = false) {
     t.title = new URL(url).hostname;
     t.error = "";
     overlay = false;
-    t.view.webContents.loadURL(url).catch(() => {});
+    const wc=liveContents(t);
+    const generation=t.navigationGeneration=(t.navigationGeneration||0)+1;
+    t.loading=true;
+    wc.loadURL(url).catch(error => {
+      if (!tabs.includes(t) || wc.isDestroyed() || t.navigationGeneration!==generation ||
+          t.error || error?.code==="ERR_ABORTED" || error?.errno===-3) return;
+      t.loading=false;
+      t.error="Could not load this page. Check your connection and retry.";
+      layout();push();
+    });
     layout();
     push();
   }
   async function action(name, payload) {
     const t = tabs.find((t) => t.id === active);
-    if (["navigate", "new"].includes(name) && payload && !destination(payload))
-      return { error: "Enter a valid web address without a username or password." };
-    if (["navigate","new"].includes(name) && typeof payload==="string" && payload.trim() && !privateMode && searchSupported && selectedSearch()==="substrate") {
-      const normal=destination(payload);
-      // destination's query branch (not an explicitly typed DuckDuckGo URL).
-      const isQuery=normal==="https://duckduckgo.com/?q="+encodeURIComponent(payload.trim()) && !/^https?:\/\//i.test(payload.trim());
-      if (isQuery) {
-        if (!search.origin || search.child?.exitCode!==null) return {error:"Substrate Search is not running. Start it in Settings → Search provider, or choose web search. Your query was not sent elsewhere."};
-        payload=localSearchUrl(payload,search.origin);
-      }
+    if (["navigate","new"].includes(name) && payload != null && payload !== "") {
+      const intent=navigationIntent(payload);
+      if (!intent) return {error:"Enter a valid web address without a username or password."};
+      const choice=provider();
+      if (intent.kind==="url") payload=intent.url;
+      else if (choice==="substrate") {
+        if (!search.origin || search.child?.exitCode!==null) return {error:"Substrate Search is not running. Start it in Settings → Search provider, or choose a web engine. Your query was not sent elsewhere."};
+        payload=localSearchUrl(intent.query,search.origin);
+      } else payload=destination(intent.query,choice);
     }
     switch (name) {
       case "search-status":
-        if(privateMode||!searchSupported)return {error:"Local Search is unavailable in private windows or on unsupported platforms."};
-        return {provider:selectedSearch(),running:!!search.origin,bundled:fs.existsSync(bundledSearch())};
+        return {provider:provider(),running:!privateMode&&!!search.origin,bundled:!privateMode&&searchSupported&&fs.existsSync(bundledSearch()),localSupported:searchSupported&&!privateMode};
       case "search-provider":
-        if(privateMode || !searchSupported || !["web","substrate"].includes(payload))return {error:"Invalid search provider."};
-        fs.writeFileSync(searchPath(),JSON.stringify({provider:payload}));
-        for(const w of windows)if(!w.isDestroyed())w.loomAction("init");
-        return {ok:true};
+        if (privateMode) {
+          if (!validEngine(payload)) return {error:"Choose an available web search engine."};
+          privateSearchProvider=payload;
+          push();
+        } else {
+          try { searchPreferences=selectSearchPreference(searchPath(),getSearchPreferences(),payload,searchSupported); }
+          catch (error) { return {error:error.message}; }
+          for(const w of windows) if(!w.isDestroyed()) w.publishState?.();
+        }
+        return {ok:true,provider:provider()};
       case "search-start":
         if(privateMode || !searchSupported || payload!=="start")return {error:"Search start requires an explicit normal-window action."};
         try{
@@ -843,6 +869,12 @@ function createWindow(privateMode = false) {
           push();
         }
         break;
+      case "bookmarks-profiles":
+        if (privateMode) return { error: "Bookmark migration is unavailable in private browsing." };
+        return bookmarkSources.list();
+      case "bookmarks-profile-preview":
+        if (privateMode) return { error: "Bookmark migration is unavailable in private browsing." };
+        return bookmarkSources.read(payload, bookmarks);
       case "bookmarks-import": {
         if (privateMode || !Array.isArray(payload) || payload.length > 2000) return {error:"Invalid bookmark selection."};
         const { safePage, label } = require("../ui/spaces-data.js");
@@ -862,7 +894,7 @@ function createWindow(privateMode = false) {
             fs.renameSync(file+".tmp",file);
           } catch { return {error:"Couldn’t save bookmarks. Check device storage."}; }
           bookmarks = updated;
-          push();
+          for (const w of windows) w.publishState?.();
         }
         return { count };
       }
@@ -933,9 +965,10 @@ function createWindow(privateMode = false) {
   }
   win.loomAction = action;
   win.on("resize", layout);
-  win.on("close", () => { closing = true; recovery?.flush(); });
+  win.on("close", () => { closing = true; if (tabs.length) recovery?.capture(tabs,active,panes); recovery?.flush(); });
   win.on("closed", () => {
     clearTimeout(refresh);
+    clearTimeout(stateTimer);
     ses.removeListener("will-download", onDownload);
     ses.webRequest.onBeforeRequest(null);
     ses.webRequest.onBeforeSendHeaders(null);
