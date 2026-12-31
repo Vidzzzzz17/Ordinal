@@ -92,3 +92,15 @@ body[data-platform="android"] .shortcut-help-row kbd {display:inline-flex}
 .workflow-step input {margin-top:4px;accent-color:var(--accent)}
 .workflow-step input:checked+span {color:var(--sub);text-decoration:line-through}
 .workflow-source {font-size:12px;color:var(--sub);overflow-wrap:anywhere;margin-top:8px}
+
+.profile-switch {margin:3px 0 7px;border:1px solid var(--line);background:var(--panel);border-radius:10px;font-size:12px;min-height:30px;gap:8px}
+.profile-switch span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.evidence-results {display:grid;gap:6px;margin-top:8px}
+.evidence-results .settings-overview {margin:0;overflow-wrap:anywhere}
+.evidence-quote {margin:5px 0;padding:6px 10px;border-left:2px solid var(--accent);font-size:13px;line-height:1.45;white-space:pre-wrap}
+
+@media(min-width:901px) and (max-height:650px){
+  .profile-switch {min-height:27px;height:27px;margin:1px 0 3px}
+  .side-bottom {margin-top:24px}
+  #pip img {width:43px}
+}

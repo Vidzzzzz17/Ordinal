@@ -67,6 +67,11 @@ public final class PageToolsTest extends InstrumentationTestCase {
             assertTrue(loaded.get(15,TimeUnit.SECONDS));
             js("call('overlay',false);call('init')");
             waitFor("activeTab().url.includes('utm_source')");
+            js("evidenceDesk();$('evidence-query').value='Orchid';$('evidence-run').click()");
+            waitFor("document.querySelector('.evidence-quote')?.textContent==='Orchid' && $('modal-body').innerText.includes('1 of 1 sources matched')");
+            assertEquals("true",js("document.querySelector('.evidence-results textarea').value.includes('example.org/notes') && activeTab().url.includes('utm_source')"));
+            js("closeModal()");
+            assertEquals("true",js("document.querySelector('.evidence-results')===null && $('profile-switch').hidden"));
             js("$('mobile-tools').click()");
             assertEquals("true",js("Array.from($('modal-body').querySelectorAll('button')).some(b=>b.textContent.trim()==='Find in page')"));
             js("Array.from($('modal-body').querySelectorAll('button')).find(b=>b.textContent.trim()==='Find in page').click()");

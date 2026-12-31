@@ -190,7 +190,10 @@ function render(s) {
   state = s;
   paintShortcuts(!!s.privateMode);
   if (typeof bookmarkRefresh === "function") bookmarkRefresh();
-  document.title = s.appLabel || "Ordinal";
+  document.title = (s.appLabel || "Ordinal")+(s.profile?.id&&s.profile.id!=="default"?" · "+s.profile.name:"");
+  $("profile-switch").hidden=!s.profilesSupported||s.privateMode;
+  $("profile-name-chip").textContent=s.profile?.name||"";
+  $("profile-switch").title=s.profile?.name?"Switch browser profile: "+s.profile.name:"Browser profiles";
   if (s.privateMode) document.body.dataset.art = "meadow";
   document.body.dataset.platform = s.platform || "preview";
   document.body.classList.toggle("private", s.privateMode);
@@ -572,10 +575,11 @@ function vpnSetup() {
 function settings() {
   const body = modal("Settings");
   const headline=element("div","","settings-overview");
-  headline.append(element("strong",state.privateMode?"Private window":"Your browser"),element("small",searchEngineName()+" · "+(state.blockEnabled?"Protection on":"Protection off")));
+  headline.append(element("strong",state.privateMode?"Private window":state.profile?.name||"Your browser"),element("small",searchEngineName()+" · "+(state.blockEnabled?"Protection on":"Protection off")));
   body.append(headline,element("div","Personalize","settings-section"));
   if (!state.privateMode)
     body.append(
+      ...(state.profilesSupported?[button("Browser profiles",profilePicker,"side-link","panels-top-left")]:[]),
       button("Import from another browser", migrationHome, "side-link", "download"),
       button("Sidebar shortcuts", () => shortcutSettings(), "side-link", "panels-top-left"),
       button("Wallpaper", appearance, "side-link", "image"),
@@ -836,6 +840,7 @@ for (const id of ["back", "forward"])
 $("new").onclick = $("mobile-new").onclick = newTab;
 $("restore-window").onclick = sessionSettings;
 $("organize").onclick = () => organizeTabs();
+$("profile-switch").onclick=profilePicker;
 $("mobile-tools").onclick = () => {
   const m = modal("Ordinal");
   m.append(
@@ -856,6 +861,8 @@ $("mobile-tools").onclick = () => {
   if (!state.privateMode)
     m.append(
       button("Research desk", () => researchDesk(), "side-link", "reader"),
+      ...(window.loom||isAndroid?[button("Evidence scan",evidenceDesk,"side-link","search")]:[]),
+      ...(state.profilesSupported?[button("Browser profiles",profilePicker,"side-link","panels-top-left")]:[]),
       button("Task Desk",()=>taskDesk(),"side-link","panels-top-left"),
       button("Skills and prompts",prompts,"side-link","message-circle"),
       button("Bookmarks", showBookmarks, "side-link", "bookmark"),
