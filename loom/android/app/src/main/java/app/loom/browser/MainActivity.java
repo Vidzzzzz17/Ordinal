@@ -25,6 +25,22 @@ public class MainActivity extends Activity {
  private boolean overlay=false, ready=false, pendingStats=false;
  private int blockedCount=0;
  private boolean pendingWidgetSearch=false;
+ private static final String SEARCH_PREFS="ordinal-search", SEARCH_PROVIDER="search-provider";
+ private String searchProvider=Navigation.DEFAULT_SEARCH_PROVIDER;
+ private void loadSearchProvider(){
+  // A private activity is a separate process. Pass only the engine id from
+  // the normal window, rather than reading/writing its profile or queries.
+  String selected=null;
+  if(isPrivate()) selected=getIntent().getStringExtra(SEARCH_PROVIDER);
+  else try{selected=getSharedPreferences(SEARCH_PREFS,MODE_PRIVATE).getString(SEARCH_PROVIDER,Navigation.DEFAULT_SEARCH_PROVIDER);}catch(ClassCastException ignored){}
+  if(Navigation.validSearchProvider(selected))searchProvider=selected;
+ }
+ private void changeSearchProvider(Object value){
+  if(!(value instanceof String)||!Navigation.validSearchProvider((String)value)){push();return;}
+  searchProvider=(String)value;
+  if(!isPrivate())getSharedPreferences(SEARCH_PREFS,MODE_PRIVATE).edit().putString(SEARCH_PROVIDER,searchProvider).apply();
+  push();
+ }
  static final String ACTION_WIDGET_SEARCH="app.loom.browser.WIDGET_SEARCH";
  private boolean widgetIntent(Intent intent){return !isPrivate()&&intent!=null&&ACTION_WIDGET_SEARCH.equals(intent.getAction());}
  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);if(widgetIntent(intent)){pendingWidgetSearch=true;if(ready){add("");focusWidgetSearch();}}}
@@ -86,6 +102,7 @@ public class MainActivity extends Activity {
  @Override public void onCreate(Bundle saved){
   super.onCreate(saved);
   pendingWidgetSearch=widgetIntent(getIntent());
+  loadSearchProvider();
   if(isPrivate()) {WebView.setDataDirectorySuffix("loom-private"); getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);}
   getWindow().setStatusBarColor(Color.rgb(244,243,238));getWindow().setNavigationBarColor(Color.rgb(244,243,238));
   getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -104,7 +121,7 @@ public class MainActivity extends Activity {
  public class Bridge { @JavascriptInterface public void call(String action,String json){runOnUiThread(()->{try{Object value=new JSONTokener(json).nextValue();act(action,value==JSONObject.NULL?null:value);}catch(Exception e){}});} }
 
  private void add(String url){left=right=null;Tab t=new Tab();tabs.add(t);active=t;overlay=false;if(!url.isEmpty())navigate(t,url);layout();push();}
- private void navigate(Tab t,String raw){String url=Navigation.destination(raw);
+ private void navigate(Tab t,String raw){String url=Navigation.destination(raw,searchProvider);
   if(url.isEmpty()){Toast.makeText(this,"Enter a valid web address without a username or password.",Toast.LENGTH_SHORT).show();return;}
   if(t.web==null){WebView web=new WebView(this);t.web=web;WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setSafeBrowsingEnabled(true);settings.setJavaScriptCanOpenWindowsAutomatically(false);settings.setSupportMultipleWindows(true);settings.setMediaPlaybackRequiresUserGesture(true);if(isPrivate())settings.setCacheMode(WebSettings.LOAD_NO_CACHE);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
    web.setWebViewClient(new WebViewClient(){
@@ -160,7 +177,7 @@ public class MainActivity extends Activity {
    t.web.setLayoutParams(p);t.web.setVisibility((left!=null||t.error.isEmpty())&&(t==active||t==left||t==right)&&!overlay&&!(aiPanel&&narrow)?View.VISIBLE:View.GONE);
   }
  }
- private JSONObject state()throws JSONException{JSONObject s=new JSONObject();s.put("platform","android");s.put("appLabel",getApplicationInfo().loadLabel(getPackageManager()).toString());s.put("appVersion",BuildConfig.VERSION_NAME);s.put("workspacePreview",BuildConfig.APPLICATION_ID.equals("app.loom.browser.workspacepreview"));JSONArray panes=new JSONArray();if(left!=null){panes.put(left.id);panes.put(right.id);}s.put("panes",panes);s.put("splitSize",splitSize);s.put("privateMode",isPrivate());JSONObject p=protectionState();s.put("protection",p);s.put("blockEnabled",!"off".equals(p.getString("mode")));s.put("count",blockedCount);s.put("active",active==null?"":active.id);s.put("bookmarks",bookmarks);JSONArray list=new JSONArray();for(Tab t:tabs){JSONObject j=new JSONObject();j.put("id",t.id);j.put("title",t.title);j.put("url",t.url);j.put("error",t.error);j.put("loading",t.loading);j.put("pinned",t.pinned);j.put("sleeping",t.sleeping);j.put("group",t.group);j.put("alias",t.alias);j.put("canBack",t.web!=null&&t.web.canGoBack());j.put("canForward",t.web!=null&&t.web.canGoForward());list.put(j);}s.put("tabs",list);return s;}
+ private JSONObject state()throws JSONException{JSONObject s=new JSONObject();s.put("platform","android");s.put("appLabel",getApplicationInfo().loadLabel(getPackageManager()).toString());s.put("appVersion",BuildConfig.VERSION_NAME);s.put("workspacePreview",BuildConfig.APPLICATION_ID.equals("app.loom.browser.workspacepreview"));JSONArray panes=new JSONArray();if(left!=null){panes.put(left.id);panes.put(right.id);}s.put("panes",panes);s.put("splitSize",splitSize);s.put("privateMode",isPrivate());s.put("searchProvider",searchProvider);s.put("webSearchSupported",true);s.put("searchSupported",false);JSONObject p=protectionState();s.put("protection",p);s.put("blockEnabled",!"off".equals(p.getString("mode")));s.put("count",blockedCount);s.put("active",active==null?"":active.id);s.put("bookmarks",bookmarks);JSONArray list=new JSONArray();for(Tab t:tabs){JSONObject j=new JSONObject();j.put("id",t.id);j.put("title",t.title);j.put("url",t.url);j.put("error",t.error);j.put("loading",t.loading);j.put("pinned",t.pinned);j.put("sleeping",t.sleeping);j.put("group",t.group);j.put("alias",t.alias);j.put("canBack",t.web!=null&&t.web.canGoBack());j.put("canForward",t.web!=null&&t.web.canGoForward());list.put(j);}s.put("tabs",list);return s;}
  private void push(){if(!ready)return;try{shell.evaluateJavascript("window.loomReceive("+state()+")",null);}catch(Exception ignored){}}
  private void aiReply(int id,JSONObject result){try{result.put("requestId",id);runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())shell.evaluateJavascript("window.loomAIReceive("+result+")",null);});}catch(Exception ignored){}}
  private void aiAction(String action,JSONObject payload){int id=payload.optInt("requestId");if(action.equals("ai-config")){try{aiEndpoint=LoomAI.endpoint(payload.optString("endpoint"));aiModel=payload.optString("model");if(!isPrivate())getPreferences(0).edit().putString("aiEndpoint",aiEndpoint).putString("aiModel",aiModel).apply();aiReply(id,new JSONObject().put("ok",true));}catch(Exception e){try{aiReply(id,new JSONObject().put("error",e.getMessage()));}catch(Exception ignored){}}return;}
@@ -519,6 +536,7 @@ public class MainActivity extends Activity {
   case "collapse":collapsed=Boolean.TRUE.equals(value);layout();break;
   case "ai-panel":aiPanel=Boolean.TRUE.equals(value);layout();break;
   case "init":push();break;
+  case "search-provider":changeSearchProvider(value);break;
   case "vpn-settings":if(value==null)openVpnSettings();break;
   case "find-open":
    clearFind();
@@ -563,7 +581,7 @@ public class MainActivity extends Activity {
   case "forward":if(active!=null&&active.web!=null&&active.web.canGoForward())active.web.goForward();break;
   case "reload":if(active!=null&&active.web!=null){if(active.error.isEmpty())active.web.reload();else navigate(active,active.url);}break;
   case "stop":if(active!=null&&active.web!=null)active.web.stopLoading();break;
-  case "private":startActivity(new Intent(this,PrivateActivity.class));break;
+  case "private":startActivity(new Intent(this,PrivateActivity.class).putExtra(SEARCH_PROVIDER,searchProvider));break;
   case "blocking":if(value instanceof JSONObject)changeMode((JSONObject)value);break;
   case "overlay":overlay=Boolean.TRUE.equals(value);layout();break;
   case "bookmark":if(!isPrivate()&&active!=null&&!active.url.isEmpty()){JSONArray updated=new JSONArray();boolean found=false;for(int i=0;i<bookmarks.length();i++){JSONObject b=bookmarks.getJSONObject(i);if(b.getString("url").equals(active.url))found=true;else updated.put(b);}if(!found)updated.put(new JSONObject().put("title",active.title).put("url",active.url));bookmarks=updated;getPreferences(0).edit().putString("bookmarks",bookmarks.toString()).apply();push();}break;

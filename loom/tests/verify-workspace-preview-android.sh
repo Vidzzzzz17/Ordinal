@@ -18,7 +18,7 @@ export PATH="$tools:$sdk/platform-tools:$PATH"
 "$tools/sdkmanager" --install 'emulator' 'platform-tools' "$image" 'build-tools;35.0.0'
 "$sdk/build-tools/35.0.0/apksigner" verify --verbose "$apk"
 "$sdk/build-tools/35.0.0/aapt" dump badging "$apk" >"$RUNNER_TEMP/ordinal-preview-badging.txt"
-grep -F "package: name='$package' versionCode='12' versionName='0.6.6-preview'" "$RUNNER_TEMP/ordinal-preview-badging.txt"
+grep -F "package: name='$package' versionCode='13' versionName='0.6.7-preview'" "$RUNNER_TEMP/ordinal-preview-badging.txt"
 grep -Fx "application-label:'Ordinal Workspace Preview'" "$RUNNER_TEMP/ordinal-preview-badging.txt"
 sha256sum "$apk"
 
@@ -59,4 +59,7 @@ if [ "$#" -gt 1 ]; then
   adb shell am force-stop "$package"
   adb shell am instrument -w -r -e class app.loom.browser.PageToolsTest "$package.test/android.test.InstrumentationTestRunner" | tee "$RUNNER_TEMP/ordinal-page-tools.txt"
   grep -F 'OK (1 test)' "$RUNNER_TEMP/ordinal-page-tools.txt"
+  adb shell am force-stop "$package"
+  adb shell am instrument -w -r -e class app.loom.browser.SearchProviderTest "$package.test/android.test.InstrumentationTestRunner" | tee "$RUNNER_TEMP/ordinal-search-provider.txt"
+  grep -F 'OK (1 test)' "$RUNNER_TEMP/ordinal-search-provider.txt"
 fi

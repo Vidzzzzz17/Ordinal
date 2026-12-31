@@ -14,7 +14,7 @@ const Migration = (() => {
   function parse(text, existing = []) {
     if (typeof text !== "string" || text.length > 6000000) throw Error("Choose an export under 6 MB.");
     text = text.trim();
-    const seen = new Set(existing.map(b => api.safePage(b.url)));
+    const seen = new Set((Array.isArray(existing) ? existing : []).map(b => api.safePage(b?.url)));
     const items = [];
     let duplicate = 0, skipped = 0, overflow = 0, format;
     function add(raw, title, folder) {
@@ -29,7 +29,7 @@ const Migration = (() => {
       format = "Chromium bookmarks";
       let roots;
       try { roots = JSON.parse(text).roots; } catch {}
-      if (!roots || typeof roots !== "object") throw Error("Choose a Chromium Bookmarks file or a bookmark HTML export.");
+      if (!roots || typeof roots !== "object" || Array.isArray(roots)) throw Error("Choose a Chromium Bookmarks file or a bookmark HTML export.");
       const visit = (node, path, depth) => {
         if (!node || depth > 40) { skipped++; return; }
         if (node.type === "url") add(node.url, node.name, path);
@@ -103,7 +103,60 @@ if (typeof module !== "undefined") module.exports = Migration;
 function migrationHome() {
   if (state.privateMode) return;
   const body = modal("Import from another browser");
-  const note = element("p", "Export bookmarks as HTML from Chrome, Edge, Brave, Firefox or Safari, then choose that file here.");
+  const note = element("p", "Import bookmarks in a few clicks, then review exactly what will be saved.");
+  note.setAttribute("role","status");
+  function inspect(text) {
+    try { reviewOrExplain(Migration.parse(text, state.bookmarks)); }
+    catch (e) { note.textContent = e.message; }
+  }
+  function reviewOrExplain(plan, source) {
+    if (plan?.items?.length) reviewMigration({...plan, source});
+    else note.textContent = "No new web links. " + (plan?.duplicate || 0) + " duplicates and " +
+      (plan?.skipped || 0) + " unsupported entries.";
+  }
+  if (window.loom) {
+    const profiles = element("div");
+    const scan = button("Find installed browsers", async () => {
+      scan.disabled = true;
+      profiles.replaceChildren();
+      note.textContent = "Finding bookmark files on this device…";
+      const result = await spacesFile("bookmarks-profiles").catch(() => ({error:"Couldn’t find browser profiles."}));
+      scan.disabled = false;
+      if (!scan.isConnected || $("modal-backdrop").hidden) return;
+      if (result?.error) { note.textContent = result.error; return; }
+      if (!result?.supported) {
+        note.textContent = "Automatic browser discovery is available on Windows. Choose a bookmark export below.";
+        return;
+      }
+      if (!result.profiles?.length) {
+        note.textContent = "No supported Chrome, Edge, Brave, Vivaldi, Chromium or Opera profile was found. Choose an export below.";
+        return;
+      }
+      note.textContent = result.profiles.length + " bookmark profile(s) found." +
+        (result.limited ? " The first 128 are shown." : "") + " Choose one to preview. Nothing has been imported.";
+      const source = element("select", "", "config-input");
+      source.setAttribute("aria-label","Browser profile to import");
+      for (const row of result.profiles) source.append(new Option(row.label +
+        (row.size > 6000000 ? " (over 6 MB)" : ""), row.id));
+      const preview = button("Preview bookmarks", async () => {
+        if (!source.value) return;
+        preview.disabled = true;
+        scan.disabled = true;
+        source.disabled = true;
+        note.textContent = "Preparing a bookmark preview…";
+        const selected = source.value;
+        const result = await spacesFile("bookmarks-profile-preview",selected).catch(() => ({error:"Couldn’t open bookmarks."}));
+        preview.disabled = false;
+        scan.disabled = false;
+        source.disabled = false;
+        if (!preview.isConnected || $("modal-backdrop").hidden) return;
+        if (result?.error) note.textContent = result.error;
+        else reviewOrExplain(result.plan,result.source);
+      }, "secondary");
+      profiles.append(source, preview);
+    }, "side-link", "download");
+    body.append(note, scan, profiles);
+  } else body.append(note);
   const pick = button("Choose export file", async () => {
     pick.disabled = true;
     const result = await spacesFile("bookmarks-open").catch(() => ({error:"Couldn’t read this file."}));
@@ -112,20 +165,14 @@ function migrationHome() {
     if (result?.error) note.textContent = result.error;
     else inspect(result?.text);
   }, "secondary");
-  function inspect(text) {
-    try {
-      const plan = Migration.parse(text, state.bookmarks);
-      if (plan.items.length) reviewMigration(plan);
-      else note.textContent = "No new web links. " + plan.duplicate + " duplicates and " + plan.skipped + " unsupported entries.";
-    } catch (e) { note.textContent = e.message; }
-  }
   const paste = element("textarea", "", "config-input");
   paste.placeholder = "Paste links, one per line";
   paste.setAttribute("aria-label",paste.placeholder);
   paste.spellcheck = false;
   paste.maxLength = 256000;
   paste.rows = 4;
-  body.append(note, pick, element("p", "Also accepts Chromium Bookmarks JSON, Arc Markdown and OneTab text. Files stay on this device. No cookies, passwords or history are transferred."),
+  body.append(element("p", "Or export bookmarks as HTML from Chrome, Edge, Brave, Firefox or Safari."),
+    pick, element("p", "Also accepts Chromium Bookmarks JSON, Arc Markdown and OneTab text. Files and previews stay on this device. No cookies, passwords or history are read or transferred."),
     paste, button("Preview pasted links", () => inspect(paste.value), "side-link", "paperclip"));
   if (state.bookmarks.length) body.append(button("Export bookmarks to HTML", async () => {
     const result = await spacesFile("bookmarks-save",Migration.exportHTML(state.bookmarks)).catch(() => ({error:"Couldn’t save bookmarks."}));
@@ -152,10 +199,10 @@ function reviewMigration(plan, selected = new Set(plan.items)) {
   query.type = "search";
   query.placeholder = "Filter titles, folders and addresses";
   query.setAttribute("aria-label",query.placeholder);
-  let page = 0, visible = [];
+  let page = 0, visible = [], saving = false;
   const size = 32;
   const folder = folderMenu(plan.items, reset);
-  const summary = element("small", plan.format + " · " + plan.duplicate + " duplicates · " + plan.skipped + " unsupported" +
+  const summary = element("small", (plan.source ? plan.source + " · " : "") + plan.format + " · " + plan.duplicate + " duplicates · " + plan.skipped + " unsupported" +
     (plan.overflow ? " · " + plan.overflow + " over the limit. Import again after saving this batch." : ""));
   const status = element("p");
   status.setAttribute("role","status");
@@ -169,14 +216,20 @@ function reviewMigration(plan, selected = new Set(plan.items)) {
   actions.append(button("Select matches", () => { for (const item of visible) selected.add(item); draw(); }, "list-filter"),
     button("Clear all", () => { selected.clear(); draw(); }, "list-filter"));
   const add = button("Import bookmarks", async () => {
-    if (state.privateMode || !selected.size || add.disabled) return;
-    add.disabled = true;
+    if (state.privateMode || saving || !selected.size) return;
+    saving = true;
+    const controls = [...body.querySelectorAll("button,input,select")];
+    const disabled = controls.map(control=>control.disabled);
+    for (const control of controls) control.disabled = true;
+    status.textContent = "Saving " + selected.size + " selected bookmarks…";
     const result = await spacesFile("bookmarks-import",plan.items.filter(i => selected.has(i)))
       .catch(() => ({error:"Couldn’t save bookmarks."}));
     if (!add.isConnected || $("modal-backdrop").hidden) return;
     if (!Number.isInteger(result?.count)) {
+      saving = false;
+      for (let i=0;i<controls.length;i++) controls[i].disabled = disabled[i];
       status.textContent = result?.error || "Couldn’t import bookmarks.";
-      add.disabled = false;
+      add.disabled = !selected.size;
       return;
     }
     const done = modal("Import complete");
@@ -204,15 +257,15 @@ function reviewMigration(plan, selected = new Set(plan.items)) {
   }, "side-link", "panels-top-left");
   function update() {
     status.textContent = selected.size + " selected in all folders · " + visible.length + " matching";
-    add.disabled = !selected.size;
-    space.disabled = !selected.size || selected.size > 50;
+    add.disabled = saving || !selected.size;
+    space.disabled = saving || !selected.size || selected.size > 50;
     space.title = "Save up to 50 pages together";
   }
   function draw() {
     rows.replaceChildren();
     const num = Math.ceil(visible.length / size);
     pages.hidden = num < 2;
-    progress.textContent = (page+1) + " / " + num;
+    progress.textContent = num ? (page+1) + " / " + num : "No matching bookmarks";
     back.disabled = !page; more.disabled = page >= num-1;
     for (const item of visible.slice(page*size, (page+1)*size)) {
       const row = element("label", "", "bookmark-link");

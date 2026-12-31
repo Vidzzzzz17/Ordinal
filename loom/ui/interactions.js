@@ -9,7 +9,7 @@ function setMode(mode) {
   }
   $("search-form").classList.toggle("asking", mode === "ask");
   $("search").placeholder =
-    mode === "ask" ? "Ask Ordinal" : state.searchProvider === "substrate" ? "Search Substrate or enter an address" : "Search the web or enter an address";
+    mode === "ask" ? "Ask Ordinal" : searchPlaceholder();
   $("search").focus();
 }
 $("mode-web").onclick = () => setMode("web");
@@ -32,7 +32,7 @@ $("search-form").onsubmit = async (e) => {
     const connected = await openAI();
     if (connected && aiOpen && $("ai-question").value === text)
       askQuestion(text, false);
-  } else call("navigate", text);
+  } else { const result=await call("navigate",text); if (result?.error) return; }
   $("search").value = "";
   $("search").blur();
   $("search").oninput();

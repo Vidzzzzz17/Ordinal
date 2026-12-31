@@ -4,14 +4,14 @@ async function until(fn){for(let i=0;i<240;i++){if(await fn())return;await sleep
 module.exports=async({app,win,createWindow})=>{
  const shell=code=>win.webContents.executeJavaScript(code);
  await until(async()=>(await win.loomAction("init")).tabs.length===1);
- assert.equal((await win.loomAction("search-status")).provider,"web");
+ assert.equal((await win.loomAction("search-status")).provider,"duckduckgo");
  const priv=createWindow(true);
  assert.match((await priv.loomAction("search-start","start")).error,/normal-window/);
- assert.match((await priv.loomAction("search-provider","substrate")).error,/Invalid/);
+ assert.match((await priv.loomAction("search-provider","substrate")).error,/available/);
  priv.close();
  await shell("searchSettings()");
  const btn=label=>"Array.from(document.querySelectorAll('button')).find(b=>b.textContent==="+JSON.stringify(label)+")";
- await shell(btn("Use Substrate Search")+".click();true");
+ await shell("document.getElementById('search-provider-choice').value='substrate';document.getElementById('search-provider-choice').dispatchEvent(new Event('change'));true");
  await until(async()=>(await win.loomAction("search-status")).provider==="substrate");
  assert.match((await win.loomAction("navigate","never send this query")).error,/not running/);
  await shell(btn("Start local Search")+".click();true");

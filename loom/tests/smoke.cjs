@@ -63,6 +63,43 @@ module.exports = async ({ app, win, createWindow }) => {
   await until(async () => (await win.loomAction("init")).tabs.length === 1);
   const baseBookmarks = (await win.loomAction("init")).bookmarks.length;
   const shell = (script) => win.webContents.executeJavaScript(script);
+  // Use the actual Settings entry and native bridge, with no external query traffic.
+  assert.equal((await win.loomAction("search-status")).provider,"duckduckgo");
+  await shell("settings();[...$('modal-body').querySelectorAll('button')].find(b=>b.textContent.trim()==='Search provider').click()");
+  await until(()=>shell("!!$('search-provider-choice')"));
+  assert.equal(await shell("[...$('search-provider-choice').options].filter(o=>o.value!=='substrate').length"),7);
+  await shell("$('search-provider-choice').value='google';$('search-provider-choice').dispatchEvent(new Event('change'));true");
+  await until(async()=>(await win.loomAction("search-status")).provider==="google");
+  await until(()=>shell("$('address').placeholder.includes('Google')"));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(app.getPath("userData"),"search-provider.json"),"utf8")).provider,"google");
+  const privateSearch=createWindow(true);
+  await until(async()=>(await privateSearch.loomAction("init")).tabs.length===1);
+  assert.equal((await privateSearch.loomAction("search-status")).provider,"google");
+  assert.equal((await privateSearch.loomAction("search-provider","brave")).provider,"brave");
+  assert.equal((await win.loomAction("search-status")).provider,"google");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(app.getPath("userData"),"search-provider.json"),"utf8")).provider,"google");
+  privateSearch.close();
+  assert.ok((await win.loomAction("search-provider","invalid")).error);
+  // A dead loopback proxy ensures the native search URL is never sent to the web in CI.
+  const browsing=require("electron").session.fromPartition("persist:loom");
+  await browsing.setProxy({mode:"fixed_servers",proxyRules:"http://127.0.0.1:1"});
+  try {
+    await shell("closeModal();$('search').value='ordinal test';$('search-form').requestSubmit();true");
+    await until(async()=>(await win.loomAction("init")).tabs[0].url==="https://www.google.com/search?q=ordinal%20test");
+    await win.loomAction("search-provider","brave");
+    await win.loomAction("navigate","second test");
+    assert.equal((await win.loomAction("init")).tabs[0].url,"https://search.brave.com/search?q=second%20test");
+    assert.ok((await win.loomAction("navigate","https://user:password@example.com")).error);
+  } finally {
+    await win.loomAction("stop");
+    const current=(await win.loomAction("init")).active;
+    await win.loomAction("closeTab",current);
+    await browsing.setProxy({mode:"direct"});
+    await browsing.closeAllConnections();
+    await win.loomAction("search-provider","duckduckgo");
+    await until(async()=>(await win.loomAction("init")).tabs.length===1);
+  }
+  report.push("Seven selectable search engines, native URL routing and session-only private selection pass.");
   await win.loomAction("blocking", { site: "", mode: "standard" });
   const fixture = "http://127.0.0.1:" + server.address().port + "/shield";
   await win.loomAction("new", fixture);
@@ -338,6 +375,44 @@ module.exports = async ({ app, win, createWindow }) => {
     assert.equal(migrated.bookmarks.find(i=>i.url==="https://example.org/book").folder,"Course");
     assert.equal(migrated.tabs.length,2);
     assert.equal((await win.loomAction("bookmarks-import",migrated.bookmarks)).count,0);
+    if (process.platform === "win32") {
+      // Disposable fixture only: never discover or read the runner's real profile.
+      const oldLocal = process.env.LOCALAPPDATA, oldRoaming = process.env.APPDATA;
+      try {
+        process.env.LOCALAPPDATA = path.join(folder,"LocalFixture");
+        process.env.APPDATA = path.join(folder,"RoamingFixture");
+        const sourceDir = path.join(process.env.LOCALAPPDATA,"Google","Chrome","User Data","Default");
+        fs.mkdirSync(sourceDir,{recursive:true});
+        const sourcePath = path.join(sourceDir,"Bookmarks");
+        const source = JSON.stringify({roots:{bookmark_bar:{type:"folder",name:"Work",children:[
+          {type:"url",url:"https://import.example/selected",name:"Selected"},
+          {type:"url",url:"https://import.example/unchecked",name:"Unchecked"},
+          {type:"url",url:"https://example.org/book",name:"Already saved"},
+          {type:"url",url:"chrome://settings",name:"Unsupported"}
+        ]}}});
+        fs.writeFileSync(sourcePath,source);
+        await shell("migrationHome();[...$('modal-body').querySelectorAll('button')].find(b=>b.textContent.trim()==='Find installed browsers').click()");
+        await until(()=>shell("!!$('modal-body').querySelector('[aria-label=\"Browser profile to import\"]')"));
+        assert.equal(await shell("document.querySelector('[aria-label=\"Browser profile to import\"]').options[0].text"),"Chrome · Default profile");
+        assert.equal((await win.loomAction("init")).bookmarks.length,migrated.bookmarks.length);
+        await shell("[...$('modal-body').querySelectorAll('button')].find(b=>b.textContent.trim()==='Preview bookmarks').click()");
+        await until(()=>shell("$('modal-title').textContent==='Review import'"));
+        assert.equal(await shell("document.querySelectorAll('.transfer-rows input:checked').length"),2);
+        await shell("document.querySelectorAll('.transfer-rows input')[1].click()");
+        await shell("[...$('modal-body').querySelectorAll('button')].find(b=>b.textContent.trim()==='Import bookmarks').click()");
+        await until(()=>shell("$('modal-title').textContent==='Import complete'"));
+        const current=await win.loomAction("init");
+        assert.equal(current.bookmarks.find(b=>b.url==="https://import.example/selected").folder,"Work");
+        assert.ok(!current.bookmarks.find(b=>b.url==="https://import.example/unchecked"));
+        assert.equal(current.tabs.length,migrated.tabs.length);
+        assert.equal(fs.readFileSync(sourcePath,"utf8"),source);
+        report.push("Windows detected Chrome fixture, reviewed selection and imported only chosen bookmarks without modifying the original.");
+      } finally {
+        if(oldLocal===undefined) delete process.env.LOCALAPPDATA; else process.env.LOCALAPPDATA=oldLocal;
+        if(oldRoaming===undefined) delete process.env.APPDATA; else process.env.APPDATA=oldRoaming;
+      }
+    }
+    await until(()=>shell("state.bookmarks.some(b=>b.url==='https://example.org/book')"));
     const html = await shell("Migration.exportHTML(state.bookmarks)");
     dialog.showSaveDialog = async () => ({ canceled:false, filePath:transferPath });
     assert.ok((await win.loomAction("bookmarks-save",html)).ok);
@@ -358,6 +433,8 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.match((await privateSpaces.loomAction("spaces-open")).error, /private browsing/);
   assert.ok((await privateSpaces.loomAction("bookmarks-import",[])).error);
   assert.ok((await privateSpaces.loomAction("bookmarks-open")).error);
+  assert.ok((await privateSpaces.loomAction("bookmarks-profiles")).error);
+  assert.ok((await privateSpaces.loomAction("bookmarks-profile-preview","test")).error);
   assert.equal(await privateSpaces.webContents.executeJavaScript("pageNotes();migrationHome();$('modal-backdrop').hidden"),true);
   assert.equal(await shell("OrdinalSpaces.read(localStorage).length"), 1);
   privateSpaces.close();
