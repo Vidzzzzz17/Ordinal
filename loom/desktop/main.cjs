@@ -105,7 +105,7 @@ const regularProfiles=new Map();
 const profiles=require("./profiles.cjs").openProfiles(app.getPath("userData"));
 const {shortcut:extraShortcut,recentHistory,viewIdentity}=require("./window-tools.cjs");
 function createWindow(privateMode = false, profileId="default") {
-  const profile=profiles.lookup(profileId);
+  let profile=profiles.lookup(profileId);
   const existing=regularProfiles.get(profileId);
   if(!privateMode&&existing&&!existing.isDestroyed()){
     if(existing.isMinimized())existing.restore();
@@ -230,6 +230,7 @@ function createWindow(privateMode = false, profileId="default") {
     }
     cb({ cancel: intercept(tab, details.url, details.resourceType) });
   });
+  const downloads=require("./downloads.cjs").downloadLedger(privateMode,()=>push());
   const onDownload = (event, item) => {
     if (privateMode) {
       event.preventDefault();
@@ -239,10 +240,7 @@ function createWindow(privateMode = false, profileId="default") {
       });
       return;
     }
-    item.once("done", (_, status) => {
-      if (!win.isDestroyed() && status !== "completed" && status !== "cancelled")
-        dialog.showMessageBox(win, { message: "Download " + status });
-    });
+    if(!downloads.track(item)){event.preventDefault();dialog.showMessageBox(win,{message:"Too many active downloads. Finish or cancel one first."});}
   };
   ses.on("will-download", onDownload);
   function state() {
@@ -254,6 +252,7 @@ function createWindow(privateMode = false, profileId="default") {
       platform: "windows",
       appLabel,
       profile: privateMode ? null : {...profile},
+      downloads: privateMode ? null : downloads.summary(),
       profilesSupported: !privateMode,
       appVersion: app.getVersion(),
       workspacePreview,
@@ -525,7 +524,7 @@ function createWindow(privateMode = false, profileId="default") {
         const extra=extraShortcut(input);
         if(extra){
           e.preventDefault();
-          if(extra==="history"){win.webContents.focus();win.webContents.send("focus-address","history");}
+          if(extra==="history"||extra==="downloads"){win.webContents.focus();win.webContents.send("focus-address",extra);}
           else if(!overlay)action(extra);
           return;
         }
@@ -634,9 +633,23 @@ function createWindow(privateMode = false, profileId="default") {
       case "capture-discard": pageCapture=null;return {ok:true};
       case "history-list": return {entries:history.list()};
       case "history-clear": history.clear();return {ok:true};
+      case "downloads-list":
+        return privateMode?{error:"Downloads are unavailable in private browsing."}:{items:downloads.list()};
+      case "downloads-clear": return downloads.clearFinished();
+      case "download-command":
+        return downloads.command(payload?.id,payload?.action);
+      case "download-reveal": {
+        const file=downloads.reveal(payload);
+        if(!file||!fs.existsSync(file))return {error:"That downloaded file is no longer available."};
+        shell.showItemInFolder(file);return {ok:true};
+      }
       case "profiles-list":
         if(privateMode)return {error:"Profiles are unavailable in private browsing."};
         try{return {items:profiles.list().map(item=>({...item,open:regularProfiles.has(item.id)}))};}
+        catch(e){return {error:e.message};}
+      case "profile-rename":
+        if(privateMode||profileId==="default")return {error:"Only the current named profile can be renamed."};
+        try{profile=profiles.rename(profileId,payload);push();return {ok:true,profile};}
         catch(e){return {error:e.message};}
       case "profile-open":
       case "profile-create":
@@ -1153,6 +1166,7 @@ function createWindow(privateMode = false, profileId="default") {
   win.on("closed", () => {
     clearTimeout(refresh);
     clearTimeout(stateTimer);
+    downloads.dispose();
     ses.removeListener("will-download", onDownload);
     ses.webRequest.onBeforeRequest(null);
     ses.webRequest.onBeforeSendHeaders(null);

@@ -4,6 +4,8 @@ test("native keyboard commands respect modifier and event type",()=>{
   assert.equal(shortcut({type:"keyDown",key:"ArrowLeft",alt:true}),"back");
   assert.equal(shortcut({type:"keyDown",key:"ArrowRight",alt:true}),"forward");
   assert.equal(shortcut({type:"keyDown",key:"h",control:true}),"history");
+  assert.equal(shortcut({type:"keyDown",key:"J",control:true,shift:true}),"downloads");
+  assert.equal(shortcut({type:"keyDown",key:"J",control:true}),"");
   assert.equal(shortcut({type:"keyUp",key:"ArrowLeft",alt:true}),"");
   assert.equal(shortcut({type:"keyDown",key:"ArrowLeft",alt:true,control:true}),"");
   assert.equal(shortcut({type:"keyDown",key:"H",control:true,shift:true}),"");

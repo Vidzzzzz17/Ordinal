@@ -159,6 +159,7 @@ function palette() {
           ["Ask Ordinal", () => openAI(), "message-circle", "Ctrl J"],
           ["Skills and saved prompts", prompts, "panels-top-left"],
           ["Task Desk",()=>taskDesk(),"panels-top-left"],
+          ...(window.loom?[["Downloads",downloadsPanel,"download","Ctrl Shift J"]]:[]),
           ["Spaces", showSpaces, "panels-top-left"],
           ["Research desk", () => researchDesk(), "reader"],
           ...(window.loom||isAndroid?[["Evidence scan",evidenceDesk,"search"]]:[]),

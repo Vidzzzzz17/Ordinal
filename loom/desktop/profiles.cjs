@@ -37,17 +37,25 @@ function openProfiles(root) {
     if(!item)throw Error("Unknown profile.");
     return item;
   }
+  function write(items){
+    const tmp=manifest+"."+randomUUID()+".tmp";
+    try{
+      fs.writeFileSync(tmp,JSON.stringify(items),{flag:"wx",mode:0o600});
+      fs.renameSync(tmp,manifest);
+    }catch(e){try{fs.rmSync(tmp,{force:true});}catch{}throw Error("Could not save the profile list.");}
+  }
   function create(value) {
     const items=list(),name=nameOf(value);
     if(items.length>=MAX)throw Error("Up to eight local profiles are supported.");
     if(items.some(row=>row.name.toLowerCase()===name.toLowerCase()))throw Error("That profile name is already in use.");
     const item={id:randomUUID(),name};
-    const tmp=manifest+"."+randomUUID()+".tmp";
-    try{
-      fs.writeFileSync(tmp,JSON.stringify([...items.slice(1),item]),{flag:"wx",mode:0o600});
-      fs.renameSync(tmp,manifest);
-    }catch(e){try{fs.rmSync(tmp,{force:true});}catch{}throw Error("Could not save the profile list.");}
-    return item;
+    write([...items.slice(1),item]);return item;
+  }
+  function rename(id,value){
+    const item=lookup(id);if(id==="default")throw Error("Personal is the original profile.");
+    const name=nameOf(value),items=list();
+    if(items.some(row=>row.id!==id&&row.name.toLowerCase()===name.toLowerCase()))throw Error("That profile name is already in use.");
+    const changed={...item,name};write(items.slice(1).map(row=>row.id===id?changed:row));return changed;
   }
   function location(id){
     lookup(id);
@@ -56,6 +64,6 @@ function openProfiles(root) {
     fs.mkdirSync(directory,{recursive:true});
     return {directory,webPartition:"persist:ordinal-web-"+id,shellPartition:"persist:ordinal-shell-"+id};
   }
-  return {list,lookup,create,location};
+  return {list,lookup,create,rename,location};
 }
 module.exports={openProfiles,nameOf,MAX};
