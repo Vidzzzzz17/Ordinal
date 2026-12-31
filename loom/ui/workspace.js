@@ -125,9 +125,12 @@ function palette() {
       t.url,
     ]),
     ["New tab", newTab, "plus", "Ctrl T"],
+    ...((window.loom || isAndroid) ? [["Search with another engine", () => searchOnce(), "search"]] : []),
+    ...(!state.privateMode && (window.loom || isAndroid) ? [["Open a batch of links", linkBasket, "globe"]] : []),
     ["Search on this device", localSearchHelp, "search"],
     ["Find across tabs",()=>findAcross(),"search"],
     ["Tab switcher", () => showRecent(), "clock-3", isAndroid?"":"Ctrl Shift E"],
+    ...(window.loom ? [["History",showHistory,"clock-3","Ctrl H"]] : []),
     ["Last used tab", jumpBack, "arrow-left", isAndroid?"":"Ctrl Shift Space"],
     ["Memory saver", () => reviewTabs("sleep"), "moon"],
     ["Review duplicate tabs", () => reviewTabs("duplicates"), "copy"],
@@ -190,6 +193,7 @@ function palette() {
     const choices = items.filter(([title, , , , url]) =>
       (title + " " + (url || "")).toLowerCase().includes(q.toLowerCase()),
     );
+    if (q && (window.loom || isAndroid)) choices.push(["Search once using another engine",()=>searchOnce(q),"search"]);
     if (q)
       choices.push([
         "Open or search “" + q + "”",

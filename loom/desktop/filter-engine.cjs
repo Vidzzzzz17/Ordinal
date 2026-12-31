@@ -7,6 +7,7 @@ const { host, siteKey, deniedHost } = require("../shared/protection.cjs");
 const lists = ["easylist", "easyprivacy"];
 const maxBytes = 12 * 1024 * 1024;
 const day = 24 * 60 * 60 * 1000;
+const youtubeSite=site=>["youtube.com","www.youtube.com","m.youtube.com"].includes(site);
 const types = { subFrame: "sub_frame", xhr: "xmlhttprequest", webSocket: "websocket" };
 
 async function download(name, fetcher = fetch) {
@@ -94,7 +95,7 @@ class NetworkFilters {
     if (mode === "off" || type === "mainFrame") return "";
     const target = host(url);
     if (!target) return "";
-    if (this.engine && (mode === "aggressive" || siteKey(target) !== siteKey(site))) {
+    if (this.engine && (mode === "aggressive" || siteKey(target) !== siteKey(site) || (youtubeSite(site) && youtubeSite(target)))) {
       try {
         const request = Request.fromRawDetails({ url, sourceUrl, type: types[type] || type });
         const decision = this.engine.match(request);

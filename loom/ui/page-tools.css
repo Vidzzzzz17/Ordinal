@@ -115,3 +115,9 @@
 .text-matches .bookmark-link { border-bottom: 1px solid var(--line); }
 .text-matches .bookmark-link small { white-space: normal; line-height: 1.5; }
 .text-matches mark { color: var(--ink); background: #efb78577; border-radius: 3px; }
+
+.once-home { margin-top: 12px; padding: 7px 12px; border-radius: 14px; font-size: 12px; background: var(--bg); color: var(--ink); }
+.once-home:hover { background: var(--hover); }
+.quick-sensitive .config-input { width:100%; }
+.quick-sensitive textarea { resize:vertical; min-height:110px; }
+.quick-sensitive .bookmark-link small { overflow-wrap:anywhere; }

@@ -75,6 +75,11 @@ public final class SearchProviderTest extends InstrumentationTestCase {
 
             js("call('search-provider','bing')");
             waitFor("state.searchProvider==='bing'");
+            js("$('search-once-home').click();$('once-query').value='one time & café';$('once-engine').value='google';$('once-submit').click()");
+            String oneTime = "https://www.google.com/search?q=one%20time%20%26%20caf%C3%A9";
+            waitFor("activeTab().url==="+JSONObject.quote(oneTime));
+            assertEquals(oneTime,page[0].lastAddress);
+            assertEquals("bing",preference.getString("search-provider",null));
             js("call('navigate','a & café')");
             String expected = "https://www.bing.com/search?q=a+%26+caf%C3%A9";
             waitFor("activeTab().url==="+JSONObject.quote(expected));
@@ -94,6 +99,10 @@ public final class SearchProviderTest extends InstrumentationTestCase {
             waitFor("activeTab().url==="+JSONObject.quote(expected));
             assertEquals(expected,page[0].lastAddress);
 
+            js("linkBasket();$('batch-input').value='http://127.0.0.1:1/batch-first\\nhttp://127.0.0.1:1/batch-second\\ninvalid';$('batch-review').click()");
+            assertEquals("2",js("document.querySelectorAll('#modal-body .transfer-rows input').length"));
+            js("$('batch-open').click()");
+            waitFor("state.tabs.length===3 && activeTab().url.endsWith('/batch-first') && state.tabs.some(t=>t.url.endsWith('/batch-second') && t.sleeping)");
             getInstrumentation().runOnMainSync(first::finish);
             getInstrumentation().waitForIdleSync();
             activity = null;
