@@ -12,7 +12,7 @@ async function until(fn) {
 }
 module.exports = async ({ app, win, createWindow }) => {
   const report = [];
-  let aiBody, gpc, offline = true, backgroundVisits = 0;
+  let aiBody, gpc, offline = true, backgroundVisits = 0, batchVisits = 0;
   let ads = 0,
     normal = 0;
   const server = http.createServer(async (req, res) => {
@@ -29,6 +29,7 @@ module.exports = async ({ app, win, createWindow }) => {
       res.setHeader("Content-Type", "text/html");
       return res.end('<title>Field notes</title><article><h1>Field notes</h1><nav><p>Menu item</p></nav><p>First paragraph &lt;img src=x&gt;</p><h2>Flowers</h2><p>Spring</p></article>');
     }
+    if (req.url === "/batch-second") batchVisits++;
     if (req.url === "/retry") {
       if (offline) return req.socket.destroy();
       res.setHeader("Content-Type", "text/html");
@@ -84,8 +85,17 @@ module.exports = async ({ app, win, createWindow }) => {
   const browsing=require("electron").session.fromPartition("persist:loom");
   await browsing.setProxy({mode:"fixed_servers",proxyRules:"http://127.0.0.1:1"});
   try {
-    await shell("closeModal();$('search').value='ordinal test';$('search-form').requestSubmit();true");
+    await shell("closeModal();$('search').value='ordinal test';$('search').focus();true");
+    win.webContents.focus();
+    win.webContents.sendInputEvent({type:"keyDown",keyCode:"Enter"});
     await until(async()=>(await win.loomAction("init")).tabs[0].url==="https://www.google.com/search?q=ordinal%20test");
+    const original=(await win.loomAction("init")).active;
+    await shell("searchOnce();$('once-query').value='one time & café';$('once-engine').value='bing';$('once-submit').click()");
+    await until(async()=>(await win.loomAction("init")).tabs.some(t=>t.url==="https://www.bing.com/search?q=one%20time%20%26%20caf%C3%A9"));
+    const once=(await win.loomAction("init")).active;
+    assert.equal((await win.loomAction("search-status")).provider,"google");
+    await win.loomAction("closeTab",once);
+    assert.equal((await win.loomAction("init")).active,original);
     await win.loomAction("search-provider","brave");
     await win.loomAction("navigate","second test");
     assert.equal((await win.loomAction("init")).tabs[0].url,"https://search.brave.com/search?q=second%20test");
@@ -468,6 +478,7 @@ module.exports = async ({ app, win, createWindow }) => {
   await win.loomAction("closeTab", restoredTab.id);
   await win.loomAction("select", secondId);
   await shell("localStorage.removeItem('ordinal-spaces-v1')");
+  await until(()=>win.contentView.children.some(view=>view.webContents && view.webContents!==win.webContents && view.getVisible()));
   const focusedPage = win.contentView.children.find(view =>
     view.webContents && view.webContents !== win.webContents && view.getVisible());
   assert.ok(focusedPage);
@@ -707,7 +718,7 @@ module.exports = async ({ app, win, createWindow }) => {
   await next.loomAction("select", lazy.id);
   await until(() => backgroundVisits > before);
   await until(()=>nextShell("state.tabs.length===3 && state.tabs.every(t=>!t.loading && !t.sleeping)"));
-  assert.equal(await nextShell("(()=>{const original=$('tabs').firstChild;render({...state,count:state.count+1});return original===$('tabs').firstChild;})()"),true);
+  assert.equal(await nextShell("(()=>{const original=$('tabs').firstChild;render({...state,revision:undefined,count:state.count+1});return original===$('tabs').firstChild;})()"),true);
   await nextShell("shortcut('jump')");
   await until(()=>nextShell("activeTab().url.endsWith('/article')"));
   await nextShell("shortcut('recent');document.querySelector('.switch-results .bookmark-link').click()");
@@ -740,6 +751,45 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal((await next.loomAction("init")).recovery.enabled, false);
   assert.equal(fs.existsSync(path.join(app.getPath("userData"), "window-session.bin")), false);
   report.push("Windows session recovery restores split panes, pin and audio settings and loads background pages on demand.");
+  const batchBase="http://127.0.0.1:"+server.address().port;
+  const batchText=[batchBase+"/batch-first",batchBase+"/batch-second",batchBase+"/batch-second","javascript:alert(1)"].join("\n");
+  await nextShell("linkBasket();$('batch-input').value="+JSON.stringify(batchText)+";$('batch-review').click()");
+  assert.equal(await nextShell("document.querySelectorAll('#modal-body .transfer-rows input').length"),2);
+  assert.equal(batchVisits,0);
+  await nextShell("$('batch-open').click()");
+  await until(()=>nextShell("activeTab().url.endsWith('/batch-first') && state.tabs.some(t=>t.url.endsWith('/batch-second')&&t.sleeping)"));
+  assert.equal(batchVisits,0);
+  await nextShell("call('select',state.tabs.find(t=>t.url.endsWith('/batch-second')).id)");
+  await until(()=>batchVisits>0);
+  report.push("One-time search preserves the default; reviewed batch links load lazily.");
+  await next.loomAction("navigate",batchBase+"/shortcut-destination");
+  await until(()=>nextShell("activeTab().url.endsWith('/shortcut-destination') && !activeTab().loading && activeTab().canBack"));
+  const visiblePage=()=>next.contentView.children.find(v=>v.webContents&&v.webContents!==next.webContents&&v.getVisible());
+  await until(()=>!!visiblePage());
+  next.focus();visiblePage().webContents.focus();
+  visiblePage().webContents.sendInputEvent({type:"keyDown",keyCode:"Left",modifiers:["alt"]});
+  await until(()=>nextShell("activeTab().url.endsWith('/batch-second') && !activeTab().loading && activeTab().canForward"));
+  await until(()=>!!visiblePage());
+  visiblePage().webContents.focus();
+  visiblePage().webContents.sendInputEvent({type:"keyDown",keyCode:"Right",modifiers:["alt"]});
+  await until(()=>nextShell("activeTab().url.endsWith('/shortcut-destination') && !activeTab().loading"));
+  await until(()=>!!visiblePage());
+  visiblePage().webContents.focus();
+  visiblePage().webContents.sendInputEvent({type:"keyDown",keyCode:"H",modifiers:["control"]});
+  await until(()=>nextShell("$('modal-title').textContent==='History' && [...$('modal-body').querySelectorAll('small')].some(x=>x.textContent.endsWith('/shortcut-destination'))"));
+  await nextShell("closeModal()");
+  const firstBatch=(await next.loomAction("init")).tabs.find(t=>t.url.endsWith("/batch-first"));
+  const oldIdentity=(await next.loomAction("init")).viewIdentity;
+  // Direct native selection must hide the old surface before the new shell address is painted.
+  const changed=await next.loomAction("select",firstBatch.id);
+  assert.notEqual(changed.viewIdentity,oldIdentity);
+  // Even a stale acknowledgement cannot expose content under an old address.
+  await next.loomAction("view-ready",oldIdentity);
+  await until(()=>nextShell("$('address').value.endsWith('/batch-first')"));
+  await until(()=>visiblePage()?.webContents.getURL().endsWith("/batch-first"));
+  assert.equal((await priv.loomAction("history-list")).entries.length,0);
+  report.push("Native Alt+Left/Right and Ctrl+H, session-only history, and matched native view/address switching passed.");
+
   fs.writeFileSync(
     path.join(__dirname, "../test-results.json"),
     JSON.stringify({ status: "passed", checks: report }, null, 2),

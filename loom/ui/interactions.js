@@ -12,8 +12,13 @@ function setMode(mode) {
     mode === "ask" ? "Ask Ordinal" : searchPlaceholder();
   $("search").focus();
 }
+$("search-once-home").hidden = !(window.loom || isAndroid);
+$("search-once-home").onclick = () => searchOnce(searchMode==="web"?$("search").value:"");
 $("mode-web").onclick = () => setMode("web");
 $("mode-ask").onclick = () => setMode("ask");
+$("search").onkeydown=e=>{
+  if(e.key==="Enter"&&!e.isComposing&&!e.repeat){e.preventDefault();$("search-form").requestSubmit();}
+};
 $("search").oninput = () =>
   $("search-form").classList.toggle("has-text", !!$("search").value.trim());
 $("search-form").onsubmit = async (e) => {

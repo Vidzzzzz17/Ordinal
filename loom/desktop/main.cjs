@@ -102,6 +102,7 @@ const network = new NetworkFilters(app.getPath("userData"), () => {
 let normalWindows = 0;
 let bookmarks = [];
 const bookmarkPath = () => path.join(app.getPath("userData"), "bookmarks.json");
+const {shortcut:extraShortcut,recentHistory,viewIdentity}=require("./window-tools.cjs");
 function createWindow(privateMode = false) {
   const privatePartition = privateMode ? "private-" + require("node:crypto").randomUUID() : "";
   const shellSession = privatePartition ? session.fromPartition(privatePartition + "-shell") : session.defaultSession;
@@ -133,6 +134,13 @@ function createWindow(privateMode = false) {
   const recovery = privateMode || process.platform !== "win32" ? null :
     new Recovery(path.join(app.getPath("userData"), "window-session.bin"), safeStorage);
   let panes = [], splitSize = 50;
+  let snapshotRevision=0, shellViewReady="", lastViewIdentity="", viewEpoch=0;
+  const history=recentHistory(privateMode);
+  const identity=()=>{
+    const next=viewIdentity(tabs,active,panes);
+    if(next!==lastViewIdentity){lastViewIdentity=next;viewEpoch++;}
+    return String(viewEpoch);
+  };
   let closing = false;
   let spacesDialogOpen = false;
   const bookmarkSources = require("./bookmark-sources.cjs").createBookmarkSources();
@@ -195,7 +203,7 @@ function createWindow(privateMode = false) {
     const tab = requestTab(details);
     if (details.resourceType === "mainFrame") {
       if (!webURL(details.url)) return cb({ cancel: true });
-      if (tab) resetPage(tab, details.url);
+      if (tab) {resetPage(tab, details.url);tab.awaitingCommit=true;layout();}
       return cb({});
     }
     cb({ cancel: intercept(tab, details.url, details.resourceType) });
@@ -220,6 +228,7 @@ function createWindow(privateMode = false) {
     const site = t?.site || "";
     const mode = prefs.get(site);
     return {
+      revision: ++snapshotRevision, viewIdentity:identity(),
       platform: "windows",
       appLabel,
       appVersion: app.getVersion(),
@@ -285,17 +294,22 @@ function createWindow(privateMode = false) {
     const paired = panes.length === 2;
     const leftWidth = Math.floor((available - 6) * splitSize / 100);
     const top = paired ? 94 : 56;
+    const nextIdentity=identity();
+    // Hide old views first, before any new one becomes visible.
+    for(const t of tabs)if(liveContents(t)&&(!(t.id===active||panes.includes(t.id))||overlay||shellViewReady!==nextIdentity||t.awaitingCommit)){
+      if(t.view.getVisible())t.view.setVisible(false);
+    }
     for (const t of tabs)
       if (liveContents(t)) {
         const right = paired && t.id === panes[1];
-        const visible=(t.id === active || panes.includes(t.id)) && !overlay && (paired || !t.error);
-        if (t.view.getVisible()!==visible) t.view.setVisible(visible);
-        if (!visible) continue;
+        const visible=(t.id === active || panes.includes(t.id)) && !overlay && shellViewReady===nextIdentity && !t.awaitingCommit && (paired || !t.error);
+        if (!visible) {if(t.view.getVisible())t.view.setVisible(false);continue;}
         const bounds={x:right ? x+leftWidth+6 : x,y:top,
           width:Math.max(1,paired ? right ? available-leftWidth-6 : leftWidth : available),
           height:Math.max(1,height-top-8)};
         const previous=t.view.getBounds();
         if (Object.keys(bounds).some(key=>bounds[key]!==previous[key])) t.view.setBounds(bounds);
+        if(!t.view.getVisible())t.view.setVisible(true);
       }
   }
   function wake(tab) {
@@ -349,6 +363,7 @@ function createWindow(privateMode = false) {
           allowRunningInsecureContent: false,
         },
       });
+      t.view.setVisible(false);
       win.contentView.addChildView(t.view);
       const wc = t.view.webContents;
       wc.setAudioMuted(!!t.muted);
@@ -356,7 +371,7 @@ function createWindow(privateMode = false) {
       wc.on("focus", () => {
         if (!overlay && panes.includes(t.id) && active !== t.id) {
           active = t.id;
-          push();
+          layout();push();
         }
       });
       wc.setWindowOpenHandler(({ url }) => {
@@ -371,6 +386,7 @@ function createWindow(privateMode = false) {
       });
       wc.on("page-title-updated", (_, title) => {
         t.title = title;
+        if(!t.awaitingCommit)history.title(t.url,title);
         push();
       });
       const location = () => {
@@ -378,19 +394,21 @@ function createWindow(privateMode = false) {
         t.url = wc.getURL();
         if (host(t.url) !== t.site) resetPage(t, t.url);
         t.pageURL = t.url;
+        history.visit(t.url,wc.getTitle());
         t.error = "";
         layout();
         push();
       };
-      wc.on("did-navigate", location);
+      wc.on("did-navigate", () => {t.awaitingCommit=true;location();});
       wc.on("dom-ready", () => {
         if (t.error || !tabs.includes(t)) return;
+        t.awaitingCommit=false; history.title(t.url,wc.getTitle()); layout();push();
         t.site = host(wc.getURL());
         const css = cosmeticStyles(prefs.get(t.site), t.site);
         if (css && t.site)
           wc.insertCSS(css, { cssOrigin: "user" }).catch(() => {});
       });
-      wc.on("did-navigate-in-page", (_, url, main) => { if (main) location(); });
+      wc.on("did-navigate-in-page", (_, url, main) => { if (main) {t.awaitingCommit=false;location();} });
       wc.on("found-in-page", (_, result) => {
         if (result.requestId === t.findRequest && t.id === active && !win.isDestroyed())
           win.webContents.send("find-result", { id: t.id, nth: result.activeMatchOrdinal, total: result.matches });
@@ -403,13 +421,13 @@ function createWindow(privateMode = false) {
       });
       wc.on("did-stop-loading", () => {
         if (!tabs.includes(t) || wc.isDestroyed() || wc.isLoading()) return;
-        t.loading = false;
+        t.loading = false; t.awaitingCommit=false;
         const committed = webURL(wc.getURL());
         if (!t.error && committed && committed !== t.url) {
           t.url = committed;
           resetPage(t, committed);
         }
-        push();
+        layout();push();
       });
       wc.on("did-fail-load", (_, code, description, url, isMain) => {
         if (isMain && code !== -3 && tabs.includes(t) && !win.isDestroyed()) {
@@ -417,6 +435,7 @@ function createWindow(privateMode = false) {
             t.url = url;
             resetPage(t, url);
           }
+          t.awaitingCommit=false;
           t.error = description || "Page unavailable";
           t.loading = false;
           layout();
@@ -425,12 +444,19 @@ function createWindow(privateMode = false) {
       });
       wc.on("render-process-gone", () => {
         if (win.isDestroyed() || !tabs.includes(t)) return;
-        t.loading = false;
+        t.loading = false; t.awaitingCommit=false;
         t.error = "Tab stopped responding";
         layout();
         push();
       });
       wc.on("before-input-event", (e, input) => {
+        const extra=extraShortcut(input);
+        if(extra){
+          e.preventDefault();
+          if(extra==="history"){win.webContents.focus();win.webContents.send("focus-address","history");}
+          else if(!overlay)action(extra);
+          return;
+        }
         const key = input.key.toLowerCase();
         const library = key === "a" && input.shift && !input.alt;
         const recent = key === "e" && input.shift;
@@ -460,11 +486,11 @@ function createWindow(privateMode = false) {
     overlay = false;
     const wc=liveContents(t);
     const generation=t.navigationGeneration=(t.navigationGeneration||0)+1;
-    t.loading=true;
+    t.loading=true; t.awaitingCommit=true;
     wc.loadURL(url).catch(error => {
       if (!tabs.includes(t) || wc.isDestroyed() || t.navigationGeneration!==generation ||
           t.error || error?.code==="ERR_ABORTED" || error?.errno===-3) return;
-      t.loading=false;
+      t.loading=false;t.awaitingCommit=false;
       t.error="Could not load this page. Check your connection and retry.";
       layout();push();
     });
@@ -484,6 +510,13 @@ function createWindow(privateMode = false) {
       } else payload=destination(intent.query,choice);
     }
     switch (name) {
+      case "view-ready":
+        if(typeof payload==="string"&&payload===identity()){
+          shellViewReady=payload;layout();
+        }
+        return {ok:true};
+      case "history-list": return {entries:history.list()};
+      case "history-clear": history.clear();return {ok:true};
       case "search-status":
         return {provider:provider(),running:!privateMode&&!!search.origin,bundled:!privateMode&&searchSupported&&fs.existsSync(bundledSearch()),localSupported:searchSupported&&!privateMode};
       case "search-provider":
@@ -833,19 +866,21 @@ function createWindow(privateMode = false) {
         break;
       }
       case "back":
-        if (t?.view?.webContents.navigationHistory.canGoBack())
-          t.view.webContents.navigationHistory.goBack();
+        if (liveContents(t)?.navigationHistory.canGoBack()){
+          t.awaitingCommit=true;layout();t.view.webContents.navigationHistory.goBack();
+        }
         break;
       case "forward":
-        if (t?.view?.webContents.navigationHistory.canGoForward())
-          t.view.webContents.navigationHistory.goForward();
+        if (liveContents(t)?.navigationHistory.canGoForward()){
+          t.awaitingCommit=true;layout();t.view.webContents.navigationHistory.goForward();
+        }
         break;
       case "reload":
         if (t?.error && t.url) navigate(t, t.url);
         else t?.view?.webContents.reload();
         break;
       case "stop":
-        t?.view?.webContents.stop();
+        if(t){t.awaitingCommit=false;liveContents(t)?.stop();layout();push();}
         break;
       case "home":
         add();
@@ -963,6 +998,7 @@ function createWindow(privateMode = false) {
           return { error: name.endsWith("-save") ? "Could not save the backup." : "Could not open a UTF-8 file." };
         } finally { spacesDialogOpen = false; }
       case "clear":
+        history.clear();
         recovery?.disable();
         if (recovery?.error) throw Error(recovery.error);
         await Promise.all([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache(), ses.clearHostResolverCache()]);

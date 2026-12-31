@@ -72,6 +72,18 @@ test("real network engine honors resource types, exceptions, per-site modes and 
   assert.ok(decision("https://ad.doubleclick.net/track"));
 });
 
+test("YouTube first-party ad network rules apply in Standard without blanket media blocking",()=>{
+  const rules=new NetworkFilters(".",()=>{});
+  rules.engine=compile("||youtube.com/fixture-ad.js$script\n@@||youtube.com/fixture-ad.js?allowed=1$script");
+  const check=(url,mode="standard",type="script")=>rules.blocked(url,"https://www.youtube.com/watch?v=fixture","www.youtube.com",mode,type);
+  assert.equal(check("https://www.youtube.com/fixture-ad.js"),"www.youtube.com");
+  assert.equal(check("https://www.youtube.com/fixture-ad.js?allowed=1"),"");
+  assert.equal(check("https://www.youtube.com/fixture-ad.js","off"),"");
+  assert.equal(check("https://www.youtube.com/fixture-ad.js","standard","mainFrame"),"");
+  assert.equal(check("https://www.youtube.com/youtubei/v1/player","standard","xhr"),"");
+  assert.equal(check("https://r1.example.googlevideo.com/videoplayback?fixture=1","standard","media"),"");
+});
+
 test("reject truncated or incorrect list responses and do not send cookies", async () => {
   const fake = async (url, options) => {
     assert.equal(url, "https://easylist.to/easylist/easylist.txt");

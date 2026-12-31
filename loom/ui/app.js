@@ -174,7 +174,13 @@ function renderSidebar(s,t,changed) {
     $("tabs").querySelector(".active")?.scrollIntoView({ block: "nearest" });
 }
 let lastSidebarKey="";
+let lastRevision=0, pendingViewReady="";
 function render(s) {
+  // IPC replies and coalesced snapshots can arrive out of order.
+  if(window.loom && typeof s.revision==="number"){
+    if(s.revision<=lastRevision)return;
+    lastRevision=s.revision;
+  }
   tabTrail.update(state,s);
   state = s;
   paintShortcuts(!!s.privateMode);
@@ -266,6 +272,12 @@ function render(s) {
   )
     $("search").focus();
   lastActive = s.active;
+  if(window.loom && typeof s.viewIdentity==="string" && pendingViewReady!==s.viewIdentity){
+    const token=pendingViewReady=s.viewIdentity;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(state.viewIdentity===token)window.loom.call("view-ready",token).catch(()=>{pendingViewReady="";});
+    }));
+  }
 }
 window.loomReceive = render;
 function drawer(open) {
@@ -298,7 +310,7 @@ function closeModal() {
   bookmarkRefresh = null;
   if (isAndroid) window.ordinalLinkReady = () => {};
   $("modal-backdrop").hidden = true;
-  if ($("modal-body").querySelector(".switch-results") || $("modal-body").closest(".modal").classList.contains("reader-panel")) $("modal-body").replaceChildren();
+  if ($("modal-body").querySelector(".switch-results, .quick-sensitive") || $("modal-body").closest(".modal").classList.contains("reader-panel")) $("modal-body").replaceChildren();
   call("overlay", false);
   returnTo?.focus();
 }
@@ -531,7 +543,7 @@ function settings() {
       button("Model connection", aiSettings, "side-link", "settings-2"),
     );
   body.append(
-    ...(window.loom || isAndroid ? [button("Search provider", searchSettings, "side-link", "search")] : []),
+    ...(window.loom || isAndroid ? [button("Search provider", searchSettings, "side-link", "search"), button("Search with another engine", () => searchOnce(), "side-link", "search")] : []),
     button("Privacy and blocking", privacy, "side-link", "shield-check"),
     button("VPN setup", vpnSetup, "side-link", "shield-check"),
     button("Search on this device", localSearchHelp, "side-link", "search"),
@@ -772,7 +784,10 @@ $("mobile-tools").onclick = () => {
   const m = modal("Ordinal");
   m.append(
     button("Find or run", palette, "side-link", "search"),
+    ...(window.loom || isAndroid ? [button("Search with another engine", () => searchOnce(), "side-link", "search")] : []),
+    ...(!state.privateMode && (window.loom || isAndroid) ? [button("Open a batch of links", linkBasket, "side-link", "globe")] : []),
     button("Tab switcher", () => showRecent(), "side-link", "clock-3"),
+    ...(window.loom ? [button("History", showHistory, "side-link", "clock-3")] : []),
     button("Vertical tabs", () => organizeTabs(), "side-link", "panels-top-left"),
     button("Tab Library", showTabLibrary, "side-link", "globe"),
     ...(activeTab()?.url && (window.loom || isAndroid) ? [button("Find in page", openFind, "side-link", "search")] : []),
@@ -799,6 +814,9 @@ $("address-form").onsubmit = (e) => {
   const raw = $("address").value.trim();
   if (raw) call("navigate", raw);
   $("address").blur();
+};
+$("address").onkeydown=e=>{
+  if(e.key==="Enter"&&!e.isComposing&&!e.repeat){e.preventDefault();$("address-form").requestSubmit();}
 };
 $("address").onfocus = () => $("address").select();
 $("address").onblur = () => {
@@ -864,6 +882,8 @@ window.loom?.onFind(updateFind);
 function shortcut(key) {
   if (!$("modal-backdrop").hidden) return;
   if (window.loom) {
+    if (key === "history") return showHistory();
+    if (key==="back"||key==="forward") return call(key);
     if (key === "reader") return showReader();
     if (key === "m") return call("mute", state.active);
     if (key === "d" && !state.privateMode) return call("bookmark");
@@ -907,6 +927,12 @@ document.addEventListener("keydown", (e) => {
     else if (document.activeElement === $("address")) $("address").blur();
     else if (aiOpen) closeAI();
     return;
+  }
+  if(window.loom && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && ["ArrowLeft","ArrowRight"].includes(e.key)){
+    e.preventDefault();shortcut(e.key==="ArrowLeft"?"back":"forward");return;
+  }
+  if(window.loom && (e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==="h"){
+    e.preventDefault();shortcut("history");return;
   }
   if (window.loom && (e.ctrlKey || e.metaKey) && !e.altKey) {
     const key = e.key.toLowerCase();
