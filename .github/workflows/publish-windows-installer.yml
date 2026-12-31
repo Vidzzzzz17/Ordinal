@@ -1,7 +1,6 @@
 name: Verify published Windows installer
 
-# The historical installer has already been published. Verification is read-only;
-# any future release must be explicitly reviewed and deliberately published.
+# Verification only. Never alters a GitHub release or its checksum manifest.
 on:
   workflow_dispatch:
 
@@ -14,25 +13,53 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      INSTALLER_NAME: "Ordinal-0.2.0-win-x64-setup.exe"
-      EXPECTED_SHA256: "96b57ae0f17e886309c7bb7782b81d6ae8718e1de6d5dd8f1c9654b275150b22"
       RELEASE_TAG: "desktop-preview"
+      LEGACY_INSTALLER: "Ordinal-0.2.0-win-x64-setup.exe"
+      LEGACY_SHA256: "96b57ae0f17e886309c7bb7782b81d6ae8718e1de6d5dd8f1c9654b275150b22"
+      CURRENT_INSTALLER: "Ordinal-Windows-x64-setup.exe"
+      CURRENT_SHA256: "9b1901f0bfc70f8c871eeb3f516be5668504fced8a40d646824c362f0daf738f"
     steps:
-      - name: Fetch the existing published installer and manifest
+      - name: Fetch the two existing Windows assets and current manifest
         shell: bash
         run: |
           set -euo pipefail
           mkdir preview-check
-          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$INSTALLER_NAME" --pattern SHA256SUMS.txt --dir preview-check
-      - name: Verify exact asset and recorded digest
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$LEGACY_INSTALLER" --pattern "$CURRENT_INSTALLER" --pattern SHA256SUMS.txt --dir preview-check
+      - name: Verify downloaded Windows bytes and release-manifest coverage
         shell: bash
         run: |
           set -euo pipefail
           cd preview-check
-          digest="$(sha256sum "$INSTALLER_NAME" | cut -d ' ' -f 1)"
-          test "$digest" = "$EXPECTED_SHA256"
-          awk -v file="$INSTALLER_NAME" -v expected="$EXPECTED_SHA256" '
-            { gsub(/\r/, "", $2); if ($2 == file) { count++; if ($1 != expected) exit 1 } }
-            END { if (count != 1) exit 1 }
-          ' SHA256SUMS.txt
-          echo "Verified published asset: $INSTALLER_NAME ($digest)"
+          python3 - <<'PY'
+          import hashlib, os, re
+          from pathlib import Path
+
+          entries = {}
+          for line in Path("SHA256SUMS.txt").read_text(encoding="utf-8-sig").splitlines():
+              if not line.strip():
+                  continue
+              match = re.fullmatch(r"([0-9a-fA-F]{64})\s+\*?([^\r\n]+)", line.strip())
+              if not match:
+                  raise SystemExit("Invalid checksum manifest line")
+              digest, name = match.groups()
+              if name in entries:
+                  raise SystemExit("Duplicate checksum entry: " + name)
+              entries[name] = digest.lower()
+          print("Manifest entries:", ", ".join(sorted(entries)))
+          for kind in ("LEGACY", "CURRENT"):
+              name = os.environ[kind + "_INSTALLER"]
+              expected = os.environ[kind + "_SHA256"]
+              with open(name, "rb") as binary:
+                  digest = hashlib.file_digest(binary, "sha256").hexdigest()
+              print(f"{name}: SHA256={digest}")
+              if digest != expected:
+                  raise SystemExit("Downloaded bytes do not match the pinned release digest: " + name)
+              recorded = entries.get(name)
+              if recorded is None and kind == "LEGACY":
+                  print("::warning::Historical Windows installer is not listed in the current manifest; its bytes match the separately pinned digest in docs/releases.md.")
+              elif recorded != digest:
+                  raise SystemExit("Release checksum missing or mismatched: " + name)
+              else:
+                  print("Matching manifest entry: " + name)
+          print("Verified both published Windows assets; no release files modified.")
+          PY
