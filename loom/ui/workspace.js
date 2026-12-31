@@ -161,6 +161,8 @@ function palette() {
           ["Task Desk",()=>taskDesk(),"panels-top-left"],
           ["Spaces", showSpaces, "panels-top-left"],
           ["Research desk", () => researchDesk(), "reader"],
+          ...(window.loom||isAndroid?[["Evidence scan",evidenceDesk,"search"]]:[]),
+          ...(state.profilesSupported?[["Browser profiles",profilePicker,"panels-top-left"]]:[]),
           ["Page notes", () => pageNotes(), "book"],
           ["Import from another browser", migrationHome, "download"],
           ["Sidebar shortcuts", () => shortcutSettings(), "panels-top-left"],

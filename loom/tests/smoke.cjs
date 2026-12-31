@@ -734,7 +734,13 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(saved.tabs[0].pinned, true);
   assert.equal(saved.tabs[saved.active].muted, true);
   assert.equal(saved.panes.length, 2);
-  const nextShell = expression => next.webContents.executeJavaScript(expression);
+  next.webContents.on("console-message",(_,details)=>{
+    if(details?.level==="error")console.error("Fixture shell:",details.message);
+  });
+  const nextShell = async expression => {
+    try{return await next.webContents.executeJavaScript(expression);}
+    catch(error){throw Error("Fixture shell expression failed: "+expression,{cause:error});}
+  };
   await until(() => nextShell("!$('restore-window').hidden"));
   assert.equal(await nextShell("document.querySelector('.pins button').dataset.url"),"https://example.org/notes");
   await nextShell("call('navigate','@read Field notes')");
@@ -754,10 +760,13 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(lazy.group,"Reading");
   assert.equal(backgroundVisits, before);
   await until(() => next.contentView.children.some(v => v.webContents?.getURL().endsWith("/article") && v.webContents.isAudioMuted()));
+  // Wait for the actual restored shell to render the article before switching.
+  // Direct native actions may finish before the coalesced renderer snapshot.
+  await until(()=>nextShell("activeTab()?.url.endsWith('/article') && !activeTab().loading && state.panes.length===2"));
   assert.equal(await next.webContents.executeJavaScript("ReadingList.open(localStorage,false).list()[0].read"), true);
   await next.loomAction("select", lazy.id);
   await until(() => backgroundVisits > before);
-  await until(()=>nextShell("state.tabs.length===3 && state.tabs.every(t=>!t.loading && !t.sleeping)"));
+  await until(()=>nextShell("state.tabs.length===3 && activeTab().url.endsWith('/background') && state.tabs.every(t=>!t.loading && !t.sleeping)"));
   assert.equal(await nextShell("(()=>{const original=$('tabs').firstChild;render({...state,revision:undefined,count:state.count+1});return original===$('tabs').firstChild;})()"),true);
   await nextShell("shortcut('jump')");
   await until(()=>nextShell("activeTab().url.endsWith('/article')"));
@@ -787,6 +796,7 @@ module.exports = async ({ app, win, createWindow }) => {
   await until(()=>nextShell("closedTabs.length===1"));
   await nextShell("call('clear')");
   assert.equal(await nextShell("closedTabs.length"),0);
+  console.log("Restored MRU, sleep and duplicate workflows validated.");
   report.push("Stable sidebar, recent switcher, native sleep and wake, cross-tab results, duplicate review and closed-tab restoration passed.");
   assert.equal((await next.loomAction("init")).recovery.enabled, false);
   assert.equal(fs.existsSync(path.join(app.getPath("userData"), "window-session.bin")), false);
@@ -880,8 +890,90 @@ module.exports = async ({ app, win, createWindow }) => {
   await nextShell("document.querySelector('.prompt-row:not([hidden]) button').click()");
   await until(()=>nextShell("$('ai-question').value.includes('practice questions')"));
   assert.deepEqual(aiBody,previousAI);
+  console.log("Existing native screenshot and task workflows validated.");
   report.push("Reviewed background and split links, native PNG capture/copy, local Task Desk and searchable skills drafts passed.");
 
+
+  // Run the read-only evidence workflow on two explicitly selected live fixture pages.
+  await nextShell("closeModal();$('ai-question').value='';clearAIContext()");
+  const evidenceOne=(await next.loomAction("new",batchBase+"/article")).active;
+  await until(()=>nextShell("activeTab().url.endsWith('/article') && !activeTab().loading"));
+  const evidenceTwo=(await next.loomAction("new",batchBase+"/partner")).active;
+  await until(()=>nextShell("activeTab().url.endsWith('/partner') && !activeTab().loading"));
+  await nextShell("evidenceDesk();$('evidence-query').value='Flowers Spring';[...document.querySelectorAll('#modal-body .transfer-rows label')].forEach(row=>{row.querySelector('input').checked=row.innerText.includes('/article')||row.innerText.includes('/partner')});$('evidence-run').click()");
+  await until(()=>nextShell("document.querySelectorAll('.evidence-quote').length>=2 && $('modal-body').innerText.includes('sources matched')"));
+  assert.ok((await nextShell("document.querySelector('[aria-label=\"Evidence report\"]').value")).includes("Flowers"));
+  assert.deepEqual(aiBody,previousAI);
+  assert.equal((await next.loomAction("init")).active,evidenceTwo);
+  await nextShell("closeModal()");
+  assert.equal(await nextShell("document.querySelector('.evidence-results')===null"),true);
+  console.log("Local evidence scan validated.");
+  report.push("Local evidence scan on reviewed loaded sources, no navigation or model submission, passed.");
+
+  // Genuine Chromium session and shell storage isolation for a new named profile.
+  const {BrowserWindow}=require("electron");
+  await nextShell("localStorage.setItem('profile-isolation-fixture','personal');$('profile-switch').click()");
+  await until(()=>nextShell("document.querySelector('#profile-create')!==null"));
+  await nextShell("$('profile-name').value='Studio';$('profile-create').click()");
+  let studio;
+  await until(async()=>{
+    for(const candidate of BrowserWindow.getAllWindows()){
+      if(candidate.isDestroyed()||candidate===next||candidate===priv||!candidate.loomAction)continue;
+      const snap=await candidate.loomAction("init");
+      if(snap.profile?.name==="Studio"&&snap.tabs.length){studio=candidate;return true;}
+    }return false;
+  });
+  console.log("Created Studio profile fixture.");
+  const profileId=(await studio.loomAction("init")).profile.id;
+  const studioShell=async script=>{
+    try{return await studio.webContents.executeJavaScript(script);}
+    catch(error){throw Error("Studio fixture shell expression failed: "+script,{cause:error});}
+  };
+  assert.equal(await studioShell("localStorage.getItem('profile-isolation-fixture')"),null);
+  assert.equal((await studio.loomAction("init")).bookmarks.length,0);
+  assert.equal((await studio.loomAction("init")).searchProvider,"duckduckgo");
+  const personalEngine=(await next.loomAction("init")).searchProvider;
+  await studio.loomAction("search-provider",personalEngine==="brave"?"google":"brave");
+  const studioEngine=(await studio.loomAction("init")).searchProvider;
+  assert.notEqual(studioEngine,personalEngine);
+  assert.equal((await next.loomAction("init")).searchProvider,personalEngine);
+  await studio.loomAction("navigate",batchBase+"/partner");
+  await until(()=>studioShell("activeTab().url.endsWith('/partner') && !activeTab().loading"));
+  const studioPage=()=>studio.contentView.children.find(v=>v.webContents!==studio.webContents&&v.webContents.getURL().endsWith("/partner"));
+  await until(()=>!!studioPage());
+  await until(()=>next.contentView.children.some(v=>v.webContents!==next.webContents&&v.webContents.getURL().endsWith("/partner")&&v.getVisible()));
+  const personalPage=next.contentView.children.find(v=>v.webContents!==next.webContents&&v.webContents.getURL().endsWith("/partner")&&v.getVisible());
+  assert.ok(personalPage);
+  console.log("Loaded both profile pages.");
+  await personalPage.webContents.executeJavaScript("document.cookie='ordinalIdentity=personal; path=/'; localStorage.setItem('identity','personal')");
+  assert.equal(await studioPage().webContents.executeJavaScript("localStorage.getItem('identity')"),null);
+  assert.equal(await studioPage().webContents.executeJavaScript("document.cookie.includes('ordinalIdentity=personal')"),false);
+  await studioPage().webContents.executeJavaScript("document.cookie='ordinalIdentity=studio; path=/; max-age=3600'; localStorage.setItem('identity','studio')");
+  await studioShell("localStorage.setItem('profile-isolation-fixture','studio')");
+  await studio.loomAction("bookmark");
+  assert.equal((await studio.loomAction("init")).bookmarks.length,1);
+  assert.equal(await personalPage.webContents.executeJavaScript("localStorage.getItem('identity')"),"personal");
+  assert.equal(await personalPage.webContents.executeJavaScript("document.cookie.includes('ordinalIdentity=studio')"),false);
+  assert.equal(createWindow(false,profileId),studio);
+  assert.ok((await priv.loomAction("profiles-list")).error);
+  assert.ok((await priv.loomAction("profile-create","No")).error);
+  assert.ok((await studio.loomAction("profile-open","../escape")).error);
+  studio.close();await until(()=>studio.isDestroyed());
+  studio=createWindow(false,profileId);
+  await until(async()=>(await studio.loomAction("init")).tabs.length===1);
+  assert.equal((await studio.loomAction("init")).bookmarks.length,1);
+  assert.equal((await studio.loomAction("init")).searchProvider,studioEngine);
+  await until(()=>studioShell("state.profile?.name==='Studio'"));
+  assert.equal(await studioShell("localStorage.getItem('profile-isolation-fixture')"),"studio");
+  await studio.loomAction("navigate",batchBase+"/partner");
+  await until(()=>studioShell("activeTab().url.endsWith('/partner')&&!activeTab().loading"));
+  assert.equal(await studioPage().webContents.executeJavaScript("localStorage.getItem('identity')"),"studio");
+  assert.equal(await studioPage().webContents.executeJavaScript("document.cookie.includes('ordinalIdentity=studio')"),true);
+  await studio.loomAction("clear");
+  assert.equal(await personalPage.webContents.executeJavaScript("localStorage.getItem('identity')"),"personal");
+  assert.equal(await nextShell("localStorage.getItem('profile-isolation-fixture')"),"personal");
+  studio.close();
+  report.push("Separate named profile with real cookie, site storage, shell storage and bookmark persistence, engine isolation, private denial and scoped clearing passed.");
 
   fs.writeFileSync(
     path.join(__dirname, "../test-results.json"),

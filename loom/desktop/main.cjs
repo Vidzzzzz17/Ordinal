@@ -31,10 +31,7 @@ const {
 const ai = require("../shared/ai.cjs");
 const { Companion, localSearchUrl } = require("./search-companion.cjs");
 const search = new Companion();
-const searchSupported=process.platform==="win32"&&process.arch==="x64";
-const searchPath = () => path.join(app.getPath("userData"),"search-provider.json");
-let searchPreferences;
-function getSearchPreferences() { return searchPreferences ||= readSearchPreferences(searchPath()); }
+const localSearchAvailable=process.platform==="win32"&&process.arch==="x64";
 const bundledSearch=()=>path.join(process.resourcesPath,"Substrate-Search.exe");
 app.on("before-quit",()=>search.stop());
 let localEngine, localBusy = false;
@@ -89,10 +86,12 @@ let shellReady=false;
 app.on("second-instance",(_event,args)=>{
   if (testing || !instanceOwner) return;
   const url=startupURL(args.slice(app.isPackaged?1:2));
-  if (!primaryWindow || primaryWindow.isDestroyed() || !shellReady) {
+  if (!primaryWindow || primaryWindow.isDestroyed()) {
     if (url) pendingStartupURL=url;
-    return;
+    if(!app.isReady())return;
+    shellReady=false;primaryWindow=createWindow();return;
   }
+  if(!shellReady){if(url)pendingStartupURL=url;return;}
   if (primaryWindow.isMinimized()) primaryWindow.restore();
   primaryWindow.show(); primaryWindow.focus();
   if (url) void primaryWindow.loomAction("new",url);
@@ -102,12 +101,29 @@ const network = new NetworkFilters(app.getPath("userData"), () => {
   for (const win of windows) win.publishState?.();
 });
 let normalWindows = 0;
-let bookmarks = [];
-const bookmarkPath = () => path.join(app.getPath("userData"), "bookmarks.json");
+const regularProfiles=new Map();
+const profiles=require("./profiles.cjs").openProfiles(app.getPath("userData"));
 const {shortcut:extraShortcut,recentHistory,viewIdentity}=require("./window-tools.cjs");
-function createWindow(privateMode = false) {
+function createWindow(privateMode = false, profileId="default") {
+  const profile=profiles.lookup(profileId);
+  const existing=regularProfiles.get(profileId);
+  if(!privateMode&&existing&&!existing.isDestroyed()){
+    if(existing.isMinimized())existing.restore();
+    existing.show();existing.focus();return existing;
+  }
+  const location=profiles.location(profileId);
+  const searchSupported=localSearchAvailable&&profileId==="default"&&!privateMode;
+  const searchPath=()=>path.join(location.directory,"search-provider.json");
+  let searchPreferences=readSearchPreferences(searchPath());
+  const getSearchPreferences=()=>searchPreferences;
+  let bookmarks=[];
+  const bookmarkPath=()=>path.join(location.directory,"bookmarks.json");
+  if(!privateMode)try{
+    const rows=JSON.parse(fs.readFileSync(bookmarkPath(),"utf8"));
+    if(Array.isArray(rows))bookmarks=rows.filter(row=>typeof row?.title==="string"&&webURL(row.url));
+  }catch{}
   const privatePartition = privateMode ? "private-" + require("node:crypto").randomUUID() : "";
-  const shellSession = privatePartition ? session.fromPartition(privatePartition + "-shell") : session.defaultSession;
+  const shellSession = privatePartition ? session.fromPartition(privatePartition + "-shell") : location.shellPartition ? session.fromPartition(location.shellPartition) : session.defaultSession;
   const win = new BrowserWindow({
     width: 1440,
     height: 940,
@@ -125,8 +141,11 @@ function createWindow(privateMode = false) {
     },
   });
   windows.add(win);
-  if (!privateMode) normalWindows++;
-  const ses = session.fromPartition(privatePartition || "persist:loom");
+  if (!privateMode) {
+    normalWindows++;regularProfiles.set(profileId,win);
+    if(profileId==="default"){primaryWindow=win;shellReady=false;}
+  }
+  const ses = session.fromPartition(privatePartition || location.webPartition);
   let tabs = [],
     active = "",
     count = 0,
@@ -134,7 +153,7 @@ function createWindow(privateMode = false) {
     aiPanel = false,
     collapsed = false;
   const recovery = privateMode || process.platform !== "win32" ? null :
-    new Recovery(path.join(app.getPath("userData"), "window-session.bin"), safeStorage);
+    new Recovery(path.join(location.directory, "window-session.bin"), safeStorage);
   let panes = [], splitSize = 50;
   let pageCapture=null;
   let snapshotRevision=0, shellViewReady="", lastViewIdentity="", viewEpoch=0;
@@ -148,7 +167,7 @@ function createWindow(privateMode = false) {
   let spacesDialogOpen = false;
   const bookmarkSources = require("./bookmark-sources.cjs").createBookmarkSources();
   const prefs = new Preferences(
-    privateMode ? null : path.join(app.getPath("userData"), "protection.json"),
+    privateMode ? null : path.join(location.directory, "protection.json"),
   );
   let refresh, stateTimer;
   let privateSearchProvider = getSearchPreferences().webProvider;
@@ -184,8 +203,8 @@ function createWindow(privateMode = false) {
     return true;
   }
   let aiConfig = { provider: "ollama", endpoint: "http://127.0.0.1:11434", model: "" };
-  const configPath = path.join(app.getPath("userData"), "ai.json");
-  try {
+  const configPath = path.join(location.directory, "ai.json");
+  if(!privateMode) try {
     aiConfig = JSON.parse(fs.readFileSync(configPath, "utf8"));
   } catch {}
   ses.setPermissionRequestHandler((wc, permission, cb) => cb(false));
@@ -234,6 +253,8 @@ function createWindow(privateMode = false) {
       revision: ++snapshotRevision, viewIdentity:identity(),
       platform: "windows",
       appLabel,
+      profile: privateMode ? null : {...profile},
+      profilesSupported: !privateMode,
       appVersion: app.getVersion(),
       workspacePreview,
       privateMode,
@@ -242,7 +263,7 @@ function createWindow(privateMode = false) {
       searchProvider: provider(),
       webSearchSupported: true,
       localSearchSupported: searchSupported && !privateMode,
-      localSearchRunning: !privateMode && !!search.origin,
+      localSearchRunning: searchSupported && !!search.origin,
       blockEnabled: mode !== "off",
       protection: {
         site,
@@ -613,8 +634,20 @@ function createWindow(privateMode = false) {
       case "capture-discard": pageCapture=null;return {ok:true};
       case "history-list": return {entries:history.list()};
       case "history-clear": history.clear();return {ok:true};
+      case "profiles-list":
+        if(privateMode)return {error:"Profiles are unavailable in private browsing."};
+        try{return {items:profiles.list().map(item=>({...item,open:regularProfiles.has(item.id)}))};}
+        catch(e){return {error:e.message};}
+      case "profile-open":
+      case "profile-create":
+        if(privateMode)return {error:"Profiles are unavailable in private browsing."};
+        try{
+          const chosen=name==="profile-create"?profiles.create(payload):profiles.lookup(payload);
+          createWindow(false,chosen.id);
+          return {ok:true,profile:chosen};
+        }catch(e){return {error:e.message};}
       case "search-status":
-        return {provider:provider(),running:!privateMode&&!!search.origin,bundled:!privateMode&&searchSupported&&fs.existsSync(bundledSearch()),localSupported:searchSupported&&!privateMode};
+        return {provider:provider(),running:searchSupported&&!!search.origin,bundled:!privateMode&&searchSupported&&fs.existsSync(bundledSearch()),localSupported:searchSupported&&!privateMode};
       case "search-provider":
         if (privateMode) {
           if (!validEngine(payload)) return {error:"Choose an available web search engine."};
@@ -639,7 +672,7 @@ function createWindow(privateMode = false) {
           push();return {ok:true};
         }catch(error){return {error:error.message};}
       case "search-stop":
-        if(privateMode)return {error:"Local Search is unavailable in private windows."};
+        if(!searchSupported)return {error:"Local Search is available only in the Personal profile."};
         search.stop();push();return {ok:true};
       case "maintain-tabs": {
         const {mode,items}=payload || {};
@@ -982,7 +1015,7 @@ function createWindow(privateMode = false) {
         add();
         break;
       case "private":
-        createWindow(true);
+        createWindow(true,profileId);
         break;
       case "blocking": {
         const site = t?.site || "";
@@ -1128,7 +1161,12 @@ function createWindow(privateMode = false) {
       if (t.view && !t.view.webContents.isDestroyed())
         t.view.webContents.close();
     windows.delete(win);
-    if (!privateMode && --normalWindows === 0) { localEngine?.stop(); search.stop(); }
+    if(!privateMode){
+      if(regularProfiles.get(profileId)===win)regularProfiles.delete(profileId);
+      if(win===primaryWindow){primaryWindow=null;shellReady=false;}
+      if(profileId==="default")search.stop();
+      if(--normalWindows===0)localEngine?.stop();
+    }
     if (privateMode) {
       shellSession.clearStorageData().catch(() => {});
       ses.clearStorageData().catch(() => {});
@@ -1149,10 +1187,6 @@ function createWindow(privateMode = false) {
 }
 app.whenReady().then(() => {
   if (!instanceOwner) return;
-  try {
-    const rows = JSON.parse(fs.readFileSync(bookmarkPath(), "utf8"));
-    if (Array.isArray(rows)) bookmarks = rows.filter(row => typeof row?.title === "string" && webURL(row.url));
-  } catch {}
   Menu.setApplicationMenu(null);
   ipcMain.handle("loom", (event, name, payload) => {
     const win = BrowserWindow.fromWebContents(event.sender);
