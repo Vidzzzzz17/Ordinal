@@ -18,7 +18,7 @@ const { outgoing, incoming } = require("./request-policy.cjs");
 const path = require("node:path");
 const shellPath = path.join(__dirname, "../ui/index.html");
 const fs = require("node:fs");
-const { destination, navigationIntent, validEngine, webURL, cleanLink } = require("../shared/browser.cjs");
+const { destination, navigationIntent, startupURL, validEngine, webURL, cleanLink } = require("../shared/browser.cjs");
 const { readSearchPreferences, selectSearchPreference } = require("./search-preferences.cjs");
 const {
   Preferences,
@@ -76,6 +76,25 @@ if (testing) {
   app.setPath("userData", profile);
   app.setPath("sessionData", profile);
 }
+// A second normal launch should focus the existing browser rather than contend
+// for its Chromium profile. Opening an explicit HTTP(S) URL is a legitimate
+// application entry point; nothing else from the command line becomes a query.
+const instanceOwner=testing || app.requestSingleInstanceLock();
+if (!instanceOwner) app.quit();
+let primaryWindow=null;
+let pendingStartupURL=testing ? "" : startupURL(process.argv.slice(app.isPackaged?1:2));
+let shellReady=false;
+app.on("second-instance",(_event,args)=>{
+  if (testing || !instanceOwner) return;
+  const url=startupURL(args.slice(app.isPackaged?1:2));
+  if (!primaryWindow || primaryWindow.isDestroyed() || !shellReady) {
+    if (url) pendingStartupURL=url;
+    return;
+  }
+  if (primaryWindow.isMinimized()) primaryWindow.restore();
+  primaryWindow.show(); primaryWindow.focus();
+  if (url) void primaryWindow.loomAction("new",url);
+});
 let windows = new Set();
 const network = new NetworkFilters(app.getPath("userData"), () => {
   for (const win of windows) win.publishState?.();
@@ -987,10 +1006,17 @@ function createWindow(privateMode = false) {
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.loadFile(shellPath);
-  win.webContents.once("did-finish-load", () => add());
+  win.webContents.once("did-finish-load", () => {
+    if (!privateMode && win===primaryWindow) {
+      shellReady=true;
+      add(pendingStartupURL);
+      pendingStartupURL="";
+    } else add();
+  });
   return win;
 }
 app.whenReady().then(() => {
+  if (!instanceOwner) return;
   try {
     const rows = JSON.parse(fs.readFileSync(bookmarkPath(), "utf8"));
     if (Array.isArray(rows)) bookmarks = rows.filter(row => typeof row?.title === "string" && webURL(row.url));
@@ -1002,7 +1028,7 @@ app.whenReady().then(() => {
         event.senderFrame === win.webContents.mainFrame && event.senderFrame.url === pathToFileURL(shellPath).href)
       return win.loomAction(name, payload);
   });
-  const win = createWindow();
+  const win = primaryWindow = createWindow();
   if (!testing) {
     network.restore().then(() => network.refresh(true));
     setInterval(() => { if (normalWindows) network.refresh(true); }, 6 * 3600000).unref();

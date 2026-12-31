@@ -41,6 +41,18 @@ function destination(input, engine="duckduckgo") {
   return validEngine(engine) ? SEARCH_ENGINES[engine] + encodeURIComponent(intent.query) : "";
 }
 
+// OS/application launch arguments may contain only an explicit HTTP(S) URL.
+// No search query or privileged scheme is ever inferred from command-line arguments.
+function startupURL(args) {
+  if (!Array.isArray(args)) return "";
+  for (const arg of args) {
+    if (typeof arg!=="string" || arg.length>16384) continue;
+    const url=webURL(arg);
+    if (url) return url;
+  }
+  return "";
+}
+
 // Preserve original encoding and order. Leave signed and authentication URLs intact.
 function cleanLink(raw) {
   const href = webURL(raw);
@@ -55,4 +67,4 @@ function cleanLink(raw) {
   return base.slice(0, q) + (kept.length ? "?" + kept.join("&") : "") + href.slice(base.length);
 }
 
-module.exports = { destination, navigationIntent, SEARCH_ENGINES, validEngine, webURL, cleanLink };
+module.exports = { destination, navigationIntent, startupURL, SEARCH_ENGINES, validEngine, webURL, cleanLink };

@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
-const {destination,navigationIntent,SEARCH_ENGINES,validEngine}=require("../shared/navigation.cjs");
+const {destination,navigationIntent,startupURL,SEARCH_ENGINES,validEngine}=require("../shared/navigation.cjs");
 const {readSearchPreferences,selectSearchPreference}=require("../desktop/search-preferences.cjs");
 
 test("seven search engines route only submitted query text, never explicit addresses",()=>{
@@ -41,4 +41,10 @@ test("legacy preference migrates safely and explicit local choice preserves last
   fs.writeFileSync(file,'{"provider":"invalid","webProvider":"not-engine"}');
   assert.deepEqual(readSearchPreferences(file),{provider:"duckduckgo",webProvider:"duckduckgo"});
  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});
+
+test("launch arguments open only explicit credential-free HTTP(S) addresses",()=>{
+ assert.equal(startupURL(["--flag","https://example.org/a?q=b"]),"https://example.org/a?q=b");
+ assert.equal(startupURL(["https://user:pw@example.org","file:///private","my query","--flag=https://evil.example"]),"");
+ assert.equal(startupURL(["http://127.0.0.1:3456/ordinal-installed-check"]),"http://127.0.0.1:3456/ordinal-installed-check");
 });
