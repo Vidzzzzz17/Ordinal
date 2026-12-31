@@ -734,7 +734,13 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(saved.tabs[0].pinned, true);
   assert.equal(saved.tabs[saved.active].muted, true);
   assert.equal(saved.panes.length, 2);
-  const nextShell = expression => next.webContents.executeJavaScript(expression);
+  next.webContents.on("console-message",(_,details)=>{
+    if(details?.level==="error")console.error("Fixture shell:",details.message);
+  });
+  const nextShell = async expression => {
+    try{return await next.webContents.executeJavaScript(expression);}
+    catch(error){throw Error("Fixture shell expression failed: "+expression,{cause:error});}
+  };
   await until(() => nextShell("!$('restore-window').hidden"));
   assert.equal(await nextShell("document.querySelector('.pins button').dataset.url"),"https://example.org/notes");
   await nextShell("call('navigate','@read Field notes')");
@@ -790,6 +796,7 @@ module.exports = async ({ app, win, createWindow }) => {
   await until(()=>nextShell("closedTabs.length===1"));
   await nextShell("call('clear')");
   assert.equal(await nextShell("closedTabs.length"),0);
+  console.log("Restored MRU, sleep and duplicate workflows validated.");
   report.push("Stable sidebar, recent switcher, native sleep and wake, cross-tab results, duplicate review and closed-tab restoration passed.");
   assert.equal((await next.loomAction("init")).recovery.enabled, false);
   assert.equal(fs.existsSync(path.join(app.getPath("userData"), "window-session.bin")), false);
@@ -883,6 +890,7 @@ module.exports = async ({ app, win, createWindow }) => {
   await nextShell("document.querySelector('.prompt-row:not([hidden]) button').click()");
   await until(()=>nextShell("$('ai-question').value.includes('practice questions')"));
   assert.deepEqual(aiBody,previousAI);
+  console.log("Existing native screenshot and task workflows validated.");
   report.push("Reviewed background and split links, native PNG capture/copy, local Task Desk and searchable skills drafts passed.");
 
 
@@ -899,6 +907,7 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal((await next.loomAction("init")).active,evidenceTwo);
   await nextShell("closeModal()");
   assert.equal(await nextShell("document.querySelector('.evidence-results')===null"),true);
+  console.log("Local evidence scan validated.");
   report.push("Local evidence scan on reviewed loaded sources, no navigation or model submission, passed.");
 
   // Genuine Chromium session and shell storage isolation for a new named profile.
@@ -914,8 +923,12 @@ module.exports = async ({ app, win, createWindow }) => {
       if(snap.profile?.name==="Studio"&&snap.tabs.length){studio=candidate;return true;}
     }return false;
   });
+  console.log("Created Studio profile fixture.");
   const profileId=(await studio.loomAction("init")).profile.id;
-  const studioShell=script=>studio.webContents.executeJavaScript(script);
+  const studioShell=async script=>{
+    try{return await studio.webContents.executeJavaScript(script);}
+    catch(error){throw Error("Studio fixture shell expression failed: "+script,{cause:error});}
+  };
   assert.equal(await studioShell("localStorage.getItem('profile-isolation-fixture')"),null);
   assert.equal((await studio.loomAction("init")).bookmarks.length,0);
   assert.equal((await studio.loomAction("init")).searchProvider,"duckduckgo");
@@ -931,6 +944,7 @@ module.exports = async ({ app, win, createWindow }) => {
   await until(()=>next.contentView.children.some(v=>v.webContents!==next.webContents&&v.webContents.getURL().endsWith("/partner")&&v.getVisible()));
   const personalPage=next.contentView.children.find(v=>v.webContents!==next.webContents&&v.webContents.getURL().endsWith("/partner")&&v.getVisible());
   assert.ok(personalPage);
+  console.log("Loaded both profile pages.");
   await personalPage.webContents.executeJavaScript("document.cookie='ordinalIdentity=personal; path=/'; localStorage.setItem('identity','personal')");
   assert.equal(await studioPage().webContents.executeJavaScript("localStorage.getItem('identity')"),null);
   assert.equal(await studioPage().webContents.executeJavaScript("document.cookie.includes('ordinalIdentity=personal')"),false);
