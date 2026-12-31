@@ -6,8 +6,8 @@ const routes = new Set();
 const appLogos = require("./app-logos.cjs");
 const siteName = "Ordinal Browser";
 const workspace = process.env.ORDINAL_WORKSPACE_STAGE === "1";
-const repo = "https://github.com/vidit5791/loom";
-const branch = repo + "/tree/loom/windows-android-0.2.0";
+const repo = "https://github.com/Vidzzzzz17/Ordinal";
+const branch = repo + "/tree/v0.6.6-preview";
 const link = (url, text, cls = "") =>
   '<a class="' + cls + '" href="' + url + '">' + text + "</a>";
 const cta = link(
@@ -88,7 +88,7 @@ const footer =
 const end =
   '<section class="ending"><h2>Take Ordinal for a spin.</h2>' +
   cta +
-  "<small>Windows and Android · Preview 0.6.0</small></section>";
+  "<small>Windows and Android · Preview 0.6.6</small></section>";
 function page(route, title, content, cls = "") {
   const dir = path.join(out, route);
   fs.mkdirSync(dir, { recursive: true });
@@ -756,7 +756,7 @@ doc("trust", "Trust center", [
   ],
   [
     "Check a download",
-    "Downloads are hosted on GitHub Releases. Compare the published SHA-256 checksums before installing. These preview installers are unsigned. " +
+    "Downloads are hosted on GitHub Releases. Compare the published SHA-256 checksums before installing. Windows is unsigned and Android is debug-signed. " +
       link("/downloads/manifest.json", "View checksums →"),
   ],
   [
@@ -823,7 +823,7 @@ function platformCard(key) {
     name +
     "</h2><p>" +
     (key === "windows"
-      ? "64-bit Windows · EXE installer<br>Unsigned preview"
+      ? "64-bit Windows · Portable EXE<br>Unsigned preview"
       : key === "macos"
         ? "Universal macOS · DMG installer<br>Unsigned preview"
         : "Android 9 or later · APK<br>Debug-signed preview") +
@@ -839,7 +839,7 @@ function platformCard(key) {
 page(
   "download",
   "Download",
-  '<div class="fade"></div><section class="lead"><h1>Get Ordinal</h1><p>Free desktop preview · Windows and macOS</p></section><section class="choices wrap">' +
+  '<div class="fade"></div><section class="lead"><h1>Get Ordinal</h1><p>Free preview 0.6.6 · Windows and Android</p></section><section class="choices wrap">' +
     platformCard("windows") +
     platformCard("android") +
     "</section>" +
@@ -848,8 +848,8 @@ page(
       ? '<section class="article"><h2>Try Workspace Preview 0.6.1</h2><p>Try Spaces and tab comparison without replacing your existing Ordinal preview.</p>' +
         link("/workspace-preview/", "See the test builds →") + '</section>'
       : "") +
-    '<section class="article"><h2>Before you install</h2><p>These are unsigned preview installers. Windows and macOS may show operating-system security warnings. Updates are manual. Check the ' +
-    link("/trust/", "release details") +
+    '<section class="article"><h2>Before you install</h2><p>These previews use separate profiles. Keep your existing installation. Updates are manual. Check the ' +
+    link(repo + "/releases/tag/v0.6.6-preview", "release details") +
     " before installing.</p></section>",
 );
 if (workspace)
@@ -877,8 +877,10 @@ for (const [key, name] of Object.entries(platforms))
       name +
       "</h1><p>" +
       (key === "windows"
-        ? "64-bit Windows installer · Unsigned EXE"
-        : "Universal macOS installer · Unsigned DMG") +
+        ? "64-bit Windows · Unsigned portable EXE"
+        : key === "android"
+          ? "Android 9 or later · Debug-signed APK"
+          : "Universal macOS installer · Unsigned DMG") +
       '</p><button data-icon="download" class="button" data-download="' +
       key +
       '">Download for ' +
@@ -889,8 +891,10 @@ for (const [key, name] of Object.entries(platforms))
       picture(key === "windows" ? "ordinal" : "phone", name) +
       "<p>" +
       (key === "windows"
-        ? "Run the Windows installer to install Ordinal. Updates are manual."
-        : "Open the DMG and move Ordinal to Applications. Updates are manual.") +
+        ? "Run the portable EXE. It uses a separate profile. Updates are manual."
+        : key === "android"
+          ? "Open the APK to install the preview alongside Ordinal. It won’t copy your data. Future builds may use a different signing key."
+          : "Open the DMG and move Ordinal to Applications. Updates are manual.") +
       "</p>" +
       link("/help/", "Installation help →") +
       "</section>",
