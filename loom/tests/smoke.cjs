@@ -829,6 +829,59 @@ module.exports = async ({ app, win, createWindow }) => {
   await until(()=>visiblePage()?.webContents.getURL().endsWith("/batch-first"));
   assert.equal((await priv.loomAction("history-list")).entries.length,0);
   report.push("Native Alt+Left/Right and Ctrl+H, session-only history, and matched native view/address switching passed.");
+  // New Arc-inspired reviewed link modes use actual native views or sleeping tabs.
+  await until(()=>nextShell("!activeTab().loading && !activeTab().error"));
+  const linkSource=(await next.loomAction("init")).tabs.find(t=>t.id===firstBatch.id);
+  const source={sourceId:linkSource.id,sourceUrl:linkSource.url};
+  const bgUrl=batchBase+"/background";
+  const beforeNewBackground=backgroundVisits;
+  await nextShell("openLinkReview();$('review-link-url').value="+JSON.stringify(bgUrl)+";[...$('modal-body').querySelectorAll('button')].find(b=>b.textContent==='Open in background').click()");
+  await until(()=>nextShell("$('modal-backdrop').hidden && state.tabs.some(t=>t.url.endsWith('/background')&&t.sleeping)"));
+  assert.equal(backgroundVisits,beforeNewBackground);
+  const bg=(await next.loomAction("init")).tabs.filter(t=>t.url===bgUrl&&t.sleeping).at(-1);
+  assert.ok(bg);
+  await next.loomAction("select",bg.id);
+  await until(()=>backgroundVisits>beforeNewBackground);
+  await next.loomAction("select",firstBatch.id);
+  await until(()=>nextShell("activeTab().url.endsWith('/batch-first') && !activeTab().loading"));
+  const splitUrl=batchBase+"/split-link";
+  const stale=await next.loomAction("open-reviewed-link",{...source,sourceUrl:"https://example.invalid/",url:splitUrl,mode:"split"});
+  assert.ok(stale.error);
+  await nextShell("openLinkReview();$('review-link-url').value="+JSON.stringify(splitUrl)+";document.querySelector('#modal-body .secondary').click()");
+  await until(()=>nextShell("state.panes.length===2&&activeTab().url.endsWith('/split-link')&&!activeTab().loading"));
+  await until(()=>next.contentView.children.filter(v=>v.webContents!==next.webContents&&v.getVisible()).length===2);
+  assert.ok((await next.loomAction("init")).panes.includes(firstBatch.id));
+  await next.loomAction("split","");
+  await until(()=>nextShell("state.panes.length===0 && !activeTab().loading"));
+  await until(()=>!!visiblePage());
+  // Capture only the rendered native page, then copy the reviewed PNG in CI.
+  await nextShell("capturePageReview()");
+  await until(()=>nextShell("$('modal-title').textContent==='Capture visible page' && document.querySelector('.page-capture-preview')?.naturalWidth>0"));
+  const token=await nextShell("captureReviewToken").catch(()=>null);
+  await nextShell("$('capture-copy-button').click()");
+  await until(()=>nextShell("$('modal-body').innerText.includes('Copied the reviewed image.')"));
+  const pastedImages=await require("electron").clipboard.read();
+  const pngItem=pastedImages.find(item=>item.types.includes("image/png"));
+  assert.ok(pngItem,"Clipboard should contain the reviewed PNG");
+  const pastedPng=Buffer.from(await (await pngItem.getType("image/png")).arrayBuffer());
+  assert.equal(require("electron").nativeImage.createFromBuffer(pastedPng).isEmpty(),false);
+  await nextShell("closeModal()");
+  assert.ok((await next.loomAction("capture-copy",{token})).error);
+  assert.ok((await priv.loomAction("capture-page",{id:"unknown",url:"https://example.org/"})).error);
+  // Task Desk saves local work, including reviewed links, without navigation or model calls.
+  const previousAI=aiBody;
+  await nextShell("newWorkflow();$('workflow-title').value='Release review';$('workflow-steps').value='Review UI\\nCheck tests';document.querySelector('#modal-body input[type=checkbox]').click();$('workflow-create').click()");
+  await until(()=>nextShell("$('modal-title').textContent==='Task Desk' && $('modal-body').innerText.includes('0 / 2 completed')"));
+  await nextShell("document.querySelector('.workflow-step input').click()");
+  await until(()=>nextShell("$('modal-body').innerText.includes('1 / 2 completed')"));
+  assert.equal(await nextShell("Workflows.open(localStorage,false).list()[0].steps[0].done"),true);
+  await nextShell("closeModal();prompts();$('skill-search').value='Study guide';$('skill-search').dispatchEvent(new Event('input'));");
+  assert.equal(await nextShell("document.querySelectorAll('.prompt-row:not([hidden])').length"),1);
+  await nextShell("document.querySelector('.prompt-row:not([hidden]) button').click()");
+  await until(()=>nextShell("$('ai-question').value.includes('practice questions')"));
+  assert.deepEqual(aiBody,previousAI);
+  report.push("Reviewed background and split links, native PNG capture/copy, local Task Desk and searchable skills drafts passed.");
+
 
   fs.writeFileSync(
     path.join(__dirname, "../test-results.json"),

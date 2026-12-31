@@ -112,6 +112,14 @@ public final class PageToolsTest extends InstrumentationTestCase {
             waitFor("state.tabs.length===1 && closedTabs.length===1");
             js("call('navigate','@closed Flowers')");
             waitFor("document.querySelector('.switch-results .bookmark-link')?.textContent.includes('Flowers')");
+            js("closeModal();newWorkflow();$('workflow-title').value='Study';$('workflow-steps').value='Read\\nReview';$('workflow-create').click()");
+            waitFor("$('modal-title').textContent==='Task Desk' && $('modal-body').innerText.includes('0 / 2 completed')");
+            js("document.querySelector('.workflow-step input').click()");
+            waitFor("$('modal-body').innerText.includes('1 / 2 completed')");
+            assertEquals("true",js("Workflows.open(localStorage,false).list()[0].steps[0].done"));
+            js("closeModal();prompts();$('skill-search').value='Study guide';$('skill-search').dispatchEvent(new Event('input'))");
+            waitFor("document.querySelectorAll('.prompt-row:not([hidden])').length===1");
+
         } finally {
             getInstrumentation().runOnMainSync(activity::finish);
         }

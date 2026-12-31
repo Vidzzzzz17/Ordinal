@@ -335,6 +335,7 @@ function closeModal() {
     if (!$("shade").hidden) drawer(false);
     return;
   }
+  discardCaptureReview();
   bookmarkRefresh = null;
   if (isAndroid) window.ordinalLinkReady = () => {};
   $("modal-backdrop").hidden = true;
@@ -347,6 +348,7 @@ function closeModal() {
   else $("address").focus();
 }
 function modal(title) {
+  discardCaptureReview();
   bookmarkRefresh = null;
   closeFind();
   if ($("modal-backdrop").hidden) returnTo = document.activeElement;
@@ -848,10 +850,14 @@ $("mobile-tools").onclick = () => {
     ...(isAndroid && activeTab()?.url ? [button("Share clean link", () => reviewLink(true), "side-link", "arrow-right"), button("Copy clean link", copyCleanLink, "side-link", "copy")] : []),
     button("Tab options", () => tabActions(), "side-link", "ellipsis"),
     button("Split view", splitPicker, "side-link", "panel-left"),
+    ...(window.loom&&activeTab()?.url?[button("Open link alongside this page",openLinkReview,"side-link","globe")]:[]),
+    ...(window.loom&&activeTab()?.url&&!state.privateMode?[button("Capture visible page",capturePageReview,"side-link","image")]:[]),
   );
   if (!state.privateMode)
     m.append(
       button("Research desk", () => researchDesk(), "side-link", "reader"),
+      button("Task Desk",()=>taskDesk(),"side-link","panels-top-left"),
+      button("Skills and prompts",prompts,"side-link","message-circle"),
       button("Bookmarks", showBookmarks, "side-link", "bookmark"),
       button("Reading list", () => showReadingList(), "side-link", "book"),
       button("Private window", openPrivate, "side-link", "glasses"),
@@ -937,6 +943,7 @@ function shortcut(key) {
   if (!$("modal-backdrop").hidden) return;
   if (window.loom) {
     if (key === "history") return showHistory();
+    if(key==="capture-page")return capturePageReview();
     if (key==="back"||key==="forward") return call(key);
     if (key === "reader") return showReader();
     if (key === "m") return call("mute", state.active);
@@ -1043,6 +1050,7 @@ setupWorkspace();
 if (window.loom) {
   window.loom.subscribe(render);
   window.loom.onFocusAddress((key) => shortcut(key || "l"));
+  window.loom.onPageDraft(askSelectionDraft);
   call("init");
 } else if (isAndroid) call("init");
 else call("new");

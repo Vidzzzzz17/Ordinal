@@ -49,17 +49,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ordinal-ui-review-0.6.9-${{ github.run_id }}
+          name: ordinal-ui-review-0.7.0-${{ github.run_id }}
           path: loom/ui-review/*.png
           if-no-files-found: warn
       - run: npm run dist:workspace-preview
       - name: Install and browse with the exact Windows preview installer
         shell: pwsh
-        run: ./tests/verify-installed-preview.ps1 -Installer 'release-workspace-preview/Ordinal-Workspace-Preview-Windows-0.6.9-Setup.exe'
+        run: ./tests/verify-installed-preview.ps1 -Installer 'release-workspace-preview/Ordinal-Workspace-Preview-Windows-0.7.0-Setup.exe'
       - uses: actions/upload-artifact@v4
         with:
-          name: ordinal-workspace-preview-windows-0.6.9-${{ github.run_id }}
-          path: loom/release-workspace-preview/Ordinal-Workspace-Preview-Windows-0.6.9-Setup.exe
+          name: ordinal-workspace-preview-windows-0.7.0-${{ github.run_id }}
+          path: loom/release-workspace-preview/Ordinal-Workspace-Preview-Windows-0.7.0-Setup.exe
           if-no-files-found: error
   android:
     runs-on: ubuntu-24.04
@@ -84,12 +84,12 @@ jobs:
         working-directory: loom/android
         run: |
           gradle --no-daemon -PordinalWorkspacePreview=true assembleDebug assembleDebugAndroidTest
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/Ordinal-Workspace-Preview-Android-0.6.9.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/Ordinal-Workspace-Preview-Android-0.7.0.apk"
       - name: Launch the exact separate Android preview APK
         shell: bash
-        run: bash loom/tests/verify-workspace-preview-android.sh "$RUNNER_TEMP/Ordinal-Workspace-Preview-Android-0.6.9.apk" loom/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+        run: bash loom/tests/verify-workspace-preview-android.sh "$RUNNER_TEMP/Ordinal-Workspace-Preview-Android-0.7.0.apk" loom/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ordinal-workspace-preview-android-0.6.9-${{ github.run_id }}
-          path: ${{ runner.temp }}/Ordinal-Workspace-Preview-Android-0.6.9.apk
+          name: ordinal-workspace-preview-android-0.7.0-${{ github.run_id }}
+          path: ${{ runner.temp }}/Ordinal-Workspace-Preview-Android-0.7.0.apk
           if-no-files-found: error

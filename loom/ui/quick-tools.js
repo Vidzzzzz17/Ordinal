@@ -64,12 +64,12 @@ function searchOnce(initial="") {
   query.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();go.click();}};
   wrapper.append(query,choice,status,go);body.append(wrapper);query.focus();
 }
-function linkBasket() {
+function linkBasket(initial="") {
   if ((!window.loom && !isAndroid) || state.privateMode) return;
   const body=modal("Open a batch of links");
   const wrapper=element("div","","quick-sensitive");
   const input=element("textarea","","config-input");
-  input.id="batch-input";input.rows=5;input.maxLength=48000;
+  input.id="batch-input";input.rows=5;input.maxLength=48000;input.value=typeof initial==="string"?initial.slice(0,48000):"";
   input.placeholder="One https:// or http:// address per line";
   input.setAttribute("aria-label","Links to review");input.autocomplete="off";input.spellcheck=false;
   const status=element("p","Paste links, then review. Only the first selected page loads immediately; others wait until selected.");
