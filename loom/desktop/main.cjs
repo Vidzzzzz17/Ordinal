@@ -8,6 +8,7 @@ const {
   dialog,
   shell,
   clipboard,
+  ClipboardItem,
   safeStorage,
 } = require("electron");
 const { pathToFileURL } = require("node:url");
@@ -373,7 +374,7 @@ function createWindow(privateMode = false) {
     if(link){
       for(const [label,mode] of [["Open link in new tab","new"],["Open link in background","background"],["Open link in split view","split"]])
         options.push({label,click:()=>openReviewedLink(t,{sourceId,sourceUrl,url:link,mode})});
-      options.push({label:"Copy clean link",click:()=>{if(active===sourceId&&t.url===sourceUrl&&wc.getURL()===sourceUrl){const url=cleanLink(link);if(url)clipboard.writeText(url);}}},{type:"separator"});
+      options.push({label:"Copy clean link",click:()=>{if(active===sourceId&&t.url===sourceUrl&&wc.getURL()===sourceUrl){const url=cleanLink(link);if(url)clipboard.writeText(url).catch(()=>{});}}},{type:"separator"});
     }
     options.push(
       {label:"Back",enabled:wc.navigationHistory.canGoBack(),click:()=>{if(active===sourceId)action("back")}},
@@ -596,8 +597,8 @@ function createWindow(privateMode = false) {
         if(!captureMatches(saved,payload,t,privateMode)||liveContents(t)?.getURL()!==saved.url)
           return {error:"This capture is no longer current. Capture the page again."};
         if(name==="capture-copy"){
-          clipboard.writeImage(saved.image);
-          return {ok:true};
+          try {await clipboard.write([new ClipboardItem({"image/png":new Blob([saved.png],{type:"image/png"})})]);return {ok:true};}
+          catch {return {error:"Could not copy this PNG."};}
         }
         const result=await dialog.showSaveDialog(win,{title:"Save reviewed page capture",defaultPath:"Ordinal-capture.png",filters:[{name:"PNG image",extensions:["png"]}]});
         if(result.canceled||!result.filePath)return {canceled:true};
@@ -801,7 +802,7 @@ function createWindow(privateMode = false) {
       case "copy-clean": {
         const url = cleanLink(t?.url);
         if (!url || payload !== t?.id) return { copied: false };
-        clipboard.writeText(url);
+        await clipboard.writeText(url);
         return { copied: true, changed: url !== t.url };
       }
       case "find": {

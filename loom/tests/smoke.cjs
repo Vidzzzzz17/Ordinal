@@ -860,7 +860,11 @@ module.exports = async ({ app, win, createWindow }) => {
   const token=await nextShell("captureReviewToken").catch(()=>null);
   await nextShell("$('capture-copy-button').click()");
   await until(()=>nextShell("$('modal-body').innerText.includes('Copied the reviewed image.')"));
-  assert.equal(require("electron").clipboard.readImage().isEmpty(),false);
+  const pastedImages=await require("electron").clipboard.read();
+  const pngItem=pastedImages.find(item=>item.types.includes("image/png"));
+  assert.ok(pngItem,"Clipboard should contain the reviewed PNG");
+  const pastedPng=Buffer.from(await (await pngItem.getType("image/png")).arrayBuffer());
+  assert.equal(require("electron").nativeImage.createFromBuffer(pastedPng).isEmpty(),false);
   await nextShell("closeModal()");
   assert.ok((await next.loomAction("capture-copy",{token})).error);
   assert.ok((await priv.loomAction("capture-page",{id:"unknown",url:"https://example.org/"})).error);
