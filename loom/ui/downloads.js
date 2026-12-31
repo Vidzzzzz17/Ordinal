@@ -13,6 +13,7 @@ function downloadsPanel(){
     try{const r=await call("downloads-clear");if(r?.error)status.textContent=r.error;else await refresh();}
     catch{status.textContent="Could not clear finished records.";}
   },"side-link","x");
+  clear.id="downloads-clear-finished";
   body.append(status,list,clear);
   let busy=false,pending=false,old="";
   async function refresh(){

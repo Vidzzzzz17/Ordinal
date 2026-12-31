@@ -1026,7 +1026,8 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.equal(await nextShell("$('download-count').hidden"),false);
   await nextShell("document.querySelector("+JSON.stringify(cancelSelector)+").click()");
   await until(async()=>(await next.loomAction("downloads-list")).items.some(d=>d.name==="ordinal-slow.bin"&&d.status==="cancelled"));
-  await nextShell("[...$('modal-body').querySelectorAll('button')].find(x=>x.textContent==='Clear completed records').click()");
+  await until(()=>nextShell("!!$('downloads-clear-finished')&&!$('modal-backdrop').hidden"));
+  await nextShell("$('downloads-clear-finished').click()");
   await until(async()=>(await next.loomAction("downloads-list")).items.length===0);
   assert.equal(fs.readFileSync(path.join(downloadDir,"ordinal-fixture.bin"),"utf8"),"Ordinal download fixture\n");
   assert.ok((await priv.loomAction("downloads-list")).error);
