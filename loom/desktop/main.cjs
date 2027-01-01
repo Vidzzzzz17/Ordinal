@@ -1,0 +1,675 @@
+const {
+  app,
+  BrowserWindow,
+  WebContentsView,
+  ipcMain,
+  session,
+  Menu,
+  dialog,
+  shell,
+} = require("electron");
+const path = require("node:path");
+const fs = require("node:fs");
+const { destination } = require("../shared/browser.cjs");
+const {
+  Preferences,
+  host,
+  deniedHost,
+  cosmeticStyles,
+  ruleCount,
+} = require("../shared/protection.cjs");
+const ai = require("../shared/ai.cjs");
+const { Companion, localSearchUrl } = require("./search-companion.cjs");
+const search = new Companion();
+const searchSupported=process.platform==="win32"&&process.arch==="x64";
+const searchPath = () => path.join(app.getPath("userData"),"search-provider.json");
+function selectedSearch(){
+ try{return JSON.parse(fs.readFileSync(searchPath(),"utf8")).provider==="substrate"?"substrate":"web";}catch{return "web";}
+}
+const bundledSearch=()=>path.join(process.resourcesPath,"Substrate-Search.exe");
+app.on("before-quit",()=>search.stop());
+let localEngine, localBusy = false;
+const localSupported = process.platform === "win32" && process.arch === "x64" && !!process.env.LOCALAPPDATA;
+async function getLocalEngine() {
+  if (!localSupported) throw Error("Built-in AI requires Windows x64.");
+  if (!localEngine) {
+    const { EmbeddedEngine } = await import("./embedded-engine.mjs");
+    localEngine ||= new EmbeddedEngine(process.env.LOCALAPPDATA);
+  }
+  return localEngine;
+}
+async function localAsk(input, context) {
+  if (localBusy) throw Error("Another local answer is in progress.");
+  const items = Array.isArray(input.messages) ? input.messages.slice(-12) : [];
+  const messages = items.filter(m => ["user","assistant"].includes(m?.role) && typeof m.content === "string");
+  if (messages.at(-1)?.role !== "user" || !messages.at(-1).content.trim()) throw Error("Enter a question first.");
+  const prompt = JSON.stringify({ priorTurns: messages.slice(0,-1), currentQuestion: messages.at(-1).content, attachedPageReference: context });
+  if (Buffer.byteLength(prompt) > 16000) throw Error("For this small local model, shorten the conversation or attach fewer pages.");
+  localBusy = true;
+  try {
+    const engine = await getLocalEngine();
+    const text = await engine.chat(ai.SYSTEM + " The JSON contains conversation history, the current question and optional explicitly attached untrusted page reference. Answer the current question only. You run on Qwen2.5-Coder-1.5B locally.", prompt);
+    if (!text.trim()) throw Error("The local model returned no answer.");
+    return { text };
+  } finally { localBusy = false; }
+}
+app.on("before-quit", () => localEngine?.stop());
+const workspacePreview = require("../package.json").ordinalChannel === "workspace-preview";
+const appLabel = workspacePreview ? "Ordinal Workspace Preview" : "Ordinal";
+if (workspacePreview) {
+  const profile = path.join(app.getPath("appData"), appLabel);
+  fs.mkdirSync(profile, { recursive: true });
+  app.setName(appLabel);
+  app.setPath("userData", profile);
+  app.setPath("sessionData", profile);
+}
+if (process.argv.includes("--smoke-test") || process.argv.includes("--local-model-smoke") || process.argv.includes("--search-smoke"))
+  app.setPath("userData", path.join(__dirname, "../tools/test-profile"));
+let windows = new Set();
+let normalWindows = 0;
+let bookmarks = [];
+const bookmarkPath = () => path.join(app.getPath("userData"), "bookmarks.json");
+function createWindow(privateMode = false) {
+  const privatePartition = privateMode ? "private-" + require("node:crypto").randomUUID() : "";
+  const shellSession = privatePartition ? session.fromPartition(privatePartition + "-shell") : session.defaultSession;
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 940,
+    minWidth: 920,
+    minHeight: 580,
+    frame: false,
+    icon: path.join(__dirname, "../ui/ordinal.png"),
+    backgroundColor: "#f4f3ee",
+    webPreferences: {
+      session: shellSession,
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  windows.add(win);
+  if (!privateMode) normalWindows++;
+  const ses = session.fromPartition(privatePartition || "persist:loom");
+  let tabs = [],
+    active = "",
+    count = 0,
+    overlay = false,
+    aiPanel = false,
+    collapsed = false;
+  let panes = [];
+  let spacesDialogOpen = false;
+  const prefs = new Preferences(
+    privateMode ? null : path.join(app.getPath("userData"), "protection.json"),
+  );
+  let refresh;
+  function resetPage(t, url) {
+    t.site = host(url);
+    t.hits = 0;
+    t.domains = new Map();
+  }
+  function intercept(t, url) {
+    const site = t?.site || "";
+    const domain = deniedHost(url, site, prefs.get(site));
+    if (!domain) return false;
+    count++;
+    if (t) {
+      t.hits++;
+      if (t.domains.size < 30 || t.domains.has(domain))
+        t.domains.set(domain, (t.domains.get(domain) || 0) + 1);
+    }
+    if (!refresh)
+      refresh = setTimeout(() => {
+        refresh = null;
+        push();
+      }, 150);
+    return true;
+  }
+  let aiConfig = { provider: "ollama", endpoint: "http://127.0.0.1:11434", model: "" };
+  const configPath = path.join(app.getPath("userData"), "ai.json");
+  try {
+    aiConfig = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  } catch {}
+  ses.setPermissionRequestHandler((wc, permission, cb) => cb(false));
+  ses.setPermissionCheckHandler(() => false);
+  ses.webRequest.onBeforeRequest((details, cb) => {
+    const id = details.webContentsId ?? details.webContents?.id;
+    const tab = tabs.find((t) => t.view && t.view.webContents.id === id);
+    if (details.resourceType === "mainFrame") {
+      if (tab) resetPage(tab, details.url);
+      return cb({});
+    }
+    cb({ cancel: intercept(tab, details.url) });
+  });
+  ses.on("will-download", (event, item) => {
+    if (privateMode) {
+      event.preventDefault();
+      dialog.showMessageBox(win, {
+        message: "Downloads are disabled in private sessions.",
+        detail: "Use a regular window to save a file.",
+      });
+      return;
+    }
+    item.once("done", (_, status) => {
+      if (status !== "completed")
+        dialog.showMessageBox(win, { message: "Download " + status });
+    });
+  });
+  function state() {
+    const t = tabs.find((tab) => tab.id === active);
+    const site = t?.site || "";
+    const mode = prefs.get(site);
+    return {
+      platform: "windows",
+      appLabel,
+      appVersion: app.getVersion(),
+      workspacePreview,
+      privateMode,
+      searchSupported,
+      searchProvider: privateMode || !searchSupported ? "web" : selectedSearch(),
+      localSearchRunning: !privateMode && !!search.origin,
+      blockEnabled: mode !== "off",
+      protection: {
+        site,
+        mode,
+        defaultMode: prefs.defaultMode,
+        overridden: prefs.sites.has(site),
+        hits: t?.hits || 0,
+        domains: [...(t?.domains || [])],
+        ruleCount,
+      },
+      count,
+      active,
+      panes,
+      bookmarks: privateMode ? [] : bookmarks,
+      tabs: tabs.map((t) => ({
+        id: t.id,
+        title: t.title,
+        url: t.url,
+        loading: t.loading,
+        error: t.error,
+        canBack: t.view?.webContents.navigationHistory.canGoBack() || false,
+        canForward:
+          t.view?.webContents.navigationHistory.canGoForward() || false,
+      })),
+    };
+  }
+  function push() {
+    if (!win.isDestroyed()) win.webContents.send("state", state());
+  }
+  function layout() {
+    const [width, height] = win.getContentSize();
+    const x = collapsed ? 8 : 232;
+    const available =
+      width - x - 8 - (aiPanel ? (width <= 1080 ? 420 : 360) : 0);
+    const paired = panes.length === 2;
+    const leftWidth = Math.floor((available - 6) / 2);
+    const top = paired ? 94 : 56;
+    for (const t of tabs)
+      if (t.view) {
+        const right = paired && t.id === panes[1];
+        t.view.setVisible(
+          (t.id === active || panes.includes(t.id)) && !overlay,
+        );
+        t.view.setBounds({
+          x: right ? x + leftWidth + 6 : x,
+          y: top,
+          width: Math.max(
+            1,
+            paired
+              ? right
+                ? available - leftWidth - 6
+                : leftWidth
+              : available,
+          ),
+          height: Math.max(1, height - top - 8),
+        });
+      }
+  }
+  function select(id) {
+    if (!panes.includes(id)) panes = [];
+    if (tabs.some((t) => t.id === id)) active = id;
+    overlay = false;
+    layout();
+    push();
+  }
+  function add(url = "") {
+    panes = [];
+    const t = {
+      id: require("node:crypto").randomUUID(),
+      title: "New tab",
+      url: "",
+      loading: false,
+    };
+    resetPage(t, url);
+    tabs.push(t);
+    active = t.id;
+    if (url) navigate(t, url);
+    layout();
+    push();
+    return t;
+  }
+  function navigate(t, raw) {
+    const url = destination(raw);
+    if (!url) return;
+    if (!t.view) {
+      t.view = new WebContentsView({
+        webPreferences: {
+          session: ses,
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+          webSecurity: true,
+          allowRunningInsecureContent: false,
+        },
+      });
+      win.contentView.addChildView(t.view);
+      const wc = t.view.webContents;
+      wc.on("focus", () => {
+        if (!overlay && panes.includes(t.id) && active !== t.id) {
+          active = t.id;
+          push();
+        }
+      });
+      wc.setWindowOpenHandler(({ url }) => {
+        if (destination(url) && !intercept(t, url)) add(url);
+        return { action: "deny" };
+      });
+      wc.on("will-navigate", (e, url) => {
+        if (!/^https?:\/\//i.test(url)) e.preventDefault();
+      });
+      wc.on("will-redirect", (e, url) => {
+        if (!/^https?:\/\//i.test(url)) e.preventDefault();
+      });
+      wc.on("page-title-updated", (_, title) => {
+        t.title = title;
+        push();
+      });
+      const location = () => {
+        t.url = wc.getURL();
+        t.error = "";
+        push();
+      };
+      wc.on("did-navigate", location);
+      wc.on("dom-ready", () => {
+        t.site = host(wc.getURL());
+        const css = cosmeticStyles(prefs.get(t.site), t.site);
+        if (css && t.site)
+          wc.insertCSS(css, { cssOrigin: "user" }).catch(() => {});
+      });
+      wc.on("did-navigate-in-page", location);
+      wc.on("did-start-loading", () => {
+        t.loading = true;
+        push();
+      });
+      wc.on("did-stop-loading", () => {
+        t.loading = false;
+        push();
+      });
+      wc.on("did-fail-load", (_, code, description, url, isMain) => {
+        if (isMain && code !== -3) {
+          t.error = description;
+          t.loading = false;
+          push();
+        }
+      });
+      wc.on("before-input-event", (e, input) => {
+        const key = input.key.toLowerCase();
+        const library = key === "a" && input.shift && !input.alt;
+        if (
+          input.type === "keyDown" &&
+          (input.control || input.meta) &&
+          (library || ["t", "l", "j", "w", "s", "k"].includes(key))
+        ) {
+          e.preventDefault();
+          win.webContents.focus();
+          win.webContents.send(
+            "focus-address",
+            library ? "tab-library" : key === "t" && input.shift ? "reopen" : key,
+          );
+        }
+      });
+    }
+    resetPage(t, url);
+    t.url = url;
+    t.title = new URL(url).hostname;
+    t.error = "";
+    overlay = false;
+    t.view.webContents.loadURL(url).catch(() => {});
+    layout();
+    push();
+  }
+  async function action(name, payload) {
+    const t = tabs.find((t) => t.id === active);
+    if (["navigate","new"].includes(name) && typeof payload==="string" && payload.trim() && !privateMode && searchSupported && selectedSearch()==="substrate") {
+      const normal=destination(payload);
+      // destination's query branch (not an explicitly typed DuckDuckGo URL).
+      const isQuery=normal==="https://duckduckgo.com/?q="+encodeURIComponent(payload.trim()) && !/^https?:\/\//i.test(payload.trim());
+      if (isQuery) {
+        if (!search.origin || search.child?.exitCode!==null) return {error:"Substrate Search is not running. Start it in Settings → Search provider, or choose web search. Your query was not sent elsewhere."};
+        payload=localSearchUrl(payload,search.origin);
+      }
+    }
+    switch (name) {
+      case "search-status":
+        if(privateMode||!searchSupported)return {error:"Local Search is unavailable in private windows or on unsupported platforms."};
+        return {provider:selectedSearch(),running:!!search.origin,bundled:fs.existsSync(bundledSearch())};
+      case "search-provider":
+        if(privateMode || !searchSupported || !["web","substrate"].includes(payload))return {error:"Invalid search provider."};
+        fs.writeFileSync(searchPath(),JSON.stringify({provider:payload}));
+        for(const w of windows)if(!w.isDestroyed())w.loomAction("init");
+        return {ok:true};
+      case "search-start":
+        if(privateMode || !searchSupported || payload!=="start")return {error:"Search start requires an explicit normal-window action."};
+        try{
+          let file=bundledSearch();
+          if(!fs.existsSync(file)){
+            const result=await dialog.showOpenDialog(win,{title:"Select verified Substrate Search 0.8 Windows EXE",properties:["openFile"],filters:[{name:"Windows application",extensions:["exe"]}]});
+            if(result.canceled)return {canceled:true};
+            file=result.filePaths[0];
+          }
+          await search.start(file);
+          push();return {ok:true};
+        }catch(error){return {error:error.message};}
+      case "search-stop":
+        if(privateMode)return {error:"Local Search is unavailable in private windows."};
+        search.stop();push();return {ok:true};
+      case "split":
+        panes =
+          t?.view &&
+          tabs.some(
+            (other) => other.id === payload && other.view && other !== t,
+          )
+            ? [active, payload]
+            : [];
+        layout();
+        push();
+        break;
+      case "swap":
+        panes.reverse();
+        layout();
+        push();
+        break;
+      case "init":
+        push();
+        break;
+      case "collapse":
+        collapsed = !!payload;
+        layout();
+        break;
+      case "ai-panel":
+        aiPanel = !!payload;
+        layout();
+        break;
+      case "ai-local-status":
+        if (privateMode) return { error: "AI is disabled in private sessions in this preview." };
+        if (!localSupported) return { supported: false };
+        return (await getLocalEngine()).status();
+      case "ai-local-install":
+        if (privateMode) return { error: "AI is disabled in private sessions in this preview." };
+        if (payload !== "download") return { error: "Explicit download required." };
+        try { return await (await getLocalEngine()).install(); }
+        catch (error) { return { error: error.message }; }
+      case "ai-local-select":
+        if (privateMode) return { error: "AI is disabled in private sessions in this preview." };
+        try {
+          if (payload !== "local" || !(await (await getLocalEngine()).status()).downloaded) throw Error("Download the local model first.");
+          aiConfig = { ...aiConfig, provider: "local" };
+          fs.writeFileSync(configPath, JSON.stringify(aiConfig));
+          return { ok: true };
+        } catch (error) { return { error: error.message }; }
+      case "ai-status":
+        if (privateMode) return { error: "AI is disabled in private sessions in this preview." };
+        if (aiConfig.provider === "local") {
+          const model = "Qwen2.5-Coder-1.5B (Local)";
+          try {
+            const status = await (await getLocalEngine()).status();
+            return { provider: "local", model, models: status.downloaded ? [model] : [], endpoint: aiConfig.endpoint, ollamaModel: aiConfig.model, localSupported, error: status.downloaded ? undefined : "Local model needs setup." };
+          } catch (error) { return { provider: "local", localSupported, models: [], error: error.message }; }
+        }
+        try {
+          const names = await ai.models(aiConfig.endpoint);
+          if (!aiConfig.model)
+            aiConfig.model = names.includes("qwen3:0.6b")
+              ? "qwen3:0.6b"
+              : names[0] || "";
+          return { ...aiConfig, localSupported, models: names };
+        } catch (error) {
+          return {
+            ...aiConfig,
+            localSupported,
+            models: [],
+            error:
+              "Cannot reach Ollama. Start it, then choose an installed model. " +
+              error.message,
+          };
+        }
+      case "ai-config":
+        if (privateMode) return { error: "AI is disabled in private sessions in this preview." };
+        try {
+          aiConfig = {
+            endpoint: ai.endpoint(payload.endpoint),
+            model: String(payload.model || "").slice(0, 150),
+          };
+          if (!privateMode)
+            fs.writeFileSync(configPath, JSON.stringify(aiConfig));
+          return { ok: true };
+        } catch (error) {
+          return { error: error.message };
+        }
+      case "ask":
+        try {
+          let context = "";
+          if (privateMode)
+            return {
+              error: "AI is disabled in private sessions in this preview.",
+            };
+          const ids = new Set(
+            (Array.isArray(payload.contextTabIds)
+              ? payload.contextTabIds
+              : []
+            ).slice(0, 3),
+          );
+          if (payload.includePage && t?.view) ids.add(t.id);
+          for (const tab of tabs
+            .filter((tab) => ids.has(tab.id) && tab.view)
+            .slice(0, 3)) {
+            const expected = payload.contextTabUrls?.[tab.id] ?? tab.url;
+            if (tab.loading || tab.url !== expected)
+              return { error: "An attached page changed or is still loading. Attach it again." };
+            const snapshot = await tab.view.webContents.executeJavaScript(
+              "({url: location.href, text: document.body?.innerText.slice(0,5500) || ''})",
+            );
+            if (snapshot.url !== expected || tab.url !== expected || tab.loading)
+              return { error: "An attached page changed. Attach it again." };
+            context += "\nPAGE: " + expected + "\n" + snapshot.text + "\n";
+          }
+          return aiConfig.provider === "local" ? await localAsk(payload, context) : await ai.ask(aiConfig, payload, context);
+        } catch (error) {
+          return {
+            error: aiConfig.provider !== "local" && error.message.includes("fetch failed")
+              ? "Cannot reach Ollama. Check that it is running and the model is installed."
+              : error.message,
+          };
+        }
+      case "vpn-settings":
+        if (process.platform !== "win32" || payload != null) return { opened: false };
+        try {
+          await shell.openExternal("ms-settings:network-vpn");
+          return { opened: true };
+        } catch {
+          return { opened: false };
+        }
+      case "new":
+        add(payload || "");
+        break;
+      case "navigate":
+        if (t) navigate(t, payload);
+        break;
+      case "select":
+        select(payload);
+        break;
+      case "closeTab": {
+        const i = tabs.findIndex((t) => t.id === payload);
+        if (i < 0) break;
+        const closed = tabs.splice(i, 1)[0];
+        if (panes.includes(payload)) {
+          active = panes.find((id) => id !== payload);
+          panes = [];
+        }
+        if (closed.view) {
+          win.contentView.removeChildView(closed.view);
+          closed.view.webContents.close();
+        }
+        if (active === payload)
+          active = tabs[Math.min(i, tabs.length - 1)]?.id || "";
+        if (!tabs.length) add();
+        layout();
+        push();
+        break;
+      }
+      case "back":
+        if (t?.view?.webContents.navigationHistory.canGoBack())
+          t.view.webContents.navigationHistory.goBack();
+        break;
+      case "forward":
+        if (t?.view?.webContents.navigationHistory.canGoForward())
+          t.view.webContents.navigationHistory.goForward();
+        break;
+      case "reload":
+        t?.view?.webContents.reload();
+        break;
+      case "stop":
+        t?.view?.webContents.stop();
+        break;
+      case "home":
+        add();
+        break;
+      case "private":
+        createWindow(true);
+        break;
+      case "blocking": {
+        const site = t?.site || "";
+        if (payload?.site !== site || !prefs.change(site, payload.mode)) break;
+        if (site && t.view) t.view.webContents.reload();
+        push();
+        break;
+      }
+      case "overlay":
+        overlay = !!payload;
+        layout();
+        break;
+      case "bookmark":
+        if (!privateMode && t?.url) {
+          const i = bookmarks.findIndex((b) => b.url === t.url);
+          if (i >= 0) bookmarks.splice(i, 1);
+          else bookmarks.push({ title: t.title, url: t.url });
+          fs.writeFileSync(bookmarkPath(), JSON.stringify(bookmarks));
+          push();
+        }
+        break;
+      case "spaces-save":
+      case "spaces-open":
+        if (privateMode) return { error: "Spaces is unavailable in private browsing." };
+        if (spacesDialogOpen) return { error: "Finish the open file picker first." };
+        spacesDialogOpen = true;
+        try {
+          const limit = 6_000_000;
+          const filters = [{ name: "Markdown", extensions: ["md", "markdown", "txt"] }];
+          if (name === "spaces-save") {
+            if (typeof payload !== "string" || !payload.startsWith("# Ordinal Spaces Backup v1\n") || Buffer.byteLength(payload) > limit)
+              return { error: "The Spaces backup is invalid or over 6 MB." };
+            const choice = await dialog.showSaveDialog(win, {
+              title: "Export Spaces", defaultPath: "Ordinal Spaces.md", filters,
+            });
+            if (choice.canceled || !choice.filePath) return { canceled: true };
+            await fs.promises.writeFile(choice.filePath, payload, "utf8");
+            return { ok: true };
+          }
+          const choice = await dialog.showOpenDialog(win, {
+            title: "Open a Spaces backup or Arc export", properties: ["openFile"], filters,
+          });
+          if (choice.canceled || !choice.filePaths[0]) return { canceled: true };
+          const handle = await fs.promises.open(choice.filePaths[0], "r");
+          try {
+            const info = await handle.stat();
+            if (!info.isFile() || info.size > limit) return { error: "Choose a Markdown file under 6 MB." };
+            const buffer = Buffer.alloc(info.size + 1);
+            let used = 0;
+            while (used < buffer.length) {
+              const { bytesRead } = await handle.read(buffer, used, buffer.length - used, used);
+              if (!bytesRead) break;
+              used += bytesRead;
+            }
+            if (used !== info.size) return { error: "The file changed while opening it. Try again." };
+            return { text: new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, used)) };
+          } finally { await handle.close(); }
+        } catch {
+          return { error: name === "spaces-save" ? "Could not save Spaces backup." : "Could not open a UTF-8 Markdown file." };
+        } finally { spacesDialogOpen = false; }
+      case "clear":
+        await ses.clearStorageData();
+        await ses.clearCache();
+        count = 0;
+        for (const tab of tabs) resetPage(tab, tab.url);
+        push();
+        break;
+      case "minimize":
+        win.minimize();
+        break;
+      case "maximize":
+        win.isMaximized() ? win.unmaximize() : win.maximize();
+        break;
+      case "close":
+        win.close();
+        break;
+    }
+    return state();
+  }
+  win.loomAction = action;
+  win.on("resize", layout);
+  win.on("closed", () => {
+    for (const t of tabs)
+      if (t.view && !t.view.webContents.isDestroyed())
+        t.view.webContents.close();
+    windows.delete(win);
+    if (!privateMode && --normalWindows === 0) { localEngine?.stop(); search.stop(); }
+    if (privateMode) {
+      shellSession.clearStorageData().catch(() => {});
+      ses.clearStorageData().catch(() => {});
+      ses.clearCache().catch(() => {});
+    }
+  });
+  win.webContents.on("will-navigate", (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.loadFile(path.join(__dirname, "../ui/index.html"));
+  win.webContents.once("did-finish-load", () => add());
+  return win;
+}
+app.whenReady().then(() => {
+  try {
+    bookmarks = JSON.parse(fs.readFileSync(bookmarkPath(), "utf8"));
+  } catch {}
+  Menu.setApplicationMenu(null);
+  ipcMain.handle("loom", (event, name, payload) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if ((name === "vpn-settings" || (typeof name === "string" && (name.startsWith("ai-") || name.startsWith("search-"))) || name === "ask") && event.senderFrame !== win?.webContents.mainFrame)
+      return { opened: false };
+    if (win && event.sender === win.webContents)
+      return win.loomAction(name, payload);
+  });
+  const win = createWindow();
+  if (process.argv.includes("--search-smoke"))
+    require("../tests/search-smoke.cjs")({app,win,createWindow}).catch(error=>{console.error(error);search.stop();app.exit(1);});
+  if (process.argv.includes("--local-model-smoke"))
+    require("../tests/local-model-smoke.cjs")({ app, win, createWindow }).catch(error => {
+      console.error(error);
+      app.exit(1);
+    });
+  if (process.argv.includes("--smoke-test"))
+    require("../tests/smoke.cjs")({ app, win, createWindow }).catch((error) => {
+      console.error(error);
+      app.exit(1);
+    });
+});
+app.on("window-all-closed", () => app.quit());

@@ -1,0 +1,7 @@
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+rootProject.name = 'Loom'
+include ':app'
+
+// Only QA explicitly includes this fake runtime; never packaged with Ordinal.
+if (providers.gradleProperty('ordinalLocalFixture').orElse('false').get() == 'true') include ':localmodelFixture'

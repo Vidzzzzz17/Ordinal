@@ -1,0 +1,40 @@
+{
+  "name": "ordinal-browser",
+  "version": "0.6.0",
+  "description": "Ordinal browser for Windows",
+  "main": "desktop/main.cjs",
+  "author": "Ordinal",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.cjs",
+    "pack": "electron-builder --win dir",
+    "dist": "electron-builder --win portable",
+    "dist:workspace-preview": "electron-builder --win portable --config desktop/workspace-preview.config.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "app.loom.browser",
+    "productName": "Ordinal",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop/**/*",
+      "ui/**/*",
+      "shared/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable",
+      "icon": "assets/ordinal.ico",
+      "signExecutable": false
+    },
+    "portable": {
+      "artifactName": "Ordinal-Windows-${version}.exe"
+    }
+  }
+}

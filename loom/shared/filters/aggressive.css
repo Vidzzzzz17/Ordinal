@@ -1,0 +1,3 @@
+.ad-slot, .ad-banner, .ad-container, .advertisement, .sponsored-ad, .ad-unit, .ad-wrapper, #ad-banner, #ad-container, [data-ad-slot], [data-ad-unit], [aria-label="Advertisement" i], [id^="ad-slot-"] {
+  display: none !important;
+}

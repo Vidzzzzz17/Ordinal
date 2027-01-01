@@ -1,0 +1,476 @@
+const assert = require("node:assert/strict");
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn) {
+  for (let i = 0; i < 150; i++) {
+    if (await fn()) return;
+    await wait(100);
+  }
+  throw new Error("Timed out waiting for browser state");
+}
+module.exports = async ({ app, win, createWindow }) => {
+  const report = [];
+  let aiBody;
+  let ads = 0,
+    normal = 0;
+  const server = http.createServer(async (req, res) => {
+    if (req.url === "/ads/banner.js" || req.url === "/content.js") {
+      if (req.url.startsWith("/ads/")) ads++;
+      else normal++;
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Content-Type", "application/javascript");
+      return res.end("void 0");
+    }
+    if (req.url === "/shield") {
+      res.setHeader("Content-Type", "text/html");
+      return res.end(
+        '<title>Shield test</title><div class="adsbygoogle">ad</div><div class="ad-slot">ad</div><article>Story</article><script src="/ads/banner.js"></script><script src="/content.js"></script>',
+      );
+    }
+    if (req.url === "/api/tags") {
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ models: [{ name: "fixture-model" }] }));
+      return;
+    }
+    if (req.url === "/api/chat") {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      aiBody = JSON.parse(body);
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ message: { content: "Fixture reply" } }));
+      return;
+    }
+    res.setHeader("Content-Type", "text/html");
+    res.end(
+      '<title>Ordinal browser test</title><h1>A real website</h1><script src="https://doubleclick.net/loom-test.js"></script><a href="/second">Next</a>',
+    );
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  await until(async () => (await win.loomAction("init")).tabs.length === 1);
+  const baseBookmarks = (await win.loomAction("init")).bookmarks.length;
+  const shell = (script) => win.webContents.executeJavaScript(script);
+  await win.loomAction("blocking", { site: "", mode: "standard" });
+  const fixture = "http://127.0.0.1:" + server.address().port + "/shield";
+  await win.loomAction("new", fixture);
+  const testTab = (await win.loomAction("init")).active;
+  const page = win.contentView.children.find(
+    (v) => v.webContents && v.webContents !== win.webContents,
+  ).webContents;
+  const loaded = async (n) =>
+    until(async () => normal >= n && !page.isLoading());
+  const visible = (selector) =>
+    page.executeJavaScript(
+      "getComputedStyle(document.querySelector(" +
+        JSON.stringify(selector) +
+        ")).display !== 'none'",
+    );
+  const choose = async (mode, n) => {
+    await shell("$('shield').click()");
+    await shell(
+      "document.querySelector('.shield-modes input[value=" +
+        mode +
+        "]').click();$('apply-mode').click()",
+    );
+    await loaded(n);
+  };
+  await loaded(1);
+  await win.loomAction("blocking", { site: "127.0.0.1", mode: "default" });
+  await loaded(2);
+  assert.equal(await visible(".adsbygoogle"), false);
+  assert.equal(await visible(".ad-slot"), true);
+  const baseline = ads;
+  await choose("aggressive", 3);
+  assert.equal(ads, baseline);
+  assert.equal(await visible(".ad-slot"), false);
+  assert.equal(await visible("article"), true);
+  const strict = (await win.loomAction("init")).protection;
+  assert.deepEqual(strict.domains, [["127.0.0.1", 1]]);
+  assert.equal(strict.hits, 1);
+  await shell("$('shield').click()");
+  assert.equal(
+    await shell("$('protection-total').textContent"),
+    "1 blocked on this page",
+  );
+  assert.match(await shell("$('blocked-domains').textContent"), /127\.0\.0\.1/);
+  await shell("$('modal-close').click()");
+  const isolated = createWindow(true);
+  await until(
+    async () => (await isolated.loomAction("init")).tabs.length === 1,
+  );
+  await isolated.loomAction("navigate", fixture);
+  await until(
+    async () =>
+      normal >= 4 && !(await isolated.loomAction("init")).tabs[0].loading,
+  );
+  assert.equal((await isolated.loomAction("init")).protection.mode, "standard");
+  await isolated.loomAction("blocking", { site: "127.0.0.1", mode: "off" });
+  await until(() => normal >= 5);
+  assert.equal((await win.loomAction("init")).protection.mode, "aggressive");
+  isolated.close();
+  await choose("off", 6);
+  assert.equal(ads, baseline + 3);
+  assert.equal(await visible(".adsbygoogle"), true);
+  assert.equal((await win.loomAction("init")).protection.hits, 0);
+  await choose("default", 7);
+  assert.equal((await win.loomAction("init")).protection.overridden, false);
+  await win.loomAction("closeTab", testTab);
+  report.push(
+    "Shield modes, live counts, same-site filtering, cosmetic hiding, reset and private isolation pass.",
+  );
+  assert.equal(await shell("document.title"), "Ordinal");
+  for (const art of ["garden", "tide", "reef"]) {
+    await shell(
+      "$('appearance').click(); document.querySelector('button[data-art=" +
+        art +
+        "]').click()",
+    );
+    assert.equal(await shell("localStorage.getItem('ordinal-art')"), art);
+    assert.ok(
+      await shell(
+        "getComputedStyle($('home'),'::before').backgroundImage.includes('" +
+          art +
+          ".png')",
+      ),
+    );
+  }
+  await shell(
+    "$('pip').click();Promise.all([...document.querySelectorAll('.companions img')].map(image=>image.decode()))",
+  );
+  assert.equal(
+    await shell("document.querySelectorAll('.companions img').length"),
+    3,
+  );
+  await shell("closeModal()");
+  report.push(
+    "All three paintings persist and the companion illustrations load.",
+  );
+  await shell(
+    "$('appearance').click(); document.querySelector('button[data-art=orchard]').click()",
+  );
+  assert.equal(await shell("document.body.dataset.art"), "orchard");
+  await shell(
+    "$('appearance').click(); document.querySelector('button[data-art=meadow]').click()",
+  );
+  report.push("New tab wallpaper picker updates the Ordinal shell.");
+  await win.loomAction(
+    "navigate",
+    `http://127.0.0.1:${server.address().port}/`,
+  );
+  await until(async () => {
+    const s = await win.loomAction("init");
+    return (
+      s.tabs[0].title === "Ordinal browser test" &&
+      !s.tabs[0].loading &&
+      s.count > 0
+    );
+  });
+  report.push(
+    "Real website loads in a native tab; tracking request blocked before network.",
+  );
+  const content = win.contentView.children.find(
+    (v) => v.webContents && v.webContents !== win.webContents,
+  );
+  await shell("$('collapse').click()");
+  await until(() => content.getBounds().x === 8);
+  await shell("$('expand').click()");
+  await until(() => content.getBounds().x === 232);
+  assert.equal(content.getBounds().y, 56);
+  await shell("$('settings').click()");
+  await until(() => !content.getVisible());
+  await shell("$('modal-close').click()");
+  await until(() => content.getVisible());
+  report.push("Native page resizes with the sidebar and yields to settings.");
+  assert.equal(
+    await content.webContents.executeJavaScript("typeof require"),
+    "undefined",
+  );
+  assert.equal(
+    await content.webContents.executeJavaScript("typeof window.loom"),
+    "undefined",
+  );
+  report.push(
+    "Remote page has no Node.js access or Ordinal privileged bridge.",
+  );
+  await win.loomAction("bookmark");
+  assert.equal(
+    (await win.loomAction("init")).bookmarks.length,
+    baseBookmarks + 1,
+  );
+  await win.loomAction("ai-config", {
+    endpoint: `http://127.0.0.1:${server.address().port}`,
+    model: "fixture-model",
+  });
+  assert.equal((await win.loomAction("ai-status")).models[0], "fixture-model");
+  assert.equal(
+    (
+      await win.loomAction("ask", {
+        messages: [{ role: "user", content: "Explain" }],
+        includePage: false,
+      })
+    ).text,
+    "Fixture reply",
+  );
+  assert.equal(aiBody.messages.length, 2);
+  await win.loomAction("ask", {
+    messages: [{ role: "user", content: "Explain" }],
+    includePage: true,
+  });
+  assert.match(aiBody.messages[1].content, /A real website/);
+  report.push(
+    "AI panel discovers models and sends page text only when explicitly attached.",
+  );
+  const originalId = (await win.loomAction("init")).active;
+  await win.loomAction(
+    "new",
+    `http://127.0.0.1:${server.address().port}/compare`,
+  );
+  const secondId = (await win.loomAction("init")).active;
+  await until(
+    async () =>
+      !(await win.loomAction("init")).tabs.find((t) => t.id === secondId)
+        .loading,
+  );
+  await win.loomAction("ask", {
+    messages: [{ role: "user", content: "Compare" }],
+    includePage: false,
+    contextTabIds: [originalId, secondId, "unknown-tab"],
+  });
+  assert.match(aiBody.messages[1].content, /\/compare/);
+  assert.equal((aiBody.messages[1].content.match(/PAGE:/g) || []).length, 2);
+  const fixtureExport = "# Arc data\n## Work\n- [Guide](" + fixture + ")";
+  await shell(`(() => {
+    const click = (name) => [...document.querySelectorAll('#modal-body button')]
+      .find((node) => node.textContent.trim() === name).click();
+    $('spaces').click();
+    click('Import Arc links');
+    document.querySelector('#modal-body textarea').value = ${JSON.stringify(fixtureExport)};
+    click('Preview import');
+  })()`);
+  assert.match(await shell("$('modal-body').innerText"), /Work · 1 page/);
+  assert.equal((await win.loomAction("init")).tabs.length, 2);
+  await shell(`[...document.querySelectorAll('#modal-body button')]
+    .find((node) => node.textContent.trim() === 'Save imported Spaces').click();
+    closeModal();`);
+  assert.equal(await shell("OrdinalSpaces.read(localStorage)[0].links[0].url"), fixture);
+  assert.equal((await win.loomAction("init")).tabs.length, 2);
+  await shell(`(() => {
+    const click = (name) => [...document.querySelectorAll('#modal-body button')]
+      .find((node) => node.textContent.trim() === name).click();
+    $('spaces').click();
+    document.querySelector('#modal-body .bookmark-link').click();
+    click('Rename Space');
+    document.querySelector('#modal-body input').value = 'Reference';
+    click('Save name');
+    click('Back to Spaces');
+    click('Search saved pages');
+    const field = document.querySelector('#modal-body input');
+    field.value = 'guide';
+    field.dispatchEvent(new Event('input'));
+  })()`);
+  assert.match(await shell("$('modal-body').innerText"), /Guide\s+Reference/);
+  await shell("closeModal()");
+  const folder = fs.mkdtempSync(path.join(app.getPath("temp"), "ordinal-spaces-"));
+  const backupPath = path.join(folder, "Ordinal Spaces.md");
+  const { dialog } = require("electron");
+  const originalSaveDialog = dialog.showSaveDialog;
+  const originalOpenDialog = dialog.showOpenDialog;
+  try {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: backupPath });
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [backupPath] });
+    const exported = await shell("OrdinalSpaces.backupMarkdown(OrdinalSpaces.read(localStorage))");
+    assert.equal((await win.loomAction("spaces-save", exported)).ok, true);
+    assert.equal(fs.readFileSync(backupPath, "utf8"), exported);
+    assert.equal((await win.loomAction("spaces-open")).text, exported);
+    const decoded = await shell("OrdinalSpaces.arcMarkdown(" + JSON.stringify(exported) + ")");
+    assert.deepEqual(decoded.groups, [{name:"Reference", links:[{title:"Guide",url:fixture}]}]);
+  } finally {
+    dialog.showSaveDialog = originalSaveDialog;
+    dialog.showOpenDialog = originalOpenDialog;
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+  assert.equal((await win.loomAction("init")).tabs.length, 2);
+  report.push("Rename, saved-page search, and local Markdown save/open round-trip pass.");
+  const privateSpaces = createWindow(true);
+  await until(() => privateSpaces.webContents.executeJavaScript("document.body.classList.contains('private')"));
+  assert.equal(await privateSpaces.webContents.executeJavaScript("$('spaces').hidden"), true);
+  assert.equal(await privateSpaces.webContents.executeJavaScript("OrdinalSpaces.read(localStorage).length"), 0);
+  assert.match((await privateSpaces.loomAction("spaces-open")).error, /private browsing/);
+  assert.equal(await shell("OrdinalSpaces.read(localStorage).length"), 1);
+  privateSpaces.close();
+
+  const livePages = (await win.loomAction("init")).tabs.map(tab => tab.url);
+  await shell(`(() => {
+    const click = (name) => [...document.querySelectorAll('#modal-body button')]
+      .find((node) => node.textContent.trim() === name).click();
+    $('spaces').click();
+    click('Save open tabs');
+    const dest = document.querySelector('[aria-label="Save tabs to"]');
+    dest.value = 'Reference';
+    dest.dispatchEvent(new Event('change'));
+    click('Select all pages');
+    click('Save selected pages');
+    click('Open saved pages');
+  })()`);
+  assert.equal(await shell("OrdinalSpaces.read(localStorage).length"), 1);
+  assert.equal(await shell("OrdinalSpaces.read(localStorage)[0].links.length"), 3);
+  assert.equal((await win.loomAction("init")).tabs.length, 2);
+  assert.equal(await shell(`document.querySelector('#modal-body input[type=checkbox]').checked`), false);
+  await shell(`(() => {
+    for (const field of document.querySelectorAll('#modal-body input[type=checkbox]')) field.click();
+    [...document.querySelectorAll('#modal-body button')].find(node => node.textContent.trim() === 'Open selected pages').click();
+  })()`);
+  await until(async () => (await win.loomAction("init")).tabs.length === 3);
+  const restored = (await win.loomAction("init")).tabs;
+  for (const href of livePages) assert.equal(restored.filter(tab => tab.url === href).length, 1);
+  const restoredTab = restored.find(tab => tab.url === fixture);
+  assert.ok(restoredTab);
+  await win.loomAction("closeTab", restoredTab.id);
+  await win.loomAction("select", secondId);
+  await shell("localStorage.removeItem('ordinal-spaces-v1')");
+  const focusedPage = win.contentView.children.find(view =>
+    view.webContents && view.webContents !== win.webContents && view.getVisible());
+  assert.ok(focusedPage);
+  win.focus();
+  focusedPage.webContents.focus();
+  focusedPage.webContents.sendInputEvent({type: "keyDown", keyCode: "A", modifiers: ["control", "shift"]});
+  await until(async () => await shell("$('modal-title').textContent") === "Tab Library");
+  await shell("closeModal()");
+  report.push("Updating a Space keeps existing links; restoring skips already-open tabs and waits for confirmation.");
+  report.push("Arc import previews, saves local links without opening them, and is absent in private windows.");
+  await shell(`openAI().then(() => {
+    $('attach-tabs').click();
+    document.querySelectorAll('#modal-body input[type="checkbox"]').forEach(input => input.click());
+    document.querySelector('#modal-body .secondary').click();
+    $('compare-tabs').click();
+  })`);
+  assert.equal(await shell("$('ai-attachments').children.length"), 2);
+  assert.match(await shell("$('ai-question').value"), /compare/i);
+  assert.equal(aiBody.messages.at(-1).content, "Compare");
+  await shell("askQuestion($('ai-question').value)");
+  assert.equal((aiBody.messages[1].content.match(/PAGE:/g) || []).length, 2);
+  assert.equal(await shell("$('ai-attachments').children.length"), 0);
+  await shell("askQuestion('Continue without reattaching')");
+  assert.equal(aiBody.messages.some((message) => message.content.includes("PAGE:")), false);
+  await shell("$('ai-reset').click(); closeAI()");
+  report.push("Compare drafts without sending; submitted attachments are one-shot.");
+  await shell(
+    "$('split').click();document.querySelector('#modal-body .bookmark-link').click()",
+  );
+  await until(() => content.getVisible() && content.getBounds().y === 94);
+  assert.deepEqual((await win.loomAction("init")).panes, [
+    secondId,
+    originalId,
+  ]);
+  await shell("$('swap').click()");
+  await until(() => content.getBounds().x === 232);
+  assert.ok(content.getBounds().width < win.getContentSize()[0] / 2);
+  await shell("$('pane-first').click()");
+  await until(async () => (await win.loomAction("init")).active === originalId);
+  await shell("$('unsplit').click()");
+  await until(() => content.getBounds().y === 56);
+  await shell(
+    "shortcut('k');$('command-input').value='/compare';$('command-input').oninput();document.querySelector('.matches button').click()",
+  );
+  await until(async () => (await win.loomAction("init")).active === secondId);
+  report.push(
+    "Split, swap, focus, exit and command search pass with two native websites.",
+  );
+  await win.webContents.executeJavaScript(
+    "document.querySelector('#mode-ask').click()",
+  );
+  assert.equal(
+    await win.webContents.executeJavaScript(
+      "document.querySelector('#mode-ask').classList.contains('selected')",
+    ),
+    true,
+  );
+  await win.webContents.executeJavaScript(
+    "openAI().then(()=>askQuestion('Test the AI panel'))",
+  );
+  assert.match(
+    await win.webContents.executeJavaScript(
+      "document.querySelector('#ai-messages').innerText",
+    ),
+    /Fixture reply/,
+  );
+  await win.webContents.executeJavaScript("closeAI()");
+  await shell(
+    "prompts();document.querySelector('#modal-body .secondary').click();document.querySelector('#modal-body input').value='Test';document.querySelector('#modal-body textarea').value='A reusable draft';document.querySelector('#modal-body .secondary').click();document.querySelector('.prompt-row:last-of-type button').click()",
+  );
+  assert.equal(await shell("$('ai-question').value"), "A reusable draft");
+  await shell(
+    "closeAI(); localStorage.removeItem('ordinal-prompts');document.querySelector('.tab.active button').click()",
+  );
+  await until(async () => (await win.loomAction("init")).tabs.length === 1);
+  await shell("shortcut('reopen')");
+  await until(async () =>
+    (await win.loomAction("init")).tabs.some(
+      (t) => t.url.endsWith("/compare") && !t.loading,
+    ),
+  );
+  await win.loomAction("closeTab", (await win.loomAction("init")).active);
+  report.push(
+    "Saved prompt creates an unsent draft and a closed page reopens.",
+  );
+  await win.loomAction("select", originalId);
+  report.push(
+    "Selected-tab comparison and the redesigned AI interface pass end to end.",
+  );
+  await content.webContents.session.cookies.set({
+    url: "https://example.org",
+    name: "loom-test",
+    value: "normal",
+  });
+  const priv = createWindow(true);
+  await until(async () => (await priv.loomAction("init")).tabs.length === 1);
+  await priv.loomAction(
+    "navigate",
+    `http://127.0.0.1:${server.address().port}/private`,
+  );
+  await until(async () => !(await priv.loomAction("init")).tabs[0].loading);
+  const pv = priv.contentView.children.find(
+    (v) => v.webContents && v.webContents !== priv.webContents,
+  );
+  assert.equal(
+    (await pv.webContents.session.cookies.get({ name: "loom-test" })).length,
+    0,
+  );
+  assert.equal(pv.webContents.session.isPersistent(), false);
+  await priv.loomAction("bookmark");
+  assert.equal((await priv.loomAction("init")).bookmarks.length, 0);
+  assert.match(
+    (await priv.loomAction("ask", { messages: [] })).error,
+    /disabled/,
+  );
+  report.push(
+    "Private session uses separate nonpersistent storage and cannot save bookmarks.",
+  );
+  const regularSession = content.webContents.session;
+  const first = (await win.loomAction("init")).active;
+  await win.loomAction("new");
+  assert.equal((await win.loomAction("init")).tabs.length, 2);
+  await win.loomAction("select", first);
+  await win.loomAction("closeTab", first);
+  assert.equal((await win.loomAction("init")).tabs.length, 1);
+  report.push("New, select, and close tab lifecycle passes.");
+  await win.loomAction("blocking", { site: "", mode: "off" });
+  assert.equal((await win.loomAction("init")).blockEnabled, false);
+  await win.loomAction("blocking", { site: "", mode: "standard" });
+  await win.loomAction("clear");
+  assert.equal(
+    (await regularSession.cookies.get({ name: "loom-test" })).length,
+    0,
+  );
+  report.push("Blocker toggle and clearing cookies/cache pass.");
+  fs.writeFileSync(
+    path.join(__dirname, "../test-results.json"),
+    JSON.stringify({ status: "passed", checks: report }, null, 2),
+  );
+  console.log(report.join("\n"));
+  priv.close();
+  win.close();
+  server.close();
+  app.quit();
+};

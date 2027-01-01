@@ -1,0 +1,1 @@
+/(?:pagead/(?:js/adsbygoogle|ads|show_ads)|gampad/ads|ads?/(?:banner|serve|display|prebid|delivery|adserver|pixel)|adserver/(?:serve|delivery|ads)|analytics/(?:collect|beacon|pixel)|tracking/pixel|adchoices|prebid|adsbygoogle|ad[sx]?[-_]banner)(?:[./_-]|$)|/(?:ads?|adserver|adscript|adservice)\.(?:js|php|gif|html?)$

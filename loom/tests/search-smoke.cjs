@@ -1,0 +1,32 @@
+const assert=require("node:assert/strict");
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn){for(let i=0;i<240;i++){if(await fn())return;await sleep(250);}throw Error("Search smoke timeout");}
+module.exports=async({app,win,createWindow})=>{
+ const shell=code=>win.webContents.executeJavaScript(code);
+ await until(async()=>(await win.loomAction("init")).tabs.length===1);
+ assert.equal((await win.loomAction("search-status")).provider,"web");
+ const priv=createWindow(true);
+ assert.match((await priv.loomAction("search-start","start")).error,/normal-window/);
+ assert.match((await priv.loomAction("search-provider","substrate")).error,/Invalid/);
+ priv.close();
+ await shell("searchSettings()");
+ const btn=label=>"Array.from(document.querySelectorAll('button')).find(b=>b.textContent==="+JSON.stringify(label)+")";
+ await shell(btn("Use Substrate Search")+".click();true");
+ await until(async()=>(await win.loomAction("search-status")).provider==="substrate");
+ assert.match((await win.loomAction("navigate","never send this query")).error,/not running/);
+ await shell(btn("Start local Search")+".click();true");
+ await until(async()=>(await win.loomAction("search-status")).running);
+ await shell("closeModal(); $('address').value='database'; $('address-form').requestSubmit(); true");
+ await until(async()=>{const t=(await win.loomAction("init")).tabs[0];return !t.loading&&t.url.includes("q=database")});
+ let contents=win.contentView.children.find(x=>x.webContents!==win.webContents&&x.webContents);
+ let body=await contents.webContents.executeJavaScript("document.body.innerText");
+ assert.match(body,/Substrate Search/); assert.match(body,/database/i);
+ await win.loomAction("new");
+ await shell("$('search').value='ocean'; $('search-form').requestSubmit();true");
+ await until(async()=>{const t=(await win.loomAction("init")).tabs.at(-1);return !t.loading&&t.url.includes("q=ocean")});
+ assert.match((await win.loomAction("init")).tabs.at(-1).url,/^http:\/\/127\.0\.0\.1:\d+\//);
+ await win.loomAction("search-stop");
+ assert.match((await win.loomAction("navigate","secret after stop")).error,/not running/);
+ console.log("Actual Search 0.8 companion: address and home search returned loopback results; private access and stopped service fail closed.");
+ app.quit();
+};
