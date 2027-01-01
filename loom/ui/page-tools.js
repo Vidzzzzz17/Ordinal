@@ -5,12 +5,12 @@ function tabActions(id = state.active) {
   const name = element("div", tab.title || "New tab", "page-identity");
   if (ReadingList.page(tab)) name.append(element("small", new URL(tab.url).hostname));
   body.append(name);
-  if (!state.privateMode && Desk.ready(tab)) body.append(button("Peek at page text", () => peekTab(tab), "side-link", "reader"));
   const command = (label, action, iconName) =>
     button(label, () => { closeModal(); call(action, id); }, "side-link", iconName);
   body.append(command(tab.pinned ? "Unpin tab" : "Pin tab", "pin", "pin"));
   body.append(button("Rename, group or move", () => organizeTabs(id), "side-link", "panels-top-left"));
   if (tab.url) {
+    if (!state.privateMode && Desk.ready(tab)) body.append(button("Peek at page text", () => peekTab(tab), "side-link", "reader"));
     if (window.loom) body.append(command(tab.muted ? "Unmute tab" : "Mute tab", "mute", tab.muted ? "volume" : "muted"));
     if (TabTools.candidates(state,"sleep").some(t=>t.id===id)) body.append(button("Sleep tab",()=>reviewTabs("sleep",id),"side-link","moon"));
     body.append(button("Duplicate tab", () => { closeModal(); call("new", tab.url); }, "side-link", "copy"));

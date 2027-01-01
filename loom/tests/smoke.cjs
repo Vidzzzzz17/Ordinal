@@ -720,7 +720,7 @@ module.exports = async ({ app, win, createWindow }) => {
   report.push("Reader displays text only, font controls work, and reading list stays out of private windows.");
   const partner = await openPage("/partner");
   await until(() => shell("state.active === " + JSON.stringify(partner)));
-  await shell("document.querySelector('.tab.active .tab-options').click();document.querySelector('#modal-body .side-link').click()");
+  await shell("document.querySelector('.tab.active .tab-options').click();[...document.querySelectorAll('#modal-body .side-link')].find(b=>b.textContent.trim()==='Pin tab').click()");
   await until(async () => (await win.loomAction("init")).tabs[0].id === partner);
   await win.loomAction("mute", article);
   const background = await openPage("/background");
