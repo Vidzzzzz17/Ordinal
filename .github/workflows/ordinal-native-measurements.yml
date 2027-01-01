@@ -1,0 +1,25 @@
+name: Ordinal native measurements
+on:
+  push:
+    branches: [qa/ordinal-073-browser-checks]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci
+        working-directory: loom
+      - name: Measure clean test profiles in the disposable checkout
+        working-directory: loom
+        shell: pwsh
+        run: |
+          Copy-Item -LiteralPath tests/preview-checks.cjs -Destination tests/smoke.cjs
+          node tests/measure-native.cjs
