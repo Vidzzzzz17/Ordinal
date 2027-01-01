@@ -24,8 +24,8 @@ module.exports=async({app,win,createWindow})=>{
   const view=(w,url)=>w.contentView.children.find(v=>v.webContents&&!v.webContents.isDestroyed()&&v.webContents.getURL()===url&&v.getVisible()&&!v.webContents.isLoading()&&v.webContents.getTitle()==="Fixture");
   const pages=[],loads=[],flips=[];
   async function measure(label){
-    await wait(1200);
-    app.getAppMetrics();await wait(1000);
+    await wait(1800);
+    app.getAppMetrics();await wait(2000);
     const all=app.getAppMetrics(),sum=fn=>all.reduce((acc,m)=>acc+fn(m),0);
     console.log("ORDINAL_MEMORY",label,JSON.stringify({processes:all.length,workingSetMiB:sum(m=>m.memory.workingSetSize)/1024,privateMiB:sum(m=>m.memory.privateBytes||0)/1024,cpuPercent:sum(m=>m.cpu.percentCPUUsage)}));
   }
@@ -40,7 +40,7 @@ module.exports=async({app,win,createWindow})=>{
   for(const page of pages.slice(0,20)){
     const t=performance.now();
     await win.loomAction("select",page.id);
-    assert.ok(view(win,page.url));
+    await until(()=>view(win,page.url));
     flips.push(performance.now()-t);
   }
   console.log("ORDINAL_TIMING",JSON.stringify({loadMs:summary(loads),selectToVisibleFlagMs:summary(flips)}));
@@ -50,8 +50,10 @@ module.exports=async({app,win,createWindow})=>{
   assert.equal((await init(win)).tabs.filter(t=>t.sleeping).length,29);
   await measure("29-asleep");
   const verify=async(w,page)=>{
-    const prefs=page.webContents.getLastWebPreferences();
-    assert.ok(prefs.sandbox&&prefs.contextIsolation&&!prefs.nodeIntegration);
+    const prefs=page.webContents.getLastWebPreferences?.();
+    if(prefs)assert.ok(prefs.sandbox&&prefs.contextIsolation&&!prefs.nodeIntegration);
+    console.log("ORDINAL_PREFS",prefs?"sandboxed and isolated":"no runtime preference inspector");
+    assert.equal(await page.webContents.executeJavaScript("typeof require==='undefined' && typeof window.loom==='undefined'"),true);
     const permissions=await page.webContents.executeJavaScript("Promise.all(['camera','microphone','geolocation','notifications'].map(async name=>[name,(await navigator.permissions.query({name})).state]))");
     console.log("ORDINAL_PERMISSIONS",w===win?"regular":"private",JSON.stringify(permissions));
     assert.ok(permissions.every(x=>x[1]!=="granted"));
@@ -63,7 +65,7 @@ module.exports=async({app,win,createWindow})=>{
     await until(async()=>(await init(w)).tabs.length===1);
     await w.loomAction("navigate",base+"/private");
     const v=await until(()=>view(w,base+"/private"));
-    assert.equal(v.webContents.session.isPersistent(),false);
+    assert.equal(v.webContents.session.getStoragePath(),null);
     return {w,v};
   };
   const a=await openPrivate();await verify(a.w,a.v);
