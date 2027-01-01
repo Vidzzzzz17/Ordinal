@@ -19,6 +19,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      - name: Resolve patched build tools without running package scripts
+        run: |
+          for name in minimatch semver tar cross-spawn js-yaml; do echo "$name $(npm view "$name" version)"; done
+          npm install --package-lock-only --ignore-scripts --no-audit
+          git diff -- package-lock.json
       - run: npm ci --ignore-scripts
       - name: Packaged dependencies
         run: npm audit --omit=dev --audit-level=moderate
