@@ -1048,7 +1048,8 @@ module.exports = async ({ app, win, createWindow }) => {
   assert.ok((await priv.loomAction("downloads-list")).error);
   assert.ok((await next.loomAction("download-reveal","forged")).error);
   dlSession.removeListener("will-download",fixtureSave);
-  fs.rmSync(downloadDir,{recursive:true,force:true});
+  // Chromium may still hold the partial file briefly after cancellation on Windows.
+  await fs.promises.rm(downloadDir,{recursive:true,force:true,maxRetries:8,retryDelay:150});
   report.push("Native Chromium download completion, direct keyboard dashboard, live cancellation, private denial and record-only clearing passed.");
 
   fs.writeFileSync(

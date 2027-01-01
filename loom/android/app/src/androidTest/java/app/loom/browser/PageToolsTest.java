@@ -41,6 +41,10 @@ public final class PageToolsTest extends InstrumentationTestCase {
             waitFor("typeof state !== 'undefined' && state.tabs.length === 1");
             waitFor("!$('home').hidden && $('home-engine-name').textContent.length>0");
             assertEquals("true",js("(()=>{const r=$('search-form').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})()"));
+            js("$('home-desk').click();$('focus-15').click();$('desk').click();$('session-toggle').click()");
+            waitFor("deskTimer.status().paused && $('session-toggle').textContent==='Resume'");
+            js("$('session-stop').click();closeModal()");
+            waitFor("!deskTimer.status().active");
             js("$('home-tabs').click()");
             waitFor("$('modal-title').textContent==='Tab switcher' && document.querySelector('.main').inert");
             js("closeModal();$('mobile-tabs').click();$('tab-filter-toggle').click();$('tab-filter-input').value='no-match';$('tab-filter-input').dispatchEvent(new Event('input'))");
@@ -72,6 +76,12 @@ public final class PageToolsTest extends InstrumentationTestCase {
             assertEquals("true",js("document.querySelector('.evidence-results textarea').value.includes('example.org/notes') && activeTab().url.includes('utm_source')"));
             js("closeModal()");
             assertEquals("true",js("document.querySelector('.evidence-results')===null && $('profile-switch').hidden"));
+            js("peekTab(activeTab())");
+            waitFor("document.querySelector('.peek-copy')?.textContent.includes('Orchid')");
+            js("closeModal();buildBrief();$('brief-topic').value='Orchid';$('brief-read').click()");
+            waitFor("document.querySelector('.desk-quote')?.textContent.includes('Orchid') && $('modal-body').innerText.includes('Nothing sent')");
+            js("closeModal()");
+            assertEquals("true",js("!document.querySelector('.desk-results') && activeTab().url.includes('utm_source')"));
             js("$('mobile-tools').click()");
             assertEquals("true",js("Array.from($('modal-body').querySelectorAll('button')).some(b=>b.textContent.trim()==='Find in page')"));
             js("Array.from($('modal-body').querySelectorAll('button')).find(b=>b.textContent.trim()==='Find in page').click()");
