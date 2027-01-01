@@ -45,6 +45,9 @@
     "semver@7": "^7.8.6",
     "tar": "^8.2.1",
     "cross-spawn@7": "^7.1.1",
-    "js-yaml@4": "^4.3.3"
+    "js-yaml@4": "^4.3.3",
+    "app-builder-lib": {
+      "semver": "7.8.6"
+    }
   }
 }
