@@ -8,11 +8,11 @@ module.exports = {
   appId: "app.loom.browser.workspacepreview",
   productName: "Ordinal Workspace Preview",
   directories: { ...build.directories, output: "release-workspace-preview" },
-  extraMetadata: { version: "0.7.2-preview", ordinalChannel: "workspace-preview" },
+  extraMetadata: { version: "0.7.3-preview", ordinalChannel: "workspace-preview" },
   ...(require("node:fs").existsSync(require("node:path").join(__dirname,"../companion/Substrate-Search.exe")) ? {extraResources:[{from:"companion/Substrate-Search.exe",to:"Substrate-Search.exe"}]} : {}),
   win: { ...build.win, target: [{target:"nsis",arch:["x64"]}] },
   nsis: {
-    artifactName: "Ordinal-Workspace-Preview-Windows-0.7.2-Setup.exe",
+    artifactName: "Ordinal-Workspace-Preview-Windows-0.7.3-Setup.exe",
     oneClick: false, perMachine: false, allowElevation: false,
     allowToChangeInstallationDirectory: true, deleteAppDataOnUninstall: false,
     createDesktopShortcut: true, createStartMenuShortcut: true,

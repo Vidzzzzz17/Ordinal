@@ -11,8 +11,8 @@ android {
         testInstrumentationRunner 'android.test.InstrumentationTestRunner'
         minSdk 28
         targetSdk 34
-        versionCode(workspacePreview ? 18 : 6)
-        versionName(workspacePreview ? '0.7.2-preview' : '0.6.0')
+        versionCode(workspacePreview ? 19 : 6)
+        versionName(workspacePreview ? '0.7.3-preview' : '0.6.0')
         manifestPlaceholders = [ordinalLabel: workspacePreview ? 'Ordinal Workspace Preview' : 'Ordinal']
     }
     buildFeatures { buildConfig true }

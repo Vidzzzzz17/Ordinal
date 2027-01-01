@@ -158,6 +158,8 @@ function palette() {
       ? [
           ["Ask Ordinal", () => openAI(), "message-circle", "Ctrl J"],
           ["Skills and saved prompts", prompts, "panels-top-left"],
+          ["Today and focus timer",openDesk,"clock-3"],
+          ["Build a tab brief",()=>buildBrief(),"reader"],
           ["Task Desk",()=>taskDesk(),"panels-top-left"],
           ...(window.loom?[["Downloads",downloadsPanel,"download","Ctrl Shift J"]]:[]),
           ["Spaces", showSpaces, "panels-top-left"],

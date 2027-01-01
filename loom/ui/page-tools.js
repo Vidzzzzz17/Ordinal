@@ -5,6 +5,7 @@ function tabActions(id = state.active) {
   const name = element("div", tab.title || "New tab", "page-identity");
   if (ReadingList.page(tab)) name.append(element("small", new URL(tab.url).hostname));
   body.append(name);
+  if (!state.privateMode && Desk.ready(tab)) body.append(button("Peek at page text", () => peekTab(tab), "side-link", "reader"));
   const command = (label, action, iconName) =>
     button(label, () => { closeModal(); call(action, id); }, "side-link", iconName);
   body.append(command(tab.pinned ? "Unpin tab" : "Pin tab", "pin", "pin"));

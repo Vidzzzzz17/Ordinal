@@ -161,14 +161,16 @@ function renderSidebar(s,t,changed) {
       close,
       options,
     );
-    row.onclick = () => {
+    row.onclick = (event) => {
+      if (event.altKey && !state.privateMode && Desk.ready(tab)) return peekTab(tab);
       drawer(false);
       call("select", tab.id);
     };
     row.onkeydown = (e) => {
       if (e.target === row && ["Enter", " "].includes(e.key)) {
         e.preventDefault();
-        row.click();
+        if (e.altKey && !state.privateMode && Desk.ready(tab)) peekTab(tab);
+        else row.click();
       }
     };
     $("tabs").append(row);
@@ -188,6 +190,7 @@ function render(s) {
   }
   tabTrail.update(state,s);
   state = s;
+  updateDesk(s);
   paintShortcuts(!!s.privateMode);
   if (typeof bookmarkRefresh === "function") bookmarkRefresh();
   document.title = (s.appLabel || "Ordinal")+(s.profile?.id&&s.profile.id!=="default"?" · "+s.profile.name:"");

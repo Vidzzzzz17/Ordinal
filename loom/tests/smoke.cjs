@@ -924,6 +924,21 @@ module.exports = async ({ app, win, createWindow }) => {
   console.log("Local evidence scan validated.");
   report.push("Local evidence scan on reviewed loaded sources, no navigation or model submission, passed.");
 
+  await nextShell("$('desk').click();$('focus-25').click();$('desk').click();$('session-toggle').click()");
+  assert.equal(await nextShell("deskTimer.status().paused"),true);
+  await nextShell("$('session-stop').click();closeModal()");
+  await nextShell("peekTab(state.tabs.find(t=>t.url.endsWith('/article')))");
+  assert.ok(await nextShell("document.querySelector('.peek-copy').textContent.includes('Flowers')"));
+  assert.equal(await nextShell("document.querySelector('.peek-copy img')===null"),true);
+  await nextShell("buildBrief(state.tabs.find(t=>t.url.endsWith('/article')));$('brief-topic').value='Flowers';$('brief-read').click()");
+  await until(()=>nextShell("document.querySelector('.desk-quote')?.innerText.includes('Flowers')"));
+  assert.equal((await next.loomAction("init")).active,evidenceTwo);
+  assert.deepEqual(aiBody,previousAI);
+  await nextShell("closeModal()");
+  assert.equal(await nextShell("!document.querySelector('.desk-results')"),true);
+  assert.equal(await priv.webContents.executeJavaScript("document.getElementById('desk').hidden"),true);
+  report.push("Focus, explicit Peek and local tab briefs passed without selecting a tab or sending model data.");
+
   // Genuine Chromium session and shell storage isolation for a new named profile.
   const {BrowserWindow}=require("electron");
   await nextShell("localStorage.setItem('profile-isolation-fixture','personal');$('profile-switch').click()");
